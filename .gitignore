@@ -1,3 +1,9 @@
 node_modules/
+*.rift
+*.mp4
+*.mov
+*.webm
+*.wav
+*.mp3
 *.rift.json
 !examples/*.rift.json

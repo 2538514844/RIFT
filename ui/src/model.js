@@ -46,6 +46,7 @@ function seed(){
 }
 function cutClip(doc,f,id){
  const {c,local}=locate(doc,f);if(local<3||c.d-local<3)return false;
+ if(doc.lock.v||doc.clips.length>=120||Tracks.splitIssue(doc,c,local))return false;
  if(!LayerModel.split(doc,c.id,id,f,Tracks.starts(doc).map))return false;
  const r=copy(c);r.id=id;r.d-=local;
  if(c.sourceIn!==undefined)r.sourceIn+=local;

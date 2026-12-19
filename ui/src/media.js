@@ -64,7 +64,8 @@ const MediaFiles=(()=>{
   return {
    bytes:maxBytes-sum(a=>a.file?.size||0),
    pcm:maxPCM-sum(a=>a.audio?.bytes||0),
-   images:maxImages-sum(a=>a.file?0:a.src.length)
+   images:maxImages-sum(a=>a.file?0:a.src.length),
+   pixels:64000000-sum(a=>a.img?a.width*a.height:0)
   }
  }
  async function open(file,existing,signal,name=file.name.replace(/\.[^.]+$/,'')||file.name){
@@ -79,7 +80,9 @@ const MediaFiles=(()=>{
     reader.onerror=()=>reject(new Problem('读取图片失败'));
     reader.readAsDataURL(file)
    });
-   return image(name,src)
+   const item=await image(name,src);
+   check(item.width*item.height<=budget.pixels,'项目图片总像素超过 6400 万，请先缩小');
+   return item
   }
   check(file.size<=budget.bytes,'音视频总量不能超过 1 GB');
   check(globalThis.Mediabunny,'请使用完整的离线版 RIFT.html');

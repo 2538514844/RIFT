@@ -20,8 +20,9 @@ function createTrackUI(){
      Music.wave(duration,w*duration/total,Math.max(0,-p.start))+
      '<span>'+chain+ico('Music2')+'Night Ride · 120 BPM'+(p.start<0?' · 提前 '+(-p.start)+' 帧':'')+'</span></div>';
    }else if(Tracks.isAudio(p.lane)){
-    out[p.lane]+='<div class="clip sound"'+attrs+' style="'+style(p.start,p.d)+'">'+
-     waveHTML(p.source,w*p.d/total)+'<span>'+chain+ico('Music2')+esc(pool[p.source.asset].name)+'</span></div>'
+    const view=Tracks.visible(p.start,p.d,total);
+    out[p.lane]+='<div class="clip sound"'+attrs+' style="'+style(view.start,view.d)+'">'+
+     waveHTML(p.source,w*view.d/total,view.skip,view.d)+'<span>'+chain+ico('Music2')+esc(pool[p.source.asset].name)+'</span></div>'
    }else if(p.lane==='ov'){
     out.ov+='<div class="clip overlay"'+attrs+' style="'+style(p.start,p.d)+'">'+
      stripHTML(p.source,w,total)+'<span class="vlabel">'+chain+esc(pool[p.source.asset].name)+'</span></div>';
@@ -111,7 +112,7 @@ function createTrackUI(){
   select(p);
   el.setPointerCapture(e.pointerId);
   gesture={el,p,frame,id:e.pointerId,x:e.clientX,y:e.clientY,ratio:span(doc)/$('tracks').getBoundingClientRect().width,
-   left:el.style.left,scroll:$('viewport').scrollLeft};
+   left:el.style.left,width:el.style.width,scroll:$('viewport').scrollLeft};
  }
  function update(e){
   if(!gesture || e.pointerId!==gesture.id)return;
@@ -119,7 +120,9 @@ function createTrackUI(){
   const dx=e.clientX-g.x+$('viewport').scrollLeft-g.scroll;
   if(!g.moved && Math.hypot(dx,e.clientY-g.y)<clamp(.65/ratio,1,4))return;
   g.moved=true;
-  const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.vid');
+  const hit=document.elementFromPoint(e.clientX,e.clientY),target=hit?.closest('.vid');
+  const lane=hit?.closest('.tr')?.dataset.lane;
+  const destination=Tracks.isAudio(p.lane)&&Tracks.isAudio(lane)?lane:p.lane;
   if(g.target!==target){
    g.target?.classList.remove('bind-target');
    target?.classList.add('bind-target');
@@ -127,13 +130,24 @@ function createTrackUI(){
   }
   let start=p.start+Math.round(dx*ratio);
   if(target)start=Tracks.starts(doc).map.get(+target.dataset.id);
-  else if(snap && !e.altKey){
+  else if(snap&&!e.altKey&&start!==p.start){
    start=EditModel.snapTo(doc,start,Math.min(5*ratio,10),p,['m','a'].includes(p.lane)?0:p.d);
   }
   const delta=start-p.start,bind=target?+target.dataset.id:e.shiftKey||delta===0?p.bind:null;
-  g.result=Tracks.place(doc,p,start,bind);
+  g.result=Tracks.place(doc,p,start,bind,destination);
+  if(g.row!==destination){
+   if(g.row)document.querySelector('[data-lane="'+g.row+'"]')?.classList.remove('drop');
+   g.row=destination;
+   if(destination!==p.lane)document.querySelector('[data-lane="'+destination+'"]')?.classList.add('drop')
+  }
   g.framePreview=target?start:clamp(g.frame+delta,0,total-1);
   el.style.left=100*(p.lane==='a'?Math.max(start,0):start)/total+'%';
+  if(Tracks.isAudio(p.lane)){
+   const view=Tracks.visible(start,p.d,total);
+   el.style.left=100*view.start/total+'%';
+   el.style.width=100*view.d/total+'%';
+   if(view.d)el.querySelector('.wave').outerHTML=waveHTML(p.source,view.d/ratio,view.skip,view.d)
+  }
   el.classList.add('part-moving');
   el.classList.toggle('part-error',!!g.result.error);
   if(p.lane==='a' && !g.result.error){
@@ -141,7 +155,7 @@ function createTrackUI(){
    el.querySelector('.wave').outerHTML=Music.wave(duration,duration/ratio,Math.max(0,-start));
   }
   const message=g.result.error||(target?'绑定到「'+pool[locate(doc,start).c.asset].name+'」':
-   Tracks.labels[p.lane]+' '+(delta>=0?'+':'')+delta+' 帧 · '+(bind===null?'独立':'保留绑定'));
+   Tracks.labels[destination]+' '+(delta>=0?'+':'')+delta+' 帧 · '+(bind===null?'独立':'保留绑定'));
   set('partLabel',message);
   set('partTip',message);
   const tip=$('partTip');
@@ -167,12 +181,17 @@ function createTrackUI(){
  }
  function cancel(){
   if(!gesture)return;
-  const {el,id,left,p,moved,target}=gesture;
+  const {el,id,left,width,p,moved,target,row}=gesture;
+  if(row)document.querySelector('[data-lane="'+row+'"]')?.classList.remove('drop');
   target?.classList.remove('bind-target');
   gesture=null;
   if(el.hasPointerCapture(id))el.releasePointerCapture(id);
   if(!moved)return;
-  el.style.left=left;
+  el.style.left=left;el.style.width=width;
+  if(Tracks.isAudio(p.lane)){
+   const view=Tracks.visible(p.start,p.d,span(doc));
+   el.querySelector('.wave').outerHTML=waveHTML(p.source,$('tracks').clientWidth*view.d/span(doc),view.skip,view.d)
+  }
   el.classList.remove('part-moving','part-error');
   $('partTip').hidden=true;
   if(p.lane==='a'){

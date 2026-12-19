@@ -44,7 +44,7 @@ async function importMedia(list,asMask=false){
    if(items.some(a=>a.file))doc.schema='rift-ui/0.5';
    if(asMask)doc=Layers.register(doc,pool.length-1).doc
   });
-  $('library').scrollTop=0
+  $('library').scrollTop=$('library').dataset.view==='list'?$('library').scrollHeight:0
  }
  const result='已导入 '+items.length+' 份素材';
  if(errors.length){

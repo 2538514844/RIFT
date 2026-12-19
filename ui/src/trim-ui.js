@@ -32,8 +32,9 @@ function createTrimUI(){
   if(!gesture||gesture.id!==e.pointerId)return;
   const g=gesture,{el,p,ratio}=g,head=g.edge==='in',old=p.start+(head?0:p.d);
   const x=e.clientX-g.x+$('viewport').scrollLeft-g.scroll;
-  let pos=old+Math.round(x*ratio);
-  if(snap&&!e.altKey)pos=EditModel.snapTo(doc,pos,Math.min(5*ratio,10),p);
+  const deltaFrames=Math.round(x*ratio);
+  let pos=deltaFrames?clamp(old,0,span(doc))+deltaFrames:old;
+  if(deltaFrames&&snap&&!e.altKey)pos=EditModel.snapTo(doc,pos,Math.min(5*ratio,10),p);
   const delta=pos-old;
   if(g.last===delta)return;
   g.last=delta;
@@ -46,9 +47,10 @@ function createTrimUI(){
   tip.style.left=clamp(e.clientX-tip.offsetWidth/2,4,innerWidth-tip.offsetWidth-4)+'px';
   tip.style.top=el.getBoundingClientRect().top-tip.offsetHeight-6+'px';
   if(result.error)return;
-  el.style.left=100*(p.start+(head?delta:0))/span(doc)+'%';
-  el.style.width='calc('+100*result.item.d/span(doc)+'% - 2px)';
-  paint(result.doc,result.item.start+(head?0:result.item.d-1))
+  const view=Tracks.visible(p.start+(head?delta:0),result.item.d,span(doc));
+  el.style.left=100*view.start/span(doc)+'%';
+  el.style.width='calc('+100*view.d/span(doc)+'% - 2px)';
+  paint(result.doc,clamp(result.item.start+(head?0:result.item.d-1),0,span(result.doc)-1))
  }
  function cancel(){
   if(!gesture)return;
@@ -78,10 +80,12 @@ function selectedMedia(){
 }
 function trimBlock(p){
  const original=pool[p.source.asset],start=p.source.sourceIn||0;
+ const visible=Tracks.visible(p.start,p.d,span(doc));
  return '<div class="block cut-block"><div class="row bt"><h3>'+Tracks.labels[p.lane]+'裁剪</h3>'+
   '<span class="dim">'+(original.frames?'源 '+start+' – '+(start+p.d-1)+' 帧':'时长 '+p.d+' 帧')+'</span></div>'+
   '<div class="row split-actions"><button class="subbtn" id="trimStart">从此帧开始</button>'+
-  '<button class="subbtn" id="trimEnd">到此帧结束</button></div></div>'
+  '<button class="subbtn" id="trimEnd">到此帧结束</button></div>'+
+  (visible.d<p.d?'<p>有 '+(p.d-visible.d)+' 帧在画面范围外，拖回即可听到。</p>':'')+'</div>'
 }
 function bindTrim(p){
  function trim(edge){

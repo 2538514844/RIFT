@@ -55,3 +55,16 @@ test('修剪绑定标题和运镜不会更改主片段长度，吸附同时考�
  assert.equal(E.snapTo(p,242,2,null,11),241);
  assert.equal(E.snapTo(p,243,1),243)
 });
+test('快速命中与完整时间轴对所有帧等价，包括旧工程和脱离画面的运镜',()=>{
+ const base=project();
+ const fx=T.place(base,{lane:'fx',id:4},240).doc;
+ const text=T.place(fx,{lane:'t',id:1},90,2).doc;
+ const doc=E.add(text,assets,8,'ov',100).doc;
+ for(const p of [base,doc]){
+  const all=T.items(p);
+  for(const lane of ['t','fx','ov','a1'])for(let i=0;i<span(p);i++){
+   const expected=all.find(c=>c.lane===lane&&i>=c.start&&i<c.start+c.d);
+   assert.deepEqual(T.active(p,lane,i),expected)
+  }
+ }
+});

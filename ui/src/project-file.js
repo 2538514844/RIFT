@@ -42,9 +42,14 @@ const ProjectFile=(()=>{
     const item=await MediaFiles.open(source,pool,signal,entry.name);
     if(item.kind!==entry.kind||item.frames!==entry.frames)throw invalid();
     pool.push(item);offset+=entry.bytes
-   }else pool.push(await MediaFiles.image(entry.name,entry.src))
+   }else{
+    const img=await MediaFiles.image(entry.name,entry.src);
+    if(img.width*img.height>MediaFiles.remaining(pool).pixels)throw new MediaFiles.Problem('图片总量超限，已保留当前工程');
+    pool.push(img)
+   }
   }
   if(offset!==file.size)throw invalid();
+  for(const p of doc.parts||[])if(Tracks.isAudio(p.lane)&&!pool[p.asset-8]?.audio)throw invalid();
   return {doc,pool,frame:Number.isInteger(playhead)?playhead:0}
  }
  return {save,load}

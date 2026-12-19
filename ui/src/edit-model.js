@@ -48,9 +48,10 @@ const EditModel=(()=>{
   }
   if(main){
    next.clips=doc.clips.map(c=>c===source?clip:c);
+   if(doc.parts)next.parts=doc.parts.map(part=>T.mirrors(source,part)?{...part,d,sourceIn:clip.sourceIn}:part);
    const before=T.starts(doc).map,after=T.starts(next).map;
    for(const q of T.items(doc)){
-    if(q.bind!==null&&T.locked(doc,q.lane)&&((q.embedded&&q.bind===p.id)||before.get(q.bind)!==after.get(q.bind)))
+    if(q.bind!==null&&T.locked(doc,q.lane)&&((q.embedded&&q.bind===p.id)||(q.source&&T.mirrors(source,q.source))||before.get(q.bind)!==after.get(q.bind)))
      return error('绑定的'+T.labels[q.lane]+'已锁定')
    }
   }else if(p.embedded){
@@ -106,6 +107,7 @@ const EditModel=(()=>{
   const c=doc.clips.find(c=>c.id===id);
   if(!c||!assets[c.asset]?.audio||doc.lock.v)return error('请先选择带原声的未锁定视频');
   if(doc.parts?.length>=480)return error('独立元素已满');
+  if(doc.parts?.some(p=>T.mirrors(c,p)))return error('原声已分离，可直接选择音乐片段');
   const start=T.starts(doc).map.get(id);
   for(const lane of ['a1','a2']){
    if(doc.lock[lane]||T.items(doc,false).some(p=>p.lane===lane&&T.overlaps(p,{start,d:c.d})))continue;

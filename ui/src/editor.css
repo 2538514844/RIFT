@@ -35,7 +35,7 @@ button[data-i] { padding:0 5px }
 ::-webkit-scrollbar { width:6px; height:6px }
 ::-webkit-scrollbar-thumb { background:#383b44; border-radius:5px }
 ::-webkit-scrollbar-corner { background:none }
-#app { display:grid; grid-template-rows:var(--head) minmax(0,1fr) var(--b) 25px; gap:2px }
+#app { display:grid; grid-template-rows:var(--head) minmax(0,1fr) max(var(--b),var(--timeline-min,0px)) 25px; gap:2px }
 .top { display:grid; align-items:center; grid-template-columns:1fr auto 1fr; background:#141519; padding:0 18px; position:relative }
 .brandline { gap:12px }
 .brand { display:flex; align-items:center; gap:7px; color:var(--a) }
@@ -309,7 +309,7 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 
 @media(max-width:880px),(max-height:590px) {
   :root { --b:clamp(204px,34vh,288px); --head:46px; --ruler:26px; --label:85px }
-  #app { grid-template-rows:46px minmax(0,1fr) var(--b) 51px }
+  #app { grid-template-rows:46px minmax(0,1fr) max(var(--b),var(--timeline-min,0px)) 51px }
   .top { padding:0 10px; grid-template-columns:1fr auto }
   .endline { gap:1px }
   .brand svg { width:23px }
@@ -637,3 +637,9 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 #movieFrames label { display:flex; align-items:center; gap:4px; white-space:nowrap; height:30px }
 #movieFrames input { width:80px; min-width:48px; max-width:22vw; font:12px var(--mono) }
 #movieSummary.invalid { color:var(--hot) }
+#canvas { touch-action:none }
+@media (max-width:880px) {
+ #mark { display:flex }
+ #tempo { display:flex; font-size:10px; min-width:38px; padding:0 2px }
+ #zoomgroup { gap:0 }
+}

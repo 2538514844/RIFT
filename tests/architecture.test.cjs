@@ -33,3 +33,12 @@ test('所有脚本按顺序装配一次，离线版已内联依赖',()=>{
   }
  }
 });
+test('历史共享素材按引用计数，移除大量素材后淘汰较早的重缓存',()=>{
+ const h=createHistory(80,100);
+ const a={audio:{bytes:60}},b={audio:{bytes:60}};
+ h.push({pool:[a]});h.push({pool:[a]});
+ h.push({pool:[b]});h.push({pool:[b]});
+ assert.equal(h.step(true,()=>0).pool[0],b);
+ assert.equal(h.step(true,()=>0).pool[0],b);
+ assert.equal(h.canUndo,false)
+});

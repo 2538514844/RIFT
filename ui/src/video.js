@@ -1,5 +1,5 @@
 // One sequential decoder per visible layer. A jump restarts at the requested frame.
-function createVideoReader(){
+function createVideoReader(preview){
  let asset,input,sink,stream,index=-1,canvas;
  async function close(){
   try{await stream?.return()}finally{
@@ -12,7 +12,13 @@ function createVideoReader(){
   if(source!==asset){
    await close();
    input=MediaFiles.inputFor(source.file);
-   sink=new Mediabunny.CanvasSink(await input.getPrimaryVideoTrack(),{poolSize:2});
+   const options={poolSize:2};
+   // Keep source aspect ratio. Only reduce the preview surface, never the export resolution.
+   if(preview&&(source.width>1280||source.height>720)){
+    if(source.width/source.height>=16/9)options.width=1280;
+    else options.height=720
+   }
+   sink=new Mediabunny.CanvasSink(await input.getPrimaryVideoTrack(),options);
    asset=source
   }
   if(frame===index)return canvas;
@@ -43,7 +49,7 @@ function videoSources(project,frame,assets){
  }
  return out
 }
-function createFrameReader(){
+function createFrameReader(preview=false){
  const readers=new Map();
  async function read(sources){
   const decoded={};
@@ -51,7 +57,7 @@ function createFrameReader(){
    if(!sources.some(s=>s.slot===key)){await reader.close();readers.delete(key)}
   }
   for(const {slot,asset,frame} of sources){
-   if(!readers.has(slot))readers.set(slot,createVideoReader());
+   if(!readers.has(slot))readers.set(slot,createVideoReader(preview));
    decoded[slot]=await readers.get(slot).read(asset,frame)
   }
   return decoded
@@ -60,14 +66,14 @@ function createFrameReader(){
 }
 // Coalesce pointer moves. Still images render synchronously, including in the offline demo.
 function createPreviewQueue(showError){
- const reader=createFrameReader();
+ const reader=createFrameReader(true);
  let next,task,revision=0;
  async function pump(){
   while(next){
    const request=next;next=null;
    try{
     const frames=await reader.read(request.sources);
-    if(request.id===revision||(request.running&&next?.running))request.draw(frames)
+    if(request.id===revision||(request.running&&next?.running&&next.sources.length))request.draw(frames)
    }catch(error){
     await reader.close();
     if(request.id===revision)showError(error)

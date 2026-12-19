@@ -1,6 +1,6 @@
 // Stable source and marker IDs keep effects independent of array order.
 const Layers=(()=>{
- const fields={x:[0,100,100],y:[0,100,100],size:[5,100,32],opacity:[0,100,100]};
+ const fields={x:[0,100],y:[0,100],size:[5,100],opacity:[0,100]};
  const box=c=>c.box||{x:94,y:94,size:32,opacity:100};
  const id=n=>Number.isSafeInteger(n)&&n>0&&n<=1e9;
  const validColor=s=>typeof s==='string'&&/^#[a-f0-9]{6}$/i.test(s);

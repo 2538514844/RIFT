@@ -220,7 +220,7 @@ function render(){
  document.querySelector('#projectMenu b').textContent=name;
  document.title='RIFT · '+name;
  buttons();library();fit();inspect();timeline();paint()}
-function changeZoom(v){zoom=clamp(v,1,4);$('zoom').value=zoom*100;rangePaint($('zoom'));timeline()}
+function changeZoom(v){zoom=clamp(v,1,+$('zoom').max/100);$('zoom').value=zoom*100;rangePaint($('zoom'));timeline()}
 function markFrame(){
  if(blocked('a')||toolPanel.pending)return;
  const mark=Tracks.active(doc,'m',f);
@@ -242,9 +242,11 @@ function split(){
  }
  if(doc.clips.length>=120)return tell('已达到 120 个片段的上限');
  const {c,local}=picture();if(local<3||c.d-local<3)return tell('切点两边各需保留至少 3 帧');
+ if(blocked('v'))return;
+ const issue=Tracks.splitIssue(doc,c,local);if(issue)return tell(issue);
  const next=copy(doc);
  if(!cutClip(next,f,Tracks.nextId(doc)))return tell('请避开闪色内部的帧再分割');
- mutate(()=>{doc=next;trackUI.selection=null},'v','t','fx')
+ mutate(()=>{doc=next;trackUI.selection=null;keySelection=null},'v')
 }
 function remove(){
  if(trackUI.selection)return trackUI.removeSelected();
@@ -298,6 +300,12 @@ document.onkeydown=e=>{
   if(trackUI.selection){trackUI.select(null);return}
   if(main.classList.contains('focus'))$('expand').click();dock('main');return
  }
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){
+  e.preventDefault();
+  if(!$('shade').hidden||e.isComposing||e.repeat)return;
+  if(e.target.matches('input[type="number"]'))e.target.blur();
+  return exportDoc()
+ }
  if(!$('shade').hidden||e.isComposing)return;
  if(e.target.matches('input:not([type="checkbox"]),select,textarea') && !e.target.matches('.move-tool input[type=range],#presetList'))return;
  if(panel==='tools'&&toolPanel.keydown(e))return;
@@ -305,7 +313,7 @@ document.onkeydown=e=>{
  if(e.target.matches('.move-tool input[type=range]') && e.key.startsWith('Arrow'))return;
  if(e.target.matches('input[type="checkbox"]')&&e.key===' ')return;
  if(e.ctrlKey||e.metaKey){
-  const k=e.key.toLowerCase();if(k==='z'){e.preventDefault();historyStep(!e.shiftKey)}if(k==='s'){e.preventDefault();exportDoc()}return
+  if(e.key.toLowerCase()==='z'){e.preventDefault();historyStep(!e.shiftKey)}return
  }
  const id=editorKeys[e.key.toLowerCase()];
  if(id){e.preventDefault();$(id).click()}

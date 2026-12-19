@@ -52,3 +52,36 @@ test('人工拍点的稳定标识随移动保留，非整帧间隔的 BPM 按绝
  assert.ok(validate(doc,[asset]));
  doc.marks.push({uid:7,bind:null,start:130});assert.ok(!validate(doc,[asset]))
 });
+test('分离后仍完整绑定的原声同步裁剪与分割，重排保持音画一致，锁定时整次拒绝',()=>{
+ const original=project(),separated=E.extract(original,pool,1).doc;
+ const locked=structuredClone(separated);locked.lock.a1=true;
+ assert.ok(E.trim(locked,{lane:'v',id:1},1,-1,pool).error);
+ assert.equal(cutClip(locked,20,90),false);
+ assert.equal(locked.clips.length,1);
+ const {doc}=E.trim(separated,{lane:'v',id:1},10,-20,pool);
+ assert.deepEqual(doc.parts.map(p=>[p.sourceIn,p.d]),[[10,330]]);
+ const right=cutClip(doc,60,T.nextId(doc));
+ assert.ok(right);assert.ok(validate(doc,[asset]));
+ assert.deepEqual(doc.parts.map(p=>[p.sourceIn,p.d,p.bind]),[[10,60,1],[70,270,right.id]]);
+ const moved=T.reorder(doc,right.id,1);
+ assert.ok(validate(moved.doc,[asset]));
+ const mainOnly={...moved.doc,parts:[],clips:moved.doc.clips.map(c=>({...c,gain:100}))};
+ assert.deepEqual(M.samples(M.plan(mainOnly,pool),0,330),M.samples(M.plan(moved.doc,pool),0,330));
+ assert.ok(E.extract(doc,pool,1).error)
+});
+test('整轨配乐可提前或延后，仅混合可见区间，拖回不损失首尾',()=>{
+ const original=project();original.clips[0].gain=0;
+ const {doc,item}=E.add(original,pool,8,'a1',0);
+ for(const offset of [-11,21]){
+  const placed=T.place(doc,item,offset);assert.ifError(placed.error);
+  assert.ok(validate(placed.doc,[asset]));
+  assert.equal(placed.item.d,360);
+  const out=M.samples(M.plan(placed.doc,pool),0,360);
+  assert.equal(out[0][(15+offset)*1600],.5);
+  const restored=T.place(placed.doc,item,0);
+  assert.deepEqual(restored.doc,doc)
+ }
+ const shorter=E.trim(doc,{lane:'v',id:1},0,-15,pool);
+ assert.ok(validate(shorter.doc,[asset]));assert.equal(shorter.doc.parts[0].d,360);
+ assert.ok(T.place(doc,item,-358).error)
+});

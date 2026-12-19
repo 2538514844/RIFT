@@ -40,12 +40,18 @@ test('音频 · 双声道混合、播放打点、分离、两轨修剪、取消�
  const separated=await state();
  assert.equal(separated.clips[0].gain,0);
  assert.equal(separated.parts[0].bind,1);
+ await drag('[data-part="a1"]',-10);
+ assert.equal((await state()).parts[0].start,-10);
+ assert.equal((await state()).parts[0].d,360);
+ await click('#undo');assert.deepEqual(await state(),separated);
  await drag('[data-part="a1"] .grip.in',15);
  await drag('[data-part="a1"] .grip.out',-15);
  await drag('[data-part="a1"]',-10);
  const moved=(await state()).parts[0];
  assert.equal(moved.sourceIn,15);assert.equal(moved.start,5);assert.equal(moved.d,330);
  await click('[data-part="a1"]');
+ await click('#switchLane');assert.equal((await state()).parts[0].lane,'a2');
+ await click('#switchLane');assert.equal((await state()).parts[0].lane,'a1');
  await el('#clipGain').fill('45');
  assert.equal((await state()).parts[0].gain,45);
  await click('[data-lock="a1"]');const locked=await state();

@@ -3,12 +3,16 @@ function motionLabel(c){
  return '<i>fx</i>'+esc(c.fx)+pts.map(([t])=>'<em style="left:'+clamp(t/(c.d-1)*100,3,97)+'%"></em>').join('')
 }
 function stripHTML(c,w,total){
- const count=clamp(Math.round(w*c.d/total/76),1,16);
+ const count=clamp(Math.round(w*c.d/total/76),1,24);
  return '<div class="strip" data-src="'+c.asset+'" data-start="'+(c.sourceIn||0)+'" data-duration="'+c.d+'">'+
   '<img draggable="false">'.repeat(count)+'</div>'
 }
 function timeline(){
- const total=span(doc),w=$('viewport').clientWidth*zoom,pct=d=>d/total*100+'%',style=(s,d)=>'left:'+pct(s)+';width:calc('+pct(d)+' - 2px)';
+ const total=span(doc),width=Math.max(1,$('viewport').clientWidth);
+ const max=Math.max(4,Math.min(100,Math.ceil(total*6/width)));
+ zoom=Math.min(zoom,max);
+ $('zoom').max=max*100;$('zoom').value=zoom*100;rangePaint($('zoom'));
+ const w=width*zoom,pct=d=>d/total*100+'%',style=(s,d)=>'left:'+pct(s)+';width:max(2px,calc('+pct(d)+' - 2px))';
  let lanes='<div id="timecode" class="timecode"></div>',lines='',period=15;
  while(w/total*period<72)period*=2;
  for(let j=0;j<total;j+=period/4){
@@ -32,11 +36,16 @@ function timeline(){
   rows.splice(2,0,['ov','叠画','Layers3','#ffc281']);
   if(doc.practice===false)rows.pop();
   if(doc.practice===false||pool.some(a=>a.audio))rows.push(['a1','音乐 1','Music2','#68dfbf']);
-  if(doc.parts?.some(p=>p.lane==='a2'))rows.push(['a2','音乐 2','Music2','#68dfbf'])
+  if(doc.parts?.some(p=>Tracks.isAudio(p.lane)))rows.push(['a2','音乐 2','Music2','#68dfbf'])
  }
  const sizing={v:'minmax(40px,1.82fr)',fx:'minmax(29px,1.17fr)',t:'minmax(26px,1fr)'};
  $('arrange').style.setProperty('--rows','var(--ruler) '+rows.map(([lane])=>sizing[lane]||'minmax(32px,1.4fr)').join(' '));
- $('arrange').style.setProperty('--track-min',(40+rows.length*32)+'px');
+ const minimum=40+rows.length*32;
+ $('arrange').style.setProperty('--track-min',minimum+'px');
+ const trackHeight=minimum+45+'px';
+ if(main.style.getPropertyValue('--timeline-min')!==trackHeight){
+  main.style.setProperty('--timeline-min',trackHeight);fit()
+ }
  for(let [id,label,icon,color] of rows){
    let h=id==='a'?doc.mute:doc.hide[id];
    lanes+='<div class="lane"><div class="row"><i style="color:'+color+'">'+ico(icon)+'</i><span>'+label+'</span></div><button data-hide="'+id+'" title="切换'+label+'">'+ico((id==='a'||Tracks.isAudio(id))?(h?'VolumeX':'Volume2'):(h?'EyeOff':'Eye'))+'</button><button class="'+(doc.lock[id]?'on':'')+'" data-lock="'+id+'" title="锁定'+label+'">'+ico(doc.lock[id]?'LockKeyhole':'LockKeyholeOpen')+'</button></div>';
