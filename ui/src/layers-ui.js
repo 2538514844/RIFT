@@ -13,7 +13,7 @@ function registerMask(i,existing){
 function createSubjectPanel(host,body,header,tool,settings){
  const action=tool.action,duration=tool.parameters.find(p=>p.id===action.duration);
  const origin=host.subject(),clip=origin.c,project=origin.doc;
- let pending=false;
+ let pending=null;
  const marks=Tracks.items(project).filter(p=>p.lane==='m'&&p.start>=origin.start&&p.start<origin.start+clip.d)
   .sort((a,b)=>a.start-b.start);
  const masks=project.masks||[];
@@ -50,7 +50,7 @@ function createSubjectPanel(host,body,header,tool,settings){
   const now=host.subject();
   if(now.c!==clip||now.doc!==project)return {error:'选区已变化，请重新选择片段'};
   if(project.hide.v||project.hide.fx)return {error:'请先显示画面和运镜轨'};
-  return RiftTools.preview(project,selection(),0,tool,settings.get())
+  return host.runtime.stage(project,selection(),0,tool,settings.get())
  }
  function fields(){
   const v=settings.get(),d=v[action.duration];
@@ -70,7 +70,7 @@ function createSubjectPanel(host,body,header,tool,settings){
  }
  function clear(){
   if(!pending)return;
-  pending=false;host.layerPreview(null)
+  host.runtime.discard(pending);pending=null;host.layerPreview(null)
  }
  function discard(){clear();refresh()}
  function preview(){
@@ -80,14 +80,17 @@ function createSubjectPanel(host,body,header,tool,settings){
    const f=host.subject().frame;
    if(f<result.start||f>=result.start+result.count)go(result.start);
    if(!$('subjectMark')||$('subjectMark')!==mark)return;
-   pending=true;host.layerPreview(result.doc)
+   if(pending)host.runtime.discard(pending);
+   pending=result;host.layerPreview(result.doc)
   }else clear();
   refresh(result)
  }
  function apply(){
-  const result=calculate();
-  if(!result.changed)return refresh(result);
+  const draft=pending||calculate();
+  if(!draft.changed)return refresh(draft);
+  const result=host.runtime.commit(host.subject().doc,selection(),draft);
   clear();
+  if(result.error)return refresh(result);
   if(host.layerApply(project,clip,result.doc))tell('已应用 '+result.count+' 帧背景闪色 · 可撤销')
  }
  function loadEffect(){

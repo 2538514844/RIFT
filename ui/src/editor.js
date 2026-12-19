@@ -26,10 +26,12 @@ const trackUI=createTrackUI(),trimUI=createTrimUI(),canvasUI=createCanvasUI(),zo
 const editorKeys={' ':'play',arrowleft:'back',arrowright:'next',s:'split',delete:'cutDelete',l:'loop',m:'mute',d:'mark',n:'snap',b:'markers',f:'expand',o:'original',k:'addKey',v:'cursor'};
 let keySelection=null, previewClip=null,previewProject=null;
 const live=c=>previewClip?.id===c.id?previewClip:draft?patched(c,proposal):c;
+const toolRuntime=ToolRuntime.create();
 const toolPanel=createToolPanel({
+ runtime:toolRuntime,
  editorKeys,
  remount(){stop();inspect();$('inspector').scrollTop=0},
- read:()=>({doc:sel().lane==='fx'?{...doc,clips:motionSources()}:doc,...current(),selection:keySelection}),
+ read:()=>({doc,...current(),selection:keySelection}),
  hasMedia:()=>Layers.modern(doc)||pool.length>8,
  subject:()=>({...picture(),doc,frame:f}),
  name:i=>pool[i].name,
@@ -52,12 +54,14 @@ const toolPanel=createToolPanel({
   if(lane)lane.innerHTML=motionLabel(live(sel()));
   paint()
  },
- apply({clip,selection}){
-  if(clip.id!==sel().id||blocked('fx')||cannotAdd('fx'))return false;
+ apply(draft,selection,keepRange=false){
+  if(selection.clipId!==sel().id||blocked('fx'))return false;
+  const result=toolRuntime.commit(doc,selection,draft);
+  if(result.error){tell(result.error);return false}
   stop();checkpoint();
-  const list=sel().lane==='fx'?doc.parts:doc.clips;
-  list[list.indexOf(sel())]=clip;
-  keySelection=selection;
+  const {clip}=result;
+  doc=result.doc;
+  if(!keepRange)keySelection=result.selection;
   this.preview(null);
   if(clip.fx && !document.querySelector('.clip.fx[data-id="'+clip.id+'"]'))timeline()
   return true

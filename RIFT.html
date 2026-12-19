@@ -844,7 +844,7 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
   </div>
   <div id="arrange"><div id="lanes"></div><div id="viewport"><div id="tracks"></div></div></div>
 </section>
-<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.10</span></span></footer>
+<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.6.0</span></span></footer>
 <nav class="mobile" id="mob"><button data-dock="left"><i data-i="Film"></i>素材</button><button data-dock="main" class="active"><i data-i="Layers3"></i>剪辑</button><button data-dock="right"><i data-i="SlidersHorizontal"></i>属性</button><button data-dock="agent"><i data-i="Sparkles"></i>AI</button></nav>
 </main>
 <div id="partTip" hidden></div>
@@ -1696,7 +1696,7 @@ if(typeof module!=='undefined')module.exports={seed,at,put,cutClip,suggest,patch
 const Keyframes = {
   preview(doc, selection, delta) {
     const {clipId, start, end, axes, frames} = selection || {};
-    const source = doc.clips.find(c => c.id === clipId);
+    const source = doc.clips.find(c => c.id === clipId) || doc.parts?.find(p=>p.lane==='fx' && p.id===clipId);
     if (!source) return {error:'请重新选择片段'};
     if (doc.lock.fx) return {error:'请先解锁运镜轨'};
     if (![start,end,delta].every(Number.isSafeInteger) || start < 0 || start >= end || end > source.d)
@@ -1843,7 +1843,8 @@ const RiftTools = (() => {
   try {
    check(t);
    checkValues(t,values);
-   const a=t.action, axis=a.axis, source=doc.clips.find(c=>c.id===selection?.clipId);
+   const a=t.action, axis=a.axis, source=doc.clips.find(c=>c.id===selection?.clipId)||
+    (a.type!=='background'&&doc.parts?.find(p=>p.lane==='fx'&&p.id===selection?.clipId));
    if (!source) fail('请重新选择片段');
    if (doc.lock.fx) fail('请先解锁运镜轨');
    const get=slot=>Object.hasOwn(a,slot)?values[a[slot]]:undefined;
@@ -1896,6 +1897,74 @@ const RiftTools = (() => {
  return {builtins,check,defaults,checkValues,axesOf,preview};
 })();
 if(typeof module!=='undefined') module.exports=RiftTools;
+
+</script>
+<script>
+// Tool transactions contain editing data only. Rendered controls and undo history belong to the host.
+const ToolRuntime=(()=>{
+ const node=typeof module!=='undefined';
+ const engine=node?require('./tool-engine.js'):RiftTools;
+ const tracks=node?require('./tracks.js'):Tracks;
+ const schema='rift-host/1';
+ const error=message=>({error:message});
+ function target(doc,selection,subject){
+  return doc.clips.find(c=>c.id===selection?.clipId)||
+   (!subject&&doc.parts?.find(p=>p.lane==='fx'&&p.id===selection?.clipId))
+ }
+ function checkTarget(doc,c,subject){
+  if(!c)return '请重新选择片段';
+  if(doc.lock.fx||subject&&doc.lock.v)return '请先解锁相关轨道';
+  if(subject&&(doc.hide.v||doc.hide.fx))return '请先显示画面和运镜轨';
+  if(!subject&&!c.lane&&doc.parts?.some(p=>p.lane==='fx')){
+   const start=tracks.starts(doc).map.get(c.id);
+   if(tracks.items(doc,false).some(p=>p.lane==='fx'&&!p.embedded&&tracks.overlaps(p,{start,d:c.d})))
+    return '这段画面已有独立运镜，请选中运镜或先分割画面'
+  }
+ }
+ function signature(doc,c,selection,subject){
+  const pos=tracks.starts(doc).map;
+  return JSON.stringify([c,selection,c.lane?pos.get(c.bind):pos.get(c.id),
+   subject?[doc.masks,doc.marks,doc.flashes,Array.from(pos)]:null])
+ }
+ function create(){
+  const tickets=new WeakMap();
+  function stage(doc,selection,anchor,definition,values){
+   try{
+    const subject=definition?.selection==='subject';
+    const c=target(doc,selection,subject),problem=checkTarget(doc,c,subject);
+    if(problem)return error(problem);
+    const draft=engine.preview(doc,selection,anchor,definition,values);
+    if(!draft.changed)return draft;
+    tickets.set(draft,{doc,c,subject,stamp:signature(doc,c,selection,subject),anchor,
+     definition:structuredClone(definition),values:structuredClone(values)});
+    return draft
+   }catch(e){return error(e.message||'工具预览失败')}
+  }
+  function commit(doc,selection,draft){
+   const ticket=tickets.get(draft);
+   if(!ticket)return error('请重新预览工具');
+   tickets.delete(draft);
+   try{
+    const {subject,c,stamp,anchor,definition,values}=ticket;
+    if(doc!==ticket.doc||target(doc,selection,subject)!==c||signature(doc,c,selection,subject)!==stamp)
+     return error('选区或工程已变化，请重新预览');
+    const problem=checkTarget(doc,c,subject);
+    if(problem)return error(problem);
+    // Recompute from the checked input. The public preview object is never applied as a patch.
+    const result=engine.preview(doc,selection,anchor,definition,values);
+    if(!result.changed)return error(result.error||'没有可应用的改动');
+    const key=c.lane?'parts':'clips';
+    const next=subject?result.doc:{...doc,[key]:doc[key].map(item=>item===c?result.clip:item)};
+    const conflict=tracks.conflict(next);
+    if(conflict)return error(conflict);
+    return {...result,doc:next}
+   }catch(e){return error(e.message||'工具应用失败')}
+  }
+  return {stage,commit,discard:draft=>tickets.delete(draft)}
+ }
+ return {schema,create,target}
+})();
+if(typeof module!=='undefined')module.exports=ToolRuntime;
 
 </script>
 <script>
@@ -2298,10 +2367,10 @@ function createToolPanel(host) {
  }
  function calculate(params=values,anchor=host.read().local) {
   if (invalidRange) return {error:'请先修正起止帧'};
-  return RiftTools.preview(host.read().doc,selectionForTool(),anchor,tool,params);
+  return host.runtime.stage(host.read().doc,selectionForTool(),anchor,tool,params);
  }
  function clearDraft() {
-  if (pending) {pending=null;host.preview(null)}
+  if (pending) {host.runtime.discard(pending.draft);pending=null;host.preview(null)}
  }
  function discard() {if(subject)return subject.discard();clearDraft();refresh()}
  function preview() {
@@ -2310,7 +2379,8 @@ function createToolPanel(host) {
   if ($('fineMove')) $('fineMove').open=true;
   const result=calculate(values,anchor);
   if (result.changed) {
-   pending={anchor,source:c};
+   if(pending)host.runtime.discard(pending.draft);
+   pending={anchor,source:c,draft:result};
    host.preview(result.clip);
   } else clearDraft();
   refresh(result);
@@ -2319,11 +2389,10 @@ function createToolPanel(host) {
   const {c,local}=host.read();
   if (pending && c!==pending.source) return discard();
   const anchor=pending?.anchor??local;
-  const result=calculate(values,anchor);
+  const result=pending?.draft||calculate(values,anchor);
   if (!result.changed) return refresh(result);
   pending=null;
-  if (tool.action.type==='scale') result.selection=host.read().selection;
-  if(!host.apply(result)){host.preview(null);refresh();return}
+  if(!host.apply(result,selectionForTool(),tool.action.type==='scale')){host.preview(null);refresh();return}
   refresh();
   if (anchored() && local===anchor) {
    set('moveStatus','已插入 '+result.count+' 个点 · 移动播放头可再次插入');
@@ -2398,7 +2467,7 @@ function createToolPanel(host) {
   clearDraft();
   const result=calculate({[tool.action.offset]:delta});
   if (result.error) { host.preview(null); tell(result.error) }
-  else host.apply(result);
+  else host.apply(result,selectionForTool());
   refresh();
  }
 
@@ -2793,11 +2862,18 @@ const MediaFiles=(()=>{
   check(first,'无法解码视频首帧');
   return thumbnail(first.canvas)
  }
- function thumbnail(frame){
-  const canvas=document.createElement('canvas');
-  canvas.width=frame.width;canvas.height=frame.height;
+ function dataURL(blob){
+  return new Promise((resolve,reject)=>{
+   const reader=new FileReader();
+   reader.onload=()=>resolve(reader.result);
+   reader.onerror=()=>reject(new Problem('读取图片失败'));
+   reader.readAsDataURL(blob)
+  })
+ }
+ async function thumbnail(frame){
+  const canvas=new OffscreenCanvas(frame.width,frame.height);
   canvas.getContext('2d').drawImage(frame,0,0);
-  return canvas.toDataURL('image/jpeg',.84)
+  return dataURL(await canvas.convertToBlob({type:'image/jpeg',quality:.84}))
  }
  async function decodeAudio(track,origin,frames,budget,signal){
   const rate=await track.getSampleRate(),count=await track.getNumberOfChannels();
@@ -2840,12 +2916,7 @@ const MediaFiles=(()=>{
   check(file.size>0,'空文件');
   if(/^image\/(webp|png|jpeg)$/.test(file.type)){
    check(file.size*1.34+32<=budget.images,'图片总量超限，请缩小图片');
-   const src=await new Promise((resolve,reject)=>{
-    const reader=new FileReader();
-    reader.onload=()=>resolve(reader.result);
-    reader.onerror=()=>reject(new Problem('读取图片失败'));
-    reader.readAsDataURL(file)
-   });
+   const src=await dataURL(file);
    const item=await image(name,src);
    check(item.width*item.height<=budget.pixels,'项目图片总像素超过 6400 万，请先缩小');
    return item
@@ -3188,7 +3259,8 @@ const thumbnails=(()=>{
     const frame=frames[i++],{key,imgs}=jobs.get(frame);
     if(!imgs[0].isConnected)break;
     if(!result||Math.round((result.timestamp-asset.origin)*FPS)!==frame)continue;
-    const url=MediaFiles.thumbnail(result.canvas);
+    const url=await MediaFiles.thumbnail(result.canvas);
+    if(!imgs[0].isConnected)break;
     cache.set(key,url);if(cache.size>240)cache.delete(cache.keys().next().value);
     for(const img of imgs)apply(img,url,frame)
    }
@@ -3330,7 +3402,7 @@ function registerMask(i,existing){
 function createSubjectPanel(host,body,header,tool,settings){
  const action=tool.action,duration=tool.parameters.find(p=>p.id===action.duration);
  const origin=host.subject(),clip=origin.c,project=origin.doc;
- let pending=false;
+ let pending=null;
  const marks=Tracks.items(project).filter(p=>p.lane==='m'&&p.start>=origin.start&&p.start<origin.start+clip.d)
   .sort((a,b)=>a.start-b.start);
  const masks=project.masks||[];
@@ -3367,7 +3439,7 @@ function createSubjectPanel(host,body,header,tool,settings){
   const now=host.subject();
   if(now.c!==clip||now.doc!==project)return {error:'选区已变化，请重新选择片段'};
   if(project.hide.v||project.hide.fx)return {error:'请先显示画面和运镜轨'};
-  return RiftTools.preview(project,selection(),0,tool,settings.get())
+  return host.runtime.stage(project,selection(),0,tool,settings.get())
  }
  function fields(){
   const v=settings.get(),d=v[action.duration];
@@ -3387,7 +3459,7 @@ function createSubjectPanel(host,body,header,tool,settings){
  }
  function clear(){
   if(!pending)return;
-  pending=false;host.layerPreview(null)
+  host.runtime.discard(pending);pending=null;host.layerPreview(null)
  }
  function discard(){clear();refresh()}
  function preview(){
@@ -3397,14 +3469,17 @@ function createSubjectPanel(host,body,header,tool,settings){
    const f=host.subject().frame;
    if(f<result.start||f>=result.start+result.count)go(result.start);
    if(!$('subjectMark')||$('subjectMark')!==mark)return;
-   pending=true;host.layerPreview(result.doc)
+   if(pending)host.runtime.discard(pending);
+   pending=result;host.layerPreview(result.doc)
   }else clear();
   refresh(result)
  }
  function apply(){
-  const result=calculate();
-  if(!result.changed)return refresh(result);
+  const draft=pending||calculate();
+  if(!draft.changed)return refresh(draft);
+  const result=host.runtime.commit(host.subject().doc,selection(),draft);
   clear();
+  if(result.error)return refresh(result);
   if(host.layerApply(project,clip,result.doc))tell('已应用 '+result.count+' 帧背景闪色 · 可撤销')
  }
  function loadEffect(){
@@ -5779,10 +5854,12 @@ const trackUI=createTrackUI(),trimUI=createTrimUI(),canvasUI=createCanvasUI(),zo
 const editorKeys={' ':'play',arrowleft:'back',arrowright:'next',s:'split',delete:'cutDelete',l:'loop',m:'mute',d:'mark',n:'snap',b:'markers',f:'expand',o:'original',k:'addKey',v:'cursor'};
 let keySelection=null, previewClip=null,previewProject=null;
 const live=c=>previewClip?.id===c.id?previewClip:draft?patched(c,proposal):c;
+const toolRuntime=ToolRuntime.create();
 const toolPanel=createToolPanel({
+ runtime:toolRuntime,
  editorKeys,
  remount(){stop();inspect();$('inspector').scrollTop=0},
- read:()=>({doc:sel().lane==='fx'?{...doc,clips:motionSources()}:doc,...current(),selection:keySelection}),
+ read:()=>({doc,...current(),selection:keySelection}),
  hasMedia:()=>Layers.modern(doc)||pool.length>8,
  subject:()=>({...picture(),doc,frame:f}),
  name:i=>pool[i].name,
@@ -5805,12 +5882,14 @@ const toolPanel=createToolPanel({
   if(lane)lane.innerHTML=motionLabel(live(sel()));
   paint()
  },
- apply({clip,selection}){
-  if(clip.id!==sel().id||blocked('fx')||cannotAdd('fx'))return false;
+ apply(draft,selection,keepRange=false){
+  if(selection.clipId!==sel().id||blocked('fx'))return false;
+  const result=toolRuntime.commit(doc,selection,draft);
+  if(result.error){tell(result.error);return false}
   stop();checkpoint();
-  const list=sel().lane==='fx'?doc.parts:doc.clips;
-  list[list.indexOf(sel())]=clip;
-  keySelection=selection;
+  const {clip}=result;
+  doc=result.doc;
+  if(!keepRange)keySelection=result.selection;
   this.preview(null);
   if(clip.fx && !document.querySelector('.clip.fx[data-id="'+clip.id+'"]'))timeline()
   return true

@@ -42,3 +42,17 @@ test('历史共享素材按引用计数，移除大量素材后淘汰较早的�
  assert.equal(h.step(true,()=>0).pool[0],b);
  assert.equal(h.canUndo,false)
 });
+
+test('计算层的 CommonJS 依赖无环、可独立加载且早于使用方装配',()=>{
+ const root=resolve(__dirname,'../ui'),html=fs.readFileSync(resolve(root,'index.html'),'utf8');
+ const order=Array.from(html.matchAll(/<script src="src\/(.+?)"><\/script>/g),m=>m[1]);
+ for(const name of order){
+  const file=resolve(root,'src',name),source=fs.readFileSync(file,'utf8');
+  if(!source.includes('module.exports'))continue;
+  assert.doesNotMatch(source,/\b(?:document|window|localStorage|fetch|XMLHttpRequest)\b/,name);
+  for(const [,dependency] of source.matchAll(/require\(['"]\.\/(.+?)['"]\)/g)){
+   assert.ok(order.includes(dependency)&&order.indexOf(dependency)<order.indexOf(name),name+' → '+dependency)
+  }
+  assert.ok(require(file))
+ }
+});

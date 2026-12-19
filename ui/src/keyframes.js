@@ -2,7 +2,7 @@
 const Keyframes = {
   preview(doc, selection, delta) {
     const {clipId, start, end, axes, frames} = selection || {};
-    const source = doc.clips.find(c => c.id === clipId);
+    const source = doc.clips.find(c => c.id === clipId) || doc.parts?.find(p=>p.lane==='fx' && p.id===clipId);
     if (!source) return {error:'请重新选择片段'};
     if (doc.lock.fx) return {error:'请先解锁运镜轨'};
     if (![start,end,delta].every(Number.isSafeInteger) || start < 0 || start >= end || end > source.d)

@@ -99,7 +99,8 @@ const RiftTools = (() => {
   try {
    check(t);
    checkValues(t,values);
-   const a=t.action, axis=a.axis, source=doc.clips.find(c=>c.id===selection?.clipId);
+   const a=t.action, axis=a.axis, source=doc.clips.find(c=>c.id===selection?.clipId)||
+    (a.type!=='background'&&doc.parts?.find(p=>p.lane==='fx'&&p.id===selection?.clipId));
    if (!source) fail('请重新选择片段');
    if (doc.lock.fx) fail('请先解锁运镜轨');
    const get=slot=>Object.hasOwn(a,slot)?values[a[slot]]:undefined;

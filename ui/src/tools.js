@@ -259,10 +259,10 @@ function createToolPanel(host) {
  }
  function calculate(params=values,anchor=host.read().local) {
   if (invalidRange) return {error:'请先修正起止帧'};
-  return RiftTools.preview(host.read().doc,selectionForTool(),anchor,tool,params);
+  return host.runtime.stage(host.read().doc,selectionForTool(),anchor,tool,params);
  }
  function clearDraft() {
-  if (pending) {pending=null;host.preview(null)}
+  if (pending) {host.runtime.discard(pending.draft);pending=null;host.preview(null)}
  }
  function discard() {if(subject)return subject.discard();clearDraft();refresh()}
  function preview() {
@@ -271,7 +271,8 @@ function createToolPanel(host) {
   if ($('fineMove')) $('fineMove').open=true;
   const result=calculate(values,anchor);
   if (result.changed) {
-   pending={anchor,source:c};
+   if(pending)host.runtime.discard(pending.draft);
+   pending={anchor,source:c,draft:result};
    host.preview(result.clip);
   } else clearDraft();
   refresh(result);
@@ -280,11 +281,10 @@ function createToolPanel(host) {
   const {c,local}=host.read();
   if (pending && c!==pending.source) return discard();
   const anchor=pending?.anchor??local;
-  const result=calculate(values,anchor);
+  const result=pending?.draft||calculate(values,anchor);
   if (!result.changed) return refresh(result);
   pending=null;
-  if (tool.action.type==='scale') result.selection=host.read().selection;
-  if(!host.apply(result)){host.preview(null);refresh();return}
+  if(!host.apply(result,selectionForTool(),tool.action.type==='scale')){host.preview(null);refresh();return}
   refresh();
   if (anchored() && local===anchor) {
    set('moveStatus','已插入 '+result.count+' 个点 · 移动播放头可再次插入');
@@ -359,7 +359,7 @@ function createToolPanel(host) {
   clearDraft();
   const result=calculate({[tool.action.offset]:delta});
   if (result.error) { host.preview(null); tell(result.error) }
-  else host.apply(result);
+  else host.apply(result,selectionForTool());
   refresh();
  }
 

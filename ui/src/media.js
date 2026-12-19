@@ -27,11 +27,18 @@ const MediaFiles=(()=>{
   check(first,'无法解码视频首帧');
   return thumbnail(first.canvas)
  }
- function thumbnail(frame){
-  const canvas=document.createElement('canvas');
-  canvas.width=frame.width;canvas.height=frame.height;
+ function dataURL(blob){
+  return new Promise((resolve,reject)=>{
+   const reader=new FileReader();
+   reader.onload=()=>resolve(reader.result);
+   reader.onerror=()=>reject(new Problem('读取图片失败'));
+   reader.readAsDataURL(blob)
+  })
+ }
+ async function thumbnail(frame){
+  const canvas=new OffscreenCanvas(frame.width,frame.height);
   canvas.getContext('2d').drawImage(frame,0,0);
-  return canvas.toDataURL('image/jpeg',.84)
+  return dataURL(await canvas.convertToBlob({type:'image/jpeg',quality:.84}))
  }
  async function decodeAudio(track,origin,frames,budget,signal){
   const rate=await track.getSampleRate(),count=await track.getNumberOfChannels();
@@ -74,12 +81,7 @@ const MediaFiles=(()=>{
   check(file.size>0,'空文件');
   if(/^image\/(webp|png|jpeg)$/.test(file.type)){
    check(file.size*1.34+32<=budget.images,'图片总量超限，请缩小图片');
-   const src=await new Promise((resolve,reject)=>{
-    const reader=new FileReader();
-    reader.onload=()=>resolve(reader.result);
-    reader.onerror=()=>reject(new Problem('读取图片失败'));
-    reader.readAsDataURL(file)
-   });
+   const src=await dataURL(file);
    const item=await image(name,src);
    check(item.width*item.height<=budget.pixels,'项目图片总像素超过 6400 万，请先缩小');
    return item

@@ -1,4 +1,27 @@
-# RIFT 0.5 工具接口
+# RIFT 0.6 工具接口
+
+## 0.6.0 稳定宿主契约
+
+`rift-host/1` 是编辑器内部的工具事务接口。工程版本、工具定义版本、预设版本分别独立。定义校验继续用 RiftTools.check 和 checkValues，纯计算仍可用 preview。用户操作需要走 ToolRuntime.create() 创建的会话。调用方传入已校验的工程、只读选区、片内锚点、定义和参数。不要把素材、HTML、浏览器对象或历史传入工具。
+
+```js
+const runtime=require('./ui/src/tool-runtime.js').create();
+const tools=require('./ui/src/tool-engine.js');
+const doc=require('./ui/src/model.js').seed();
+const def=require('./examples/gentle.rift-tool.json');
+const range={clipId:4,start:27,end:61,axes:['x']};
+const draft=runtime.stage(doc,range,45,def,tools.defaults(def));
+if(draft.error)throw Error(draft.error);
+const result=runtime.commit(doc,range,draft);
+if(result.error)throw Error(result.error);
+console.log(result.doc.clips[3].keys.x[1]); // [30, -27.5]
+```
+
+- stage 成功返回预览数据，changed 为真时才可提交。曲线结果提供 clip 和 selection，背景效果提供 doc、effect、start。返回对象及其共享字段一律按只读处理。
+- commit 要求同一个会话、同一工程与同一选区，消费一次草稿。宿主复核状态，按已校验的定义和参数重新计算，返回带 doc 的结果。调用方只在成功后登记一次历史并替换工程。
+- discard(draft) 取消，不写工程。失效、冲突、取消、重复使用或无改动都不会生成可应用的新工程。可恢复错误返回 {error}。规则由 tests/tool-runtime.test.cjs 和离线面板测试覆盖。
+
+## 工程与历史接口
 
 0.5.0 保持原有工具与宿主调用方式。界面模块的拆分不改变工具权限。历史由 history.js 统一管理，草稿不进入历史。
 
@@ -173,7 +196,7 @@ console.log(result.count, result.selection.frames);
 
 - `host.read()` 读取工程、当前片段、片段起点、片内帧和选区。`host.select(range)` 只更新临时选区。
 - `host.preview(clip)` 让预览与时间轴读取草稿。`host.preview(null)` 清除草稿。每次拖动都从按下时的工程计算。
-- `host.apply(result)` 在松手或单步时确认当前片段和锁状态，沿用 `checkpoint()` 记录一次历史，替换目标片段并跟随选区。取消或失败不写历史。
+- `host.apply(draft, selection, keepRange)` 在松手或单步时调用运行时提交，成功才用 `checkpoint()` 记录一次历史并替换工程。keepRange 为真时保留原始选区。取消或失败不写历史。
 - `historyStep(true)` 撤销，`historyStep(false)` 重做。历史包含片内选区，工程文件只存应用后的普通关键帧。快捷键存在浏览器本地，受限时只在本次打开期间有效。
 
 内置与导入工具共用上述宿主接口。工具文件不接触宿主对象。

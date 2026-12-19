@@ -4,6 +4,12 @@
 
 用户确认本轮验收到 v0.6.4。已将原 0.6.x 八项计划补入 [路线图](./RIFT-Next.md)，可复现条件见 [验收清单](./TESTING.md)。先完成画质与变换、蒙版连线、多轨与时间轴缩放，再做 0.6.0 至 0.6.4 的基座与工具验收。AI 工具生成从 0.6.5 单独开始。下方各版记录以实测为准。
 
+## v0.6.0 基座架构审查与稳定接口定稿
+
+补充 ARCHITECTURE 的依赖、边界和审查结论，在 TOOL-API 固化 rift-host/1。新增 tool-runtime.js，工具预览、应用和丢弃走同一事务。调整 editor、tools、layers-ui、keyframes 和 tool-engine，独立运镜按原 ID 查找，无需改变主画面列表。新增 tool-runtime 测试与架构依赖检查。首次检查发现 media.js 用页面画布生成缩略图，改用离屏画布并在异步结束后再次确认节点有效。
+
+node build.mjs、node --test tests/*.test.cjs 共 60 项通过。Chrome 和 Edge 各通过 tools、editor、tracks、layers、media、video 六项断网回归。验证锁、选区、源对象、换工程、重复提交与丢弃，以及有效的独立运镜和背景工具。架构静态检查覆盖显式本地依赖，未声称消除所有经典脚本全局状态。回退 v0.5.10。下一版制定开发规范与样例验证流程。
+
 ## v0.5.10 自由多轨与逐帧缩放
 
 新增 lanes、lanes-ui、time-scale 和 zoom-ui。扩展轨道校验、独立解码、叠放、文字、混音与导出。增加轨道、同类移动、重排、隐藏、静音、锁定、改名、删除空轨，Ctrl+D 复制、文字单独分割。新增时间轴高度拖动、按播放头或鼠标位置缩放、适应片段与全片，刻度按当前可见区域生成。更新 README、TOOL-API、ARCHITECTURE 与 TESTING。

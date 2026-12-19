@@ -15,7 +15,8 @@ const thumbnails=(()=>{
     const frame=frames[i++],{key,imgs}=jobs.get(frame);
     if(!imgs[0].isConnected)break;
     if(!result||Math.round((result.timestamp-asset.origin)*FPS)!==frame)continue;
-    const url=MediaFiles.thumbnail(result.canvas);
+    const url=await MediaFiles.thumbnail(result.canvas);
+    if(!imgs[0].isConnected)break;
     cache.set(key,url);if(cache.size>240)cache.delete(cache.keys().next().value);
     for(const img of imgs)apply(img,url,frame)
    }
