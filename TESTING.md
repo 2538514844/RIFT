@@ -6,10 +6,11 @@
 node --test tests/model.test.cjs
 node build.mjs
 node --test tests/*.test.cjs
-# RIFT_FFMPEG 设置为本机 ffmpeg.exe 的绝对路径，启用独立解码比对
-node --test tests/*.e2e.cjs
+# 将 RIFT_FFMPEG 设置为本机 ffmpeg.exe 的绝对路径，启用独立解码比对
+node tests/fixtures.cjs  # 在 node_modules/verify/cards 生成本地编号片与脉冲音
+node --test --test-concurrency=3 tests/*.e2e.cjs
 $env:RIFT_BROWSER='C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
-node --test tests/*.e2e.cjs
+node --test --test-concurrency=3 tests/*.e2e.cjs
 ```
 
 断网测试以根目录 RIFT.html 为准。浏览器可在 file 地址限制开发页图片导出。不得靠删除断言使测试通过。用 git status 和 git diff --check 检查交付文件，只有实际运行的验证写入结果。

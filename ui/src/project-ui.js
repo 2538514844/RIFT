@@ -4,6 +4,8 @@ function dialog(title,body){
  stop();toggle('shade',true);html('dialog','<div class="row"><h2 id="dlgTitle">'+title+'</h2><button id="close" title="关闭">'+ico('X')+'</button></div>'+body);click('close',closeDlg)
 }
 function closeDlg(){
+ if(mediaJob){mediaJob.abort();return}
+ closeMediaPreview();
  if(movieJob){movieJob.abort();return}
  toggle('shade',false);
  main.inert=false
@@ -14,12 +16,15 @@ function download(url,name){
 function exportDoc(){
  if(toolPanel.pending){closeDlg();return tell('请先应用工具或按 Esc 取消预览')}
  if(proposal){closeDlg();panel='agent';buttons();inspect();dock('agent');return tell('请先应用或放弃提案，再保存工程')}
- const data={doc,assets:pool.slice(8).map(({src,name})=>({name,src})),playhead:f};
- const ref=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));download(ref,'RIFT-summer.rift.json');setTimeout(()=>URL.revokeObjectURL(ref),10000);set('saveState','已导出工程')
+ try{
+  const {blob,ext}=ProjectFile.save(doc,pool,f);
+  const ref=URL.createObjectURL(blob);
+  download(ref,'RIFT-'+Date.now()+'.'+ext);setTimeout(()=>URL.revokeObjectURL(ref),30000);set('saveState','已导出工程')
+ }catch(error){tell(error.message)}
 }
 function newDoc(newProject,assets,frame){
  toolPanel.reset();keySelection=null;
- stop();draft=true;pool.splice(8);assets.forEach(a=>addImage(a.name,a.src));doc=newProject;
+ stop();draft=true;pool=pool.slice(0,8).concat(assets);doc=newProject;
  trackUI.selection=null;
  edits.clear();f=clamp(frame,0,span(doc)-1);proposal=null;point=null;mode='edit';zoom=1;$('zoom').value=100;
  prop='scale';tab='media';panel='controls';raw=false;$('filter').value='';closeDlg();render();dock('main')
@@ -48,27 +53,11 @@ click('export',()=>{
   }
  })
 });
-$('load').onchange=async e=>{
- const file=e.target.files[0];e.target.value='';if(!file)return;
- try{
-  if(file.size>45000000)throw Error();
-  let a=JSON.parse(await file.text());if(!validate(a.doc,a.assets))throw Error();
-  newDoc(a.doc,a.assets,Number.isInteger(a.playhead)?a.playhead:0);set('saveState','已载入工程')
- }catch(e){tell('无法读取，请使用本原型导出的 RIFT 工程')}
+$('load').onchange=e=>{
+ const file=e.target.files[0];e.target.value='';if(file)loadProject(file)
 };
-$('files').onchange=async e=>{
- let list=[...e.target.files];e.target.value='';
- let size=pool.slice(8).reduce((a,b)=>a+b.src.length,0);
- let ok=0;
- for(let file of list){
-  if(!/^image\/(webp|png|jpeg)$/.test(file.type)||size+file.size*1.34>36000000||pool.length>=32)continue;
-  let src=await new Promise(res=>{let r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>res(null);r.readAsDataURL(file)});
-  if(!src)continue;
-  const img=new Image();img.src=src;try{await img.decode()}catch(e){continue}
-  size+=src.length;ok++;addImage(file.name.replace(/\.[^.]+$/,''),src)
- }
- if(ok){tab='media';$('filter').value='';library();$('library').scrollTop=$('library').scrollHeight;set('saveState','未导出更改')}
- tell('已导入 '+ok+' 张图片'+(ok<list.length?' · 部分超限或格式不支持':''))
+$('files').onchange=e=>{
+ const list=[...e.target.files];e.target.value='';if(list.length)importMedia(list)
 };
 $('shade').onclick=e=>{if(e.target===$('shade')&&!movieJob)closeDlg()};
 }

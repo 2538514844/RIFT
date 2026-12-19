@@ -82,7 +82,7 @@ const TrackModel=(()=>{
   if(bind!==null && !map.has(bind))return {error:'找不到绑定的画面'};
   if(p.start===start && p.bind===bind)return {doc,item:p};
   const pos={bind,start:bind===null?start:start-map.get(bind)};
-  const next={...doc,schema:'rift-ui/0.3.1'};
+  const next={...doc,schema:doc.schema==='rift-ui/0.1'?'rift-ui/0.3.1':doc.schema};
   let id=p.id;
   if(p.lane==='a')next.music=pos;
   else if(p.lane==='m'){

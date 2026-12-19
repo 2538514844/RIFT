@@ -82,11 +82,20 @@ function validate(doc,assets){
  const isRecord=o=>o!==null&&typeof o==='object'&&!Array.isArray(o);
  const flags=o=>isRecord(o)&&Object.entries(o).every(([n,v])=>['t','v','fx','a'].includes(n)&&typeof v==='boolean');
  if(!isRecord(doc)||typeof doc.mute!=='boolean'||!flags(doc.lock)||!flags(doc.hide))return false;
- if(!['rift-ui/0.1','rift-ui/0.3.1'].includes(doc.schema)||doc.fps!==FPS||!Array.isArray(doc.clips)||!doc.clips.length||doc.clips.length>120||!Array.isArray(doc.marks)||!doc.lock||!doc.hide||!Array.isArray(assets)||assets.length>24)return false;
- if(assets.some(a=>!isRecord(a)||typeof a.name!=='string'||typeof a.src!=='string'||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(a.src)))return false;
+ if(!['rift-ui/0.1','rift-ui/0.3.1','rift-ui/0.5'].includes(doc.schema)||doc.fps!==FPS||!Array.isArray(doc.clips)||!doc.clips.length||doc.clips.length>120||!Array.isArray(doc.marks)||!doc.lock||!doc.hide||!Array.isArray(assets)||assets.length>24)return false;
+ const modern=doc.schema==='rift-ui/0.5';
+ for(const a of assets){
+  if(!isRecord(a)||typeof a.name!=='string'||a.name.length>512)return false;
+  if(a.kind!==undefined){
+   if(!modern||!['video','audio'].includes(a.kind)||!Number.isInteger(a.frames)||a.frames<(a.kind==='video'?3:1)||a.frames>18000||
+     !Number.isSafeInteger(a.bytes)||a.bytes<1||a.bytes>1024**3||typeof a.type!=='string'||a.type.length>256)return false;
+  }else if(typeof a.src!=='string'||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(a.src))return false;
+ }
  let ids=new Set;
  for(let c of doc.clips){
   if(!isRecord(c)||c.lane!==undefined||c.id>1e9||!Number.isSafeInteger(c.id)||c.id<=0||ids.has(c.id)||!Number.isInteger(c.d)||c.d<3||c.d>18000||!Number.isInteger(c.asset)||c.asset<0||c.asset>=8+assets.length||typeof c.title!=='string'||typeof c.fx!=='string')return false;
+  const source=assets[c.asset-8];
+  if(source?.kind==='audio'||(source?.kind==='video'&&c.d>source.frames))return false;
   ids.add(c.id);
   if(!validCurves(c))return false;
  }

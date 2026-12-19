@@ -587,3 +587,12 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
  .tool-fields { gap:3px }
  .preset-row { margin-top:5px; padding-top:5px }
 }
+/* Imported media */
+.asset { position:relative }
+.asset .asset-info { position:absolute; bottom:-2px; right:0; height:19px; min-width:30px; padding:0 3px; font-size:11px; color:var(--a); background:var(--panel) }
+.asset:has(.asset-info) .name { padding-right:34px }
+.sound-card { position:absolute; inset:0; display:grid; place-items:center; background:linear-gradient(130deg,#174039,#192d31) }
+.sound-card .ic { width:42%; height:58%; color:var(--a) }
+#dialog .media-note,#mediaStatus { overflow-wrap:anywhere; margin:12px 0 }
+#sourcePreview,#imagePreview { width:100%; max-height:36vh; background:#101115; object-fit:contain; border-radius:6px }
+#removeAsset:disabled { opacity:.62 }

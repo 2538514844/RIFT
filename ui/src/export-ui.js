@@ -15,7 +15,7 @@ function openMovieDialog(){
   '<progress id="movieBar" aria-label="导出进度" value="0" max="'+total+'"></progress></div>'+
   '<button class="accent" id="makeMovie">'+ico('Download')+'开始导出</button>'+
   '<button id="cancelMovie" hidden>取消导出</button>'+
-  '<div id="otherExports">'+entry('saveJson','FileJson','保存工程 · JSON')+entry('png','Image','当前预览帧 · PNG  1280 × 720')+'</div>');
+  '<div id="otherExports">'+entry('saveJson','FileJson','保存工程副本')+entry('png','Image','当前预览帧 · PNG  1280 × 720')+'</div>');
  const format=()=>$('movieOptions').querySelector('input[name="format"]:checked').value;
  const sound=()=>$('movieAudio').checked?vol:0;
  function describe(){

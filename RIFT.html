@@ -594,6 +594,15 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
  .tool-fields { gap:3px }
  .preset-row { margin-top:5px; padding-top:5px }
 }
+/* Imported media */
+.asset { position:relative }
+.asset .asset-info { position:absolute; bottom:-2px; right:0; height:19px; min-width:30px; padding:0 3px; font-size:11px; color:var(--a); background:var(--panel) }
+.asset:has(.asset-info) .name { padding-right:34px }
+.sound-card { position:absolute; inset:0; display:grid; place-items:center; background:linear-gradient(130deg,#174039,#192d31) }
+.sound-card .ic { width:42%; height:58%; color:var(--a) }
+#dialog .media-note,#mediaStatus { overflow-wrap:anywhere; margin:12px 0 }
+#sourcePreview,#imagePreview { width:100%; max-height:36vh; background:#101115; object-fit:contain; border-radius:6px }
+#removeAsset:disabled { opacity:.62 }
 </style>
 </head>
 <body>
@@ -617,8 +626,8 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
   <div class="libbar row"><div id="libcaption">项目素材</div><div class="row libtools"><button id="search" title="搜索素材" data-i="Search"></button><button id="list" title="切换列表" data-i="List"></button><button id="plus" class="subbtn"><i data-i="Plus"></i>导入</button></div></div>
   <input id="filter" placeholder="搜索当前面板" hidden>
   <div class="scroll" id="library"></div>
-  <input id="files" type="file" accept="image/png,image/jpeg,image/webp" hidden multiple>
-  <input id="load" type="file" accept=".json" hidden>
+  <input id="files" type="file" accept="image/png,image/jpeg,image/webp,.mp4,.mov,.webm,.m4v,.m4a,.mp3,.wav,.aac,.flac,.ogg,.opus" hidden multiple>
+  <input id="load" type="file" accept=".json,.rift" hidden>
 </aside>
 <section class="stage panel">
   <div class="stripe row">
@@ -674,7 +683,7 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
   </div>
   <div id="arrange"><div id="lanes"></div><div id="viewport"><div id="tracks"></div></div></div>
 </section>
-<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.0</span></span></footer>
+<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.1</span></span></footer>
 <nav class="mobile" id="mob"><button data-dock="left"><i data-i="Film"></i>素材</button><button data-dock="main" class="active"><i data-i="Layers3"></i>剪辑</button><button data-dock="right"><i data-i="SlidersHorizontal"></i>属性</button><button data-dock="agent"><i data-i="Sparkles"></i>AI</button></nav>
 </main>
 <div id="partTip" hidden></div>
@@ -908,7 +917,7 @@ const TrackModel=(()=>{
   if(bind!==null && !map.has(bind))return {error:'找不到绑定的画面'};
   if(p.start===start && p.bind===bind)return {doc,item:p};
   const pos={bind,start:bind===null?start:start-map.get(bind)};
-  const next={...doc,schema:'rift-ui/0.3.1'};
+  const next={...doc,schema:doc.schema==='rift-ui/0.1'?'rift-ui/0.3.1':doc.schema};
   let id=p.id;
   if(p.lane==='a')next.music=pos;
   else if(p.lane==='m'){
@@ -1043,11 +1052,20 @@ function validate(doc,assets){
  const isRecord=o=>o!==null&&typeof o==='object'&&!Array.isArray(o);
  const flags=o=>isRecord(o)&&Object.entries(o).every(([n,v])=>['t','v','fx','a'].includes(n)&&typeof v==='boolean');
  if(!isRecord(doc)||typeof doc.mute!=='boolean'||!flags(doc.lock)||!flags(doc.hide))return false;
- if(!['rift-ui/0.1','rift-ui/0.3.1'].includes(doc.schema)||doc.fps!==FPS||!Array.isArray(doc.clips)||!doc.clips.length||doc.clips.length>120||!Array.isArray(doc.marks)||!doc.lock||!doc.hide||!Array.isArray(assets)||assets.length>24)return false;
- if(assets.some(a=>!isRecord(a)||typeof a.name!=='string'||typeof a.src!=='string'||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(a.src)))return false;
+ if(!['rift-ui/0.1','rift-ui/0.3.1','rift-ui/0.5'].includes(doc.schema)||doc.fps!==FPS||!Array.isArray(doc.clips)||!doc.clips.length||doc.clips.length>120||!Array.isArray(doc.marks)||!doc.lock||!doc.hide||!Array.isArray(assets)||assets.length>24)return false;
+ const modern=doc.schema==='rift-ui/0.5';
+ for(const a of assets){
+  if(!isRecord(a)||typeof a.name!=='string'||a.name.length>512)return false;
+  if(a.kind!==undefined){
+   if(!modern||!['video','audio'].includes(a.kind)||!Number.isInteger(a.frames)||a.frames<(a.kind==='video'?3:1)||a.frames>18000||
+     !Number.isSafeInteger(a.bytes)||a.bytes<1||a.bytes>1024**3||typeof a.type!=='string'||a.type.length>256)return false;
+  }else if(typeof a.src!=='string'||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(a.src))return false;
+ }
  let ids=new Set;
  for(let c of doc.clips){
   if(!isRecord(c)||c.lane!==undefined||c.id>1e9||!Number.isSafeInteger(c.id)||c.id<=0||ids.has(c.id)||!Number.isInteger(c.d)||c.d<3||c.d>18000||!Number.isInteger(c.asset)||c.asset<0||c.asset>=8+assets.length||typeof c.title!=='string'||typeof c.fx!=='string')return false;
+  const source=assets[c.asset-8];
+  if(source?.kind==='audio'||(source?.kind==='video'&&c.d>source.frames))return false;
   ids.add(c.id);
   if(!validCurves(c))return false;
  }
@@ -1925,6 +1943,290 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
 </script>
 <script>
+// Probe local files independently of the timeline. Only verified assets enter the pool.
+const MediaFiles=(()=>{
+ const maxBytes=1024**3, maxPCM=384*1024**2, maxImages=36000000, maxFrames=18000;
+ class Problem extends Error {}
+ function check(ok,reason){if(!ok)throw new Problem(reason)}
+ function checkRate(times,end){
+  times.sort((a,b)=>a-b);
+  const start=times[0];
+  check(times.length>=3&&times.length<=maxFrames,'视频需在 3 帧到 10 分钟之间');
+  const valid=(t,i)=>Math.abs(t-start-i/30)<=.0011;
+  check(times.every(valid)&&valid(end,times.length),'只支持 30 fps 恒定帧率，请先转为固定 30 fps');
+  return start
+ }
+ function inputFor(file){
+  return new Mediabunny.Input({source:new Mediabunny.BlobSource(file),formats:Mediabunny.ALL_FORMATS})
+ }
+ async function image(name,src){
+  const img=new Image();
+  img.src=src;
+  try{await img.decode()}catch{throw new Problem('图片无法解码')}
+  check(img.naturalWidth*img.naturalHeight<=32000000,'图片超过 3200 万像素，请先缩小');
+  return {kind:'image',name,src,img,width:img.naturalWidth,height:img.naturalHeight}
+ }
+ async function poster(video,origin){
+  const sink=new Mediabunny.CanvasSink(video,{width:256,height:144,fit:'contain'});
+  const first=await sink.getCanvas(origin+1/60);
+  check(first,'无法解码视频首帧');
+  return thumbnail(first.canvas)
+ }
+ function thumbnail(frame){
+  const canvas=document.createElement('canvas');
+  canvas.width=frame.width;canvas.height=frame.height;
+  canvas.getContext('2d').drawImage(frame,0,0);
+  return canvas.toDataURL('image/jpeg',.84)
+ }
+ async function decodeAudio(track,origin,frames,budget,signal){
+  const rate=await track.getSampleRate(),count=await track.getNumberOfChannels();
+  check(count===1||count===2,'请先转成单声道或立体声音频');
+  check(rate>=8000&&rate<=192000&&await track.canDecode(),'当前浏览器无法解码这条音轨');
+  const samples=Math.ceil(frames*rate/30);
+  check(samples*count*4<=budget,'解码后的声音超过 384 MB，请先缩短素材或移除未用素材');
+  const pcm=Array.from({length:count},()=>new Float32Array(samples));
+  let written=0,last;
+  for await(const {buffer,timestamp} of new Mediabunny.AudioBufferSink(track).buffers()){
+   signal?.throwIfAborted();
+   check(buffer.sampleRate===rate&&buffer.numberOfChannels===count,'音频格式中途变化，请先转换');
+   // Millisecond container timestamps can round adjacent packets in opposite directions.
+   const pos=Math.round((timestamp-origin)*rate);
+   const start=Math.abs(pos-last)<=rate*.0011?last:pos;
+   last=start+buffer.length;
+   if(start>=samples)break;
+   if(last<=0)continue;
+   for(let c=0;c<count;c++){
+    const data=buffer.getChannelData(c).subarray(Math.max(0,-start),Math.min(buffer.length,samples-start));
+    pcm[c].set(data,Math.max(0,start))
+   }
+   written+=buffer.length
+  }
+  check(written,'没有读到有效声音');
+  return {rate,pcm,codec:await track.getCodec(),bytes:samples*count*4}
+ }
+ function remaining(assets){
+  const sum=fn=>assets.reduce((n,a)=>n+fn(a),0);
+  return {
+   bytes:maxBytes-sum(a=>a.file?.size||0),
+   pcm:maxPCM-sum(a=>a.audio?.bytes||0),
+   images:maxImages-sum(a=>a.file?0:a.src.length)
+  }
+ }
+ async function open(file,existing,signal,name=file.name.replace(/\.[^.]+$/,'')||file.name){
+  const budget=remaining(existing);
+  check(existing.length<24,'每个工程最多导入 24 份素材');
+  check(file.size>0,'空文件');
+  if(/^image\/(webp|png|jpeg)$/.test(file.type)){
+   check(file.size*1.34+32<=budget.images,'图片总量超限，请缩小图片');
+   const src=await new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result);
+    reader.onerror=()=>reject(new Problem('读取图片失败'));
+    reader.readAsDataURL(file)
+   });
+   return image(name,src)
+  }
+  check(file.size<=budget.bytes,'音视频总量不能超过 1 GB');
+  check(globalThis.Mediabunny,'请使用完整的离线版 RIFT.html');
+  const input=inputFor(file);
+  try{
+   const video=await input.getPrimaryVideoTrack(), sound=await input.getPrimaryAudioTrack();
+   check(video||sound,'没有找到可用的音视频轨道');
+   const asset={name,file,kind:video?'video':'audio'};
+   if(video){
+    const times=[];
+    for await(const packet of new Mediabunny.EncodedPacketSink(video).packets(undefined,undefined,{metadataOnly:true})){
+     signal?.throwIfAborted();
+     times.push(packet.timestamp);
+     check(times.length<=maxFrames,'视频超过 18000 帧，请先截到 10 分钟以内并转为固定 30 fps')
+    }
+    asset.origin=checkRate(times,await video.computeDuration());
+    asset.frames=times.length;
+    asset.width=await video.getDisplayWidth();asset.height=await video.getDisplayHeight();
+    check(asset.width*asset.height<=4096*2160,'视频超过 4K，请先缩小');
+    asset.codec=await video.getCodec();
+    check(await video.canDecode(),'此设备无法解码视频，请尝试 H.264 MP4 或 VP9 WebM');
+    asset.src=await poster(video,asset.origin)
+   }else{
+    asset.origin=Math.max(0,await sound.getFirstTimestamp());
+    asset.frames=Math.ceil((await sound.computeDuration()-asset.origin)*30-1e-6);
+    check(asset.frames>=1&&asset.frames<=maxFrames,'音频需在 1 帧到 10 分钟之间')
+   }
+   if(sound)asset.audio=await decodeAudio(sound,asset.origin,asset.frames,budget.pcm,signal);
+   return asset
+  }catch(error){
+   if(signal?.aborted||error instanceof Problem)throw error;
+   throw new Problem('文件损坏或编码不支持，请尝试 MP4、MOV、WebM、WAV 或 MP3')
+  }finally{input.dispose()}
+ }
+ return {open,image,inputFor,thumbnail,checkRate,remaining,Problem,maxBytes,maxImages}
+})();
+if(typeof module!=='undefined')module.exports=MediaFiles;
+
+</script>
+<script>
+// Portable media projects keep binary payloads out of JSON and undo history.
+const ProjectFile=(()=>{
+ const signature='RIFT05\n', headerLimit=45000000;
+ const invalid=()=>new Error('工程不完整或格式不支持，请检查文件');
+ function save(doc,pool,playhead){
+  const originals=[];
+  const assets=pool.slice(8).map(({name,src,file,kind,frames})=>{
+   if(!file)return {name,src};
+   originals.push(file);
+   return {name,kind,frames,bytes:file.size,type:file.type}
+  });
+  const data={doc,assets,playhead};
+  if(!validate(doc,assets))throw new Error('工程数据异常，无法保存，请先撤销上一步');
+  const json=JSON.stringify(data,null,originals.length?0:2);
+  const header=new TextEncoder().encode(json);
+  if(header.length>headerLimit)throw new Error('工程描述过大，请移除未用的图片');
+  if(!originals.length)return {blob:new Blob([header],{type:'application/json'}),ext:'rift.json'};
+  const size=new DataView(new ArrayBuffer(4));
+  size.setUint32(0,header.length,true);
+  return {blob:new Blob([signature,size,header,...originals],{type:'application/octet-stream'}),ext:'rift'}
+ }
+ async function load(file,signal,status){
+  if(file.size>MediaFiles.maxBytes+headerLimit+11)throw invalid();
+  const packed=await file.slice(0,signature.length).text()===signature;
+  let offset=0,size=file.size;
+  if(packed){
+   if(file.size<11)throw invalid();
+   size=new DataView(await file.slice(7,11).arrayBuffer()).getUint32(0,true);
+   offset=11
+  }
+  if(size>headerLimit||size+offset>file.size)throw invalid();
+  const {doc,assets,playhead}=JSON.parse(await file.slice(offset,offset+size).text());
+  if(!validate(doc,assets))throw invalid();
+  offset+=size;
+  const pool=[];
+  for(const entry of assets){
+   signal?.throwIfAborted();
+   status?.(entry.name);
+   if(entry.kind){
+    if(!packed||offset+entry.bytes>file.size)throw invalid();
+    const source=file.slice(offset,offset+entry.bytes,entry.type);
+    const item=await MediaFiles.open(source,pool,signal,entry.name);
+    if(item.kind!==entry.kind||item.frames!==entry.frames)throw invalid();
+    pool.push(item);offset+=entry.bytes
+   }else pool.push(await MediaFiles.image(entry.name,entry.src))
+  }
+  if(offset!==file.size)throw invalid();
+  return {doc,pool,frame:Number.isInteger(playhead)?playhead:0}
+ }
+ return {save,load}
+})();
+
+</script>
+<script>
+let mediaJob=null,previewUrl=null;
+function closeMediaPreview(){
+ if(!previewUrl)return;
+ const player=$('sourcePreview');
+ if(player){player.pause();player.removeAttribute('src');player.load()}
+ URL.revokeObjectURL(previewUrl);previewUrl=null
+}
+function startMediaJob(title){
+ dialog(title,'<p id="mediaStatus" role="status">正在读取本地文件…</p>'+entry('cancelMedia','X','取消'));
+ mediaJob=new AbortController();
+ click('cancelMedia',closeDlg);
+ return mediaJob.signal
+}
+async function loadProject(file){
+ if(mediaJob)return;
+ const signal=startMediaJob('打开工程');
+ try{
+  const result=await ProjectFile.load(file,signal,name=>set('mediaStatus','检查素材 · '+name));
+  signal.throwIfAborted();mediaJob=null;
+  newDoc(result.doc,result.pool,result.frame);
+  set('saveState','已载入工程')
+ }catch(error){
+  mediaJob=null;closeDlg();
+  tell(signal.aborted?'已取消打开':error instanceof MediaFiles.Problem?error.message:'工程不完整或格式不支持，已保留当前工程')
+ }
+}
+async function importMedia(list){
+ if(mediaJob||blocked())return;
+ if(toolPanel.pending)return tell('请先应用或取消工具预览');
+ const signal=startMediaJob('导入素材'),items=[],errors=[];
+ for(const file of list){
+  set('mediaStatus','检查 '+(items.length+errors.length+1)+' / '+list.length+' · '+file.name);
+  try{items.push(await MediaFiles.open(file,pool.slice(8).concat(items),signal))}
+  catch(err){errors.push(file.name+' · '+err.message)}
+  if(signal.aborted)break
+ }
+ mediaJob=null;closeDlg();
+ if(signal.aborted)return tell('已取消导入，工程未修改');
+ if(items.length){
+  tab='media';$('filter').value='';
+  mutate(()=>{
+   pool.push(...items);
+   if(items.some(a=>a.file))doc.schema='rift-ui/0.5'
+  });
+  $('library').scrollTop=0
+ }
+ const result='已导入 '+items.length+' 份素材';
+ if(errors.length){
+  dialog(result,'<p>以下文件未导入</p>'+errors.map(s=>'<p class="media-note">'+esc(s)+'</p>').join('')+entry('mediaDone','Check','知道了'));
+  click('mediaDone',closeDlg)
+ }else tell(result)
+}
+function assetUses(i){
+ return doc.clips.concat(doc.parts||[]).filter(c=>c.asset===i)
+}
+function removeAsset(i){
+ if(i<8||assetUses(i).length)return tell('请先移除使用这份素材的片段');
+ closeDlg();
+ mutate(()=>{
+  pool.splice(i,1);
+  for(const item of doc.clips.concat(doc.parts||[]))if(item.asset>i)item.asset--
+ })
+}
+function showAsset(i){
+ const a=pool[i],audio=a.kind==='audio',video=a.kind==='video';
+ const tag=audio?'audio':'video', inUse=assetUses(i).length;
+ const detail=[audio?'音频':a.width+' × '+a.height,video?'30 fps · '+a.codec.toUpperCase():'',
+  a.frames?tc(a.frames)+' · '+a.frames+' 帧':'图片',
+  a.audio?a.audio.codec.toUpperCase()+' · '+a.audio.rate+' Hz · '+(a.audio.pcm.length===2?'立体声':'单声道'):video?'无声':''].filter(Boolean).join('　');
+ dialog('素材详情','<h3 class="media-note">'+esc(a.name)+'</h3>'+
+  (a.file?'<'+tag+' id="sourcePreview" controls playsinline></'+tag+'>':'<img id="imagePreview">')+
+  '<p>'+esc(detail)+'</p><div id="mediaActions"></div>'+
+  entry('removeAsset','Trash2',inUse?'使用中 · '+inUse+' 处引用':'从工程移除'));
+ if(a.file){previewUrl=URL.createObjectURL(a.file);$('sourcePreview').src=previewUrl}
+ else $('imagePreview').src=a.src;
+ $('removeAsset').disabled=!!inUse;
+ click('removeAsset',()=>removeAsset(i))
+}
+function mediaCard(item,i){
+ const a=pool[i],audio=a.kind==='audio',video=a.kind==='video',imported=i>=8;
+ const c=doc.clips.find(v=>v.asset===i);
+ item.className='asset';item.tabIndex=0;item.dataset.asset=i;item.draggable=!a.file;
+ if(imported)item.style.order=-1;
+ const iconName=audio?'Music2':video?'Film':'Image';
+ item.innerHTML='<div class="thumb">'+(audio?'<div class="sound-card">'+ico('AudioLines')+'</div>':'<img draggable="false">')+
+  ico(iconName)+'<span class="length">'+tc(a.frames||c?.d||90).slice(3)+'</span>'+
+  (a.file?'':'<button title="追加到末尾">'+ico('Plus')+'</button>')+'</div>'+
+  '<div class="name">'+esc(a.name)+'</div>'+
+  (imported?'<button class="asset-info" title="素材详情与移除">详情</button>':'');
+ if(!audio)item.querySelector('img').src=a.src;
+ if(imported)item.querySelector('.asset-info').onclick=e=>{e.stopPropagation();showAsset(i)};
+ item.title=a.file?'查看或试听素材':'单击定位或添加，双击追加，拖到画面轨替换';
+ item.onclick=()=>{
+  if(a.file)return showAsset(i);
+  if(!c){append(i);return}
+  selectClip(c.id);dock('main')
+ };
+ if(!a.file){
+  item.querySelector('.thumb button').onclick=e=>{e.stopPropagation();append(i)};
+  item.ondblclick=()=>{if(c)append(i)};
+  item.ondragstart=e=>{drag={asset:i};e.dataTransfer.setData('text/plain','asset'+i)};
+  item.ondragend=()=>drag=null
+ }
+ item.onkeydown=e=>{if(e.target===item&&e.key==='Enter')item.click()}
+}
+
+</script>
+<script>
 function motionAt(project,frame){
  const fx=project.parts?.length && Tracks.active(project,'fx',frame);
  return fx?{c:fx.source,start:fx.start,local:frame-fx.start}:locate(project,frame)
@@ -2052,7 +2354,7 @@ function openMovieDialog(){
   '<progress id="movieBar" aria-label="导出进度" value="0" max="'+total+'"></progress></div>'+
   '<button class="accent" id="makeMovie">'+ico('Download')+'开始导出</button>'+
   '<button id="cancelMovie" hidden>取消导出</button>'+
-  '<div id="otherExports">'+entry('saveJson','FileJson','保存工程 · JSON')+entry('png','Image','当前预览帧 · PNG  1280 × 720')+'</div>');
+  '<div id="otherExports">'+entry('saveJson','FileJson','保存工程副本')+entry('png','Image','当前预览帧 · PNG  1280 × 720')+'</div>');
  const format=()=>$('movieOptions').querySelector('input[name="format"]:checked').value;
  const sound=()=>$('movieAudio').checked?vol:0;
  function describe(){
@@ -2340,17 +2642,7 @@ function library(){
   if(!name.toLowerCase().includes(q))return;
   let item=document.createElement(media?'div':'button');
   if(media){
-   item.className='asset';item.tabIndex=0;item.dataset.asset=i;item.draggable=true;
-   const c=doc.clips.find(v=>v.asset===i);
-   item.innerHTML='<div class="thumb"><img draggable="false">'+ico('Image')+'<span class="length">'+tc(c?c.d:90).slice(6)+'</span><button title="追加到末尾">'+ico('Plus')+'</button></div><div class="name">'+esc(name)+'</div>';
-   item.querySelector('img').src=pool[i].src;
-   item.title='单击定位或添加，双击追加，拖到画面轨替换';
-   item.onclick=()=>{if(!c){append(i);return}selectClip(c.id);dock('main')};
-   item.querySelector('button').onclick=e=>{e.stopPropagation();append(i)};
-   item.ondblclick=()=>{if(c)append(i)};
-   item.onkeydown=e=>{if(e.key==='Enter')item.click()};
-   item.ondragstart=e=>{drag={asset:i};e.dataTransfer.setData('text/plain','asset'+i)};
-   item.ondragend=()=>drag=null
+   mediaCard(item,i)
   }else if(tab==='fx'){
    let paths=['M3 31 C22 30 22 4 40 5 S70 30 97 19','M3 20 Q18 -9 34 19 T65 20 T97 19','M3 31 C32 31 26 4 50 4 S70 31 97 31','M3 15 L24 25 L55 6 L82 30 L97 16','M3 31 C35 30 18 5 74 5 H97','M3 18 H97'];
    item.className='card';item.innerHTML='<svg viewBox="0 0 100 36"><path d="'+paths[i]+'" fill="none" stroke="#68efcb" stroke-width="2"/></svg>'+name;
@@ -2625,6 +2917,8 @@ function dialog(title,body){
  stop();toggle('shade',true);html('dialog','<div class="row"><h2 id="dlgTitle">'+title+'</h2><button id="close" title="关闭">'+ico('X')+'</button></div>'+body);click('close',closeDlg)
 }
 function closeDlg(){
+ if(mediaJob){mediaJob.abort();return}
+ closeMediaPreview();
  if(movieJob){movieJob.abort();return}
  toggle('shade',false);
  main.inert=false
@@ -2635,12 +2929,15 @@ function download(url,name){
 function exportDoc(){
  if(toolPanel.pending){closeDlg();return tell('请先应用工具或按 Esc 取消预览')}
  if(proposal){closeDlg();panel='agent';buttons();inspect();dock('agent');return tell('请先应用或放弃提案，再保存工程')}
- const data={doc,assets:pool.slice(8).map(({src,name})=>({name,src})),playhead:f};
- const ref=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));download(ref,'RIFT-summer.rift.json');setTimeout(()=>URL.revokeObjectURL(ref),10000);set('saveState','已导出工程')
+ try{
+  const {blob,ext}=ProjectFile.save(doc,pool,f);
+  const ref=URL.createObjectURL(blob);
+  download(ref,'RIFT-'+Date.now()+'.'+ext);setTimeout(()=>URL.revokeObjectURL(ref),30000);set('saveState','已导出工程')
+ }catch(error){tell(error.message)}
 }
 function newDoc(newProject,assets,frame){
  toolPanel.reset();keySelection=null;
- stop();draft=true;pool.splice(8);assets.forEach(a=>addImage(a.name,a.src));doc=newProject;
+ stop();draft=true;pool=pool.slice(0,8).concat(assets);doc=newProject;
  trackUI.selection=null;
  edits.clear();f=clamp(frame,0,span(doc)-1);proposal=null;point=null;mode='edit';zoom=1;$('zoom').value=100;
  prop='scale';tab='media';panel='controls';raw=false;$('filter').value='';closeDlg();render();dock('main')
@@ -2669,27 +2966,11 @@ click('export',()=>{
   }
  })
 });
-$('load').onchange=async e=>{
- const file=e.target.files[0];e.target.value='';if(!file)return;
- try{
-  if(file.size>45000000)throw Error();
-  let a=JSON.parse(await file.text());if(!validate(a.doc,a.assets))throw Error();
-  newDoc(a.doc,a.assets,Number.isInteger(a.playhead)?a.playhead:0);set('saveState','已载入工程')
- }catch(e){tell('无法读取，请使用本原型导出的 RIFT 工程')}
+$('load').onchange=e=>{
+ const file=e.target.files[0];e.target.value='';if(file)loadProject(file)
 };
-$('files').onchange=async e=>{
- let list=[...e.target.files];e.target.value='';
- let size=pool.slice(8).reduce((a,b)=>a+b.src.length,0);
- let ok=0;
- for(let file of list){
-  if(!/^image\/(webp|png|jpeg)$/.test(file.type)||size+file.size*1.34>36000000||pool.length>=32)continue;
-  let src=await new Promise(res=>{let r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>res(null);r.readAsDataURL(file)});
-  if(!src)continue;
-  const img=new Image();img.src=src;try{await img.decode()}catch(e){continue}
-  size+=src.length;ok++;addImage(file.name.replace(/\.[^.]+$/,''),src)
- }
- if(ok){tab='media';$('filter').value='';library();$('library').scrollTop=$('library').scrollHeight;set('saveState','未导出更改')}
- tell('已导入 '+ok+' 张图片'+(ok<list.length?' · 部分超限或格式不支持':''))
+$('files').onchange=e=>{
+ const list=[...e.target.files];e.target.value='';if(list.length)importMedia(list)
 };
 $('shade').onclick=e=>{if(e.target===$('shade')&&!movieJob)closeDlg()};
 }

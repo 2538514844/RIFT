@@ -15,17 +15,7 @@ function library(){
   if(!name.toLowerCase().includes(q))return;
   let item=document.createElement(media?'div':'button');
   if(media){
-   item.className='asset';item.tabIndex=0;item.dataset.asset=i;item.draggable=true;
-   const c=doc.clips.find(v=>v.asset===i);
-   item.innerHTML='<div class="thumb"><img draggable="false">'+ico('Image')+'<span class="length">'+tc(c?c.d:90).slice(6)+'</span><button title="追加到末尾">'+ico('Plus')+'</button></div><div class="name">'+esc(name)+'</div>';
-   item.querySelector('img').src=pool[i].src;
-   item.title='单击定位或添加，双击追加，拖到画面轨替换';
-   item.onclick=()=>{if(!c){append(i);return}selectClip(c.id);dock('main')};
-   item.querySelector('button').onclick=e=>{e.stopPropagation();append(i)};
-   item.ondblclick=()=>{if(c)append(i)};
-   item.onkeydown=e=>{if(e.key==='Enter')item.click()};
-   item.ondragstart=e=>{drag={asset:i};e.dataTransfer.setData('text/plain','asset'+i)};
-   item.ondragend=()=>drag=null
+   mediaCard(item,i)
   }else if(tab==='fx'){
    let paths=['M3 31 C22 30 22 4 40 5 S70 30 97 19','M3 20 Q18 -9 34 19 T65 20 T97 19','M3 31 C32 31 26 4 50 4 S70 31 97 31','M3 15 L24 25 L55 6 L82 30 L97 16','M3 31 C35 30 18 5 74 5 H97','M3 18 H97'];
    item.className='card';item.innerHTML='<svg viewBox="0 0 100 36"><path d="'+paths[i]+'" fill="none" stroke="#68efcb" stroke-width="2"/></svg>'+name;

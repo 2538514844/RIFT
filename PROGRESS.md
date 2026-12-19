@@ -1,5 +1,11 @@
 # RIFT 开发进度
 
+## v0.5.1 真实素材导入、管理与可携带工程
+
+新增 media.js、media-ui.js、project-file.js 和 tests/{fixtures,browser,media.*}.cjs。更新模型、轨道、工程和素材库界面、离线入口与文档。全片按显示时间校验 30 fps，对 B 帧排序，兼容毫秒量化。解码单双声道音频，保存 .rift 原始字节，重开时重新验证，保留图片 JSON。
+
+node tests/fixtures.cjs 生成 360 帧有声片等素材。node build.mjs、node --test tests/*.test.cjs 32 项、设置 RIFT_FFMPEG 后 node --test --test-concurrency=3 tests/*.e2e.cjs 5 套 Chrome 断网回归通过。MP4、MOV、WebM、WAV、MP3、PNG 实测，包括试听、移除、撤销、重开、截断、取消、拒绝变帧与 25 fps。回退 v0.5.0。视频上轨、准确定位与缩略图留到下一版。
+
 ## v0.5.0 模块及开发规范
 
 已核对 v0.4 树与远端，拆出 ui/src 下的 library-ui、timeline-ui、inspector-ui、project-ui 和 history。editor.js 保留装配与编辑状态，历史持有素材引用。更新 ui/index.html、RIFT.html、RIFT-Next.md、TOOL-API.md，新增 AGENTS.md、ARCHITECTURE.md、TESTING.md 及 tests/architecture.test.cjs。
