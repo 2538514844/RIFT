@@ -1,14 +1,15 @@
 // Mix only the requested project range. The same 48 kHz samples feed playback and export.
 const Mixer=(()=>{
  const T=typeof module!=='undefined'?require('./tracks.js'):Tracks;
+ const time=typeof module!=='undefined'?require('./time-map.js'):TimeMap;
  const rate=48000, perFrame=1600;
  const gainOf=clip=>clip.gain??(T.isOverlay(clip.lane)?0:100);
  function plan(doc,assets){
   const practice=doc.practice!==false,parts=[];
   const add=(c,start)=>{
    const audio=assets[c.asset]?.audio,gain=gainOf(c)/100;
-   if(!audio||!gain||doc.hide[c.lane||'v'])return;
-   parts.push({audio,start,d:c.d,offset:c.sourceIn||0,gain})
+   if(!audio||!gain||time.frozen(c)||doc.hide[c.lane||'v'])return;
+   parts.push({audio,start,d:c.d,offset:c.sourceIn||0,gain,...(c.time?{source:c}:{})})
   };
   let t=0;
   for(const c of doc.clips){add(c,t);t+=c.d}
@@ -24,6 +25,25 @@ const Mixer=(()=>{
    const from=Math.max(0,p.start-frame)*perFrame;
    const until=Math.min(count,p.start+p.d-frame)*perFrame;
    if(until<=from)continue;
+   if(p.source){
+    // Interpolate each 1600-sample block between the very same frame boundaries
+    // that select native video frames. Do not mix across cuts or held intervals.
+    for(let i=from;i<until;i+=perFrame){
+     const [a,b]=time.bounds(p.source,frame-p.start+i/perFrame);
+     if(a===b)continue;
+     const step=(b-a)*p.audio.rate/rate,base=a*p.audio.rate/30;
+     for(let c=0;c<channels.length;c++){
+      const buffer=channels[c],src=p.audio.pcm[c]||p.audio.pcm[0];
+      for(let n=0;n<perFrame;n++){
+       const x=base+step*n-(step<0?1:0),j=Math.floor(x);
+       if(j<0||j>=src.length)continue;
+       const s=src[j];
+       buffer[i+n]+=(s+((src[j+1]??s)-s)*(x-j))*p.gain
+      }
+     }
+    }
+    continue
+   }
    const offset=(frame-p.start+p.offset)*perFrame;
    const ratio=p.audio.rate/rate;
    for(let c=0;c<channels.length;c++){
@@ -58,13 +78,23 @@ const Mixer=(()=>{
   }
   peaks.set(audio,values);return values
  }
- function wave(audio,skip,d,width,gain){
+ function wave(audio,skip,d,width,gain,source){
+  if(source&&time.frozen(source))return '';
   const data=envelope(audio),bars=Math.max(1,Math.min(4200,Math.ceil(width/2.5)));
   const offset=skip*audio.rate/3840,stride=d*audio.rate/3840/bars;
   let path='';
   for(let i=0;i<bars;i++){
    let peak=0;
-   for(let j=Math.floor(offset+i*stride);j<offset+(i+1)*stride&&j<data.length;j++)peak=Math.max(peak,data[j]);
+   function scan(a,b){
+    for(let j=Math.max(0,Math.floor(a));j<b&&j<data.length;j++)peak=Math.max(peak,data[j])
+   }
+   if(source?.time){
+    const first=skip-source.sourceIn+Math.floor(i*d/bars),end=skip-source.sourceIn+Math.ceil((i+1)*d/bars);
+    for(let n=first;n<end;n++){
+     const [a,b]=time.bounds(source,n);
+     if(a!==b)scan(Math.min(a,b)*audio.rate/3840,Math.max(a,b)*audio.rate/3840)
+    }
+   }else scan(offset+i*stride,offset+(i+1)*stride);
    const h=1+48*Math.sqrt(Math.min(1,peak*gain/100));
    path+='M'+i+' '+(50-h).toFixed(1)+'v'+(2*h).toFixed(1)
   }

@@ -779,6 +779,20 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .curve-item button:first-child { flex:1; justify-content:flex-start; text-overflow:ellipsis; overflow:hidden }
 .curve-mode button.on { color:var(--a); background:#24403e }
 .graph circle[data-h] { cursor:crosshair }
+
+.time-map .row,.time-small { gap:8px; margin:9px 0; justify-content:space-between }
+.time-map .row>label { width:68px; color:var(--mid); flex-shrink:0 }
+.time-map select,.time-map input[type=number],.time-small input { min-width:0; flex:1; padding:6px; background:var(--surface); border-radius:5px; font:12px var(--mono) }
+.time-map input[type=number],.time-small input { width:72px }
+.time-map .subbtn,.time-small .subbtn { padding:0 10px; height:28px; flex-shrink:0 }
+.time-map label.row { justify-content:flex-start; font-size:12px }
+.time-map .warn { color:var(--hot) }
+#speedGraph { background:repeating-linear-gradient(#12141a 0 16px,#252830 16px 17px); border-radius:6px; width:100% }
+
+#speedGraph { touch-action:none }
+#speedGraph circle { cursor:move }
+#dialog .time-map label.row { justify-content:flex-start; gap:8px }
+#dialog .time-map label.row input { flex:none }
 </style>
 </head>
 <body>
@@ -1378,237 +1392,6 @@ if(typeof module!=='undefined')module.exports=Layers;
 
 </script>
 <script>
-// Timeline positions are either project frames (bind=null) or offsets from a stable picture ID.
-const TrackModel=(()=>{
- const layers=typeof module!=='undefined'?require('./layers.js'):Layers;
- const lanes=typeof module!=='undefined'?require('./lanes.js'):LaneModel;
- const {labels,isAudio,isOverlay,isTitle}=lanes;
- const isMedia=lane=>isOverlay(lane)||isAudio(lane);
- const layout=(doc,media=false,audio=false)=>lanes.visible(doc,media,audio);
- const manage=(doc,layout,action,id,name)=>lanes.change(doc,layout,action,id,layers.version,name);
- const locked=(doc,lane)=>doc.lock[lane==='m'?'a':lane];
- function starts(doc) {
-  let time=0;
-  const map=new Map();
-  for(const c of doc.clips){map.set(c.id,time);time+=c.d}
-  return {map,total:time};
- }
- const absolute=(map,p)=>p.bind===null?p.start:map.get(p.bind)+p.start;
- function grid(doc){
-  if(doc.tempo)return {step:1800/doc.tempo.bpm,start:doc.tempo.start,bpm:doc.tempo.bpm};
-  if(doc.practice!==false)return {step:15,start:audioStart(doc),bpm:120}
- }
- function audioStart(doc) {
-  if(!doc.music)return 0;
-  return absolute(starts(doc).map,doc.music);
- }
- // Legacy full-length effects stay on the picture until first detached or moved.
- function items(doc,includeMarks=true) {
-  const {map,total}=starts(doc), result=[];
-  for(const c of doc.clips){
-   const base={id:c.id,start:map.get(c.id),bind:c.id,d:c.d,source:c,embedded:true};
-   if(c.title)result.push({...base,lane:'t'});
-   if(c.fx || Object.keys(c.keys).length)result.push({...base,lane:'fx'});
-  }
-  for(const p of doc.parts||[])result.push({lane:p.lane,id:p.id,d:p.d,bind:p.bind,source:p,start:absolute(map,p)});
-  const music=doc.music||{bind:null,start:0};
-  if(doc.practice!==false)result.push({lane:'a',id:0,d:total,bind:music.bind,start:absolute(map,music)});
-  if(includeMarks)doc.marks.forEach((mark,id)=>{
-   const pos=typeof mark==='number'?{start:mark,bind:null}:mark;
-   result.push({lane:'m',id,d:1,bind:pos.bind,start:absolute(map,pos)});
-  });
-  return result;
- }
- const find=(doc,ref)=>ref && items(doc,ref.lane==='m').find(p=>p.id===ref.id && p.lane===ref.lane);
- const overlaps=(a,b)=>a.start<b.start+b.d && b.start<a.start+a.d;
- function active(doc,lane,f) {
-  if(lane==='a'||lane==='m')return items(doc,lane==='m').find(p=>p.lane===lane&&p.start<=f&&f<p.start+p.d);
-  // Playback only needs one lane at a time. Avoid allocating the whole timeline for each sample.
-  if(lane==='t'||lane==='fx'){
-   let start=0;
-   for(const c of doc.clips){
-    if(f<start+c.d){
-     if(f>=start&&(lane==='t'?c.title:c.fx||Object.keys(c.keys).length))
-      return {lane,id:c.id,start,bind:c.id,d:c.d,source:c,embedded:true};
-     break
-    }
-    start+=c.d
-   }
-  }
-  let map;
-  for(const p of doc.parts||[]){
-   if(p.lane!==lane)continue;
-   const start=p.bind===null?p.start:absolute(map??=starts(doc).map,p);
-   if(start<=f&&f<start+p.d)return {lane,id:p.id,start,bind:p.bind,d:p.d,source:p}
-  }
- }
- function visible(start,d,total){
-  const first=Math.max(0,start);
-  return {start:first,d:Math.max(0,Math.min(start+d,total)-first),skip:first-start}
- }
- function conflict(doc) {
-  const {map,total}=starts(doc), end={};
-  for(const p of items(doc).sort((a,b)=>a.start-b.start)){
-   if(p.bind!==null && !map.has(p.bind))return '找不到绑定的画面';
-   const outside=isAudio(p.lane)?visible(p.start,p.d,total).d<3:
-    p.lane==='a'?Math.abs(p.start)>=total:p.start<0||p.start+p.d>total;
-   if(!Number.isSafeInteger(p.start)||outside)
-    return labels[p.lane]+'超出时间轴，请调整位置';
-   if(end[p.lane]>p.start)return labels[p.lane]+'会与同轨元素重叠';
-   end[p.lane]=p.start+p.d;
-  }
-  return layers.conflict(doc,map)
- }
- function validate(doc,ids,validCurves,validMedia) {
-  const position=p=>p && typeof p==='object' && !Array.isArray(p) && Number.isSafeInteger(p.start)
-   && (p.bind===null || ids.has(p.bind));
-  if(doc.music!==undefined && !position(doc.music))return false;
-  const keys=new Set();
-  for(const m of doc.marks){
-   if(Number.isInteger(m))continue;
-   if(!position(m))return false;
-   if(m.uid!==undefined){
-    if(!Number.isSafeInteger(m.uid)||m.uid>1e9||m.uid<=0||keys.has(m.uid)||!layers.modern(doc))return false;
-    keys.add(m.uid)
-   }
-  }
-  if(doc.schema==='rift-ui/0.1' && (doc.parts || doc.music || doc.marks.some(m=>typeof m!=='number')))return false;
-  if(doc.parts!==undefined && (!Array.isArray(doc.parts)||doc.parts.length>480))return false;
-  const seen=new Set(ids);
-  for(const p of doc.parts||[]){
-   if(!position(p)||!layers.validPlacement(doc,p)||!Number.isSafeInteger(p.id)||p.id<=0||p.id>1e9||seen.has(p.id)||
-     !Number.isInteger(p.d)||p.d<3||p.d>18000)return false;
-   if(p.lane!=='fx'&&!lanes.exists(doc,p.lane))return false;
-   if(isMedia(p.lane)){if(!layers.modern(doc)||!validMedia(p))return false}
-   else if(isTitle(p.lane)){if(typeof p.title!=='string'||!p.title)return false}
-   else if(p.lane!=='fx' || typeof p.fx!=='string'||!validCurves(p))return false;
-   seen.add(p.id);
-  }
-  return layers.masks.check(doc,layers.supports(doc,2),isOverlay)&&!conflict(doc);
- }
- function nextId(doc) {
-  const used=new Set([...doc.clips,...(doc.parts||[])].map(c=>c.id));
-  let id=30;
-  while(used.has(id))id++;
-  return id;
- }
- function withoutTitle(c){
-  const next={...c,title:''};
-  delete next.titlePose;
-  return next
- }
- function clear(doc,p) {
-  if(p.embedded){
-   doc.clips=doc.clips.map(c=>c.id!==p.id?c:p.lane==='t'?withoutTitle(c):{...c,keys:{},fx:'',ease:'smooth'});
-  }else doc.parts=doc.parts.filter(part=>part.id!==p.id);
- }
- function lockedMask(doc,id){
-  return doc.lock.v&&[...doc.clips,...(doc.flashes||[])].some(p=>p.mask?.follow===id)||
-   doc.parts?.some(p=>locked(doc,p.lane)&&p.mask?.follow===id)
- }
- function linkedIssue(doc,next){
-  if(doc.lock.a&&doc.marks.length!==next.marks.length)return '关联标记已锁定';
-  if(doc.lock.fx&&doc.flashes?.length){
-   const old=layers.resolve(doc,starts(doc).map),now=layers.resolve(next,starts(next).map);
-   if(old.some((p,i)=>now[i]?.start!==p.start||now[i].clipId!==p.clipId))return '关联闪色的运镜轨已锁定'
-  }
-  const remaining=layers.masks.references(next);
-  for(const id of layers.masks.references(doc)){
-   if(!remaining.has(id)&&lockedMask(doc,id))return '关联蒙版的轨道已锁定'
-  }
- }
- function place(doc,ref,start,bind=null,lane=ref.lane) {
-  const p=find(doc,ref);
-  if(!p)return {error:'请重新选择元素'};
-  if(locked(doc,p.lane))return {error:labels[p.lane]+'轨已锁定'};
-  if(!Number.isSafeInteger(start))return {error:'请选择整数帧'};
-  const {map}=starts(doc);
-  if(bind!==null && !map.has(bind))return {error:'找不到绑定的画面'};
-  if(!lanes.compatible(p.lane,lane)||lanes.kind(lane)&&!lanes.exists(doc,lane))return {error:'请选择同类轨道'};
-  if(locked(doc,lane))return {error:labels[lane]+'轨已锁定'};
-  if(p.start===start&&p.bind===bind&&p.lane===lane)return {doc,item:p};
-  if(p.lane==='m'&&doc.flashes?.some(e=>e.markId===doc.marks[p.id]?.uid)&&(doc.lock.v||doc.lock.fx))return {error:'关联闪色的轨道已锁定'};
-  const pos={bind,start:bind===null?start:start-map.get(bind)};
-  const next={...doc,schema:doc.schema==='rift-ui/0.1'?'rift-ui/0.3.1':doc.schema};
-  let id=p.id;
-  if(p.lane==='a')next.music=pos;
-  else if(p.lane==='m'){
-   next.marks=doc.marks.slice();
-   const uid=doc.marks[id]?.uid;
-   next.marks[id]=uid?{...pos,uid}:bind===null?start:pos;
-  }else if(isMedia(p.lane)){
-   next.parts=doc.parts.map(part=>part===p.source?{...part,...pos,lane}:part)
-  }else{
-   if(p.embedded && doc.parts?.length>=480)return {error:'已达到独立元素上限'};
-   if(p.embedded)id=nextId(doc);
-   clear(next,p);
-   const {fx,keys,ease,title}=p.source;
-   const content=isTitle(p.lane)?{title,...(p.source.titlePose?{titlePose:p.source.titlePose}:{})}:{fx,keys,ease};
-   next.parts=[...(next.parts||[]),{id,lane,d:p.d,...pos,...content}];
-  }
-  if(p.lane==='fx'&&p.embedded)layers.masks.relink(next,p.id,id);
-  const error=linkedIssue(doc,next)||conflict(next);
-  return error?{error}:{doc:next,item:find(next,{id,lane})};
- }
- function reorder(doc,id,targetId) {
-  const clips=doc.clips.slice();
-  const from=clips.findIndex(c=>c.id===id),to=clips.findIndex(c=>c.id===targetId);
-  if(doc.lock.v || from<0 || to<0)return {error:'无法移动画面，请检查画面轨锁定状态'};
-  clips.splice(to,0,...clips.splice(from,1));
-  const next={...doc,clips},before=starts(doc).map,after=starts(next).map;
-  for(const p of items(doc))if(p.bind!==null && locked(doc,p.lane) && before.get(p.bind)!==after.get(p.bind))
-   return {error:'绑定的'+labels[p.lane]+'已锁定'};
-  const error=linkedIssue(doc,next)||conflict(next);
-  return error?{error}:{doc:next,start:after.get(id)};
- }
- function removeVideo(doc,id) {
-  if(doc.clips.length<=1 || doc.lock.v || !doc.clips.some(c=>c.id===id))return {error:'无法删除画面'};
-  const next={...doc,clips:doc.clips.filter(c=>c.id!==id)};
-  const {map,total}=starts(next), before=starts(doc).map;
-  for(const p of items(doc))if(locked(doc,p.lane) && p.bind!==null &&
-    map.get(p.bind)!==before.get(p.bind))return {error:'绑定的'+labels[p.lane]+'已锁定'};
-  if(doc.parts)next.parts=doc.parts.filter(p=>p.bind!==id);
-  if(doc.music?.bind===id)next.music={start:audioStart(doc),bind:null};
-  next.marks=doc.marks.filter(m=>typeof m==='number'?m<total:m.bind!==id&&(m.bind!==null||m.start<total));
-  if(doc.flashes){
-   next.flashes=doc.flashes.filter(e=>e.clipId!==id&&next.marks.some(m=>m.uid===e.markId));
-   if(doc.lock.fx&&next.flashes.length!==doc.flashes.length)return {error:'关联闪色的运镜轨已锁定'}
-  }
-  layers.masks.relink(next);
-  const error=linkedIssue(doc,next)||conflict(next);
-  return error?{error}:{doc:next};
- }
- const mirrors=(c,p)=>isAudio(p.lane)&&p.asset===c.asset&&p.bind===c.id&&p.start===0&&p.sourceIn===c.sourceIn&&p.d===c.d;
- function splitIssue(doc,c,cut){
-  let extra=0;
-  if(doc.lock.fx&&doc.flashes?.some(e=>e.clipId===c.id))return '关联闪色的运镜轨已锁定';
-  for(const p of items(doc)){
-   if(p.bind!==c.id)continue;
-   const paired=p.source&&mirrors(c,p.source);
-   if(paired)extra++;
-   if(locked(doc,p.lane)&&(paired||p.embedded||p.start>=starts(doc).map.get(c.id)+cut))
-    return '绑定的'+labels[p.lane]+'已锁定'
-  }
-  if((doc.parts?.length||0)+extra>480)return '独立元素已满'
- }
- function splitLinks(doc,left,right,cut) {
-  const source=doc.clips.find(c=>c.id===left);
-  const reserved={...doc,clips:doc.clips.concat({id:right})};
-  for(const p of [...(doc.parts||[]),doc.music,...doc.marks]){
-   if(p&&mirrors(source,p)){
-    doc.parts.push({...p,id:nextId(reserved),bind:right,sourceIn:p.sourceIn+cut,d:p.d-cut});
-    p.d=cut;
-    continue
-   }
-   if(p?.bind===left && p.start>=cut){p.bind=right;p.start-=cut}
-  }
- }
- return {lanes,layout,manage,lockedMask,linkedIssue,isOverlay,isTitle,withoutTitle,visible,mirrors,splitIssue,isMedia,isAudio,grid,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
-})();
-if(typeof module!=='undefined')module.exports=TrackModel;
-
-</script>
-<script>
 // A point may carry [frame, value, {mode, in, out, linked}]. Time handles are
 // fractions of their adjacent span. Value handles are offsets in property units.
 const Curves=(()=>{
@@ -1752,9 +1535,325 @@ if(typeof module!=='undefined')module.exports=Curves;
 
 </script>
 <script>
+// Source coordinates are measured in 1/30 s. Each segment has two output
+// boundaries, so adjacent edits can cut directly between unrelated timestamps.
+const TimeMap=(()=>{
+ const curve=typeof module!=='undefined'?require('./curves.js'):Curves;
+ const modes=['linear','in','out','smooth','bezier'];
+ const frozen=c=>c.time?.freeze!==undefined;
+ const segment=(a,b,x,y,mode='linear')=>[[a,x,{mode}],[b,y]];
+ const spans=c=>c.time?.spans||[segment(0,c.d,c.sourceIn||0,(c.sourceIn||0)+c.d)];
+ const ratio=asset=>(asset.fps||30)/30;
+ const count=asset=>asset.nativeFrames||asset.frames*ratio(asset);
+ function valid(c,asset,overlay){
+  const m=c.time;
+  if(!m||m.v!==1||asset?.kind!=='video'||!Number.isInteger(c.sourceIn)||c.sourceIn<0||c.sourceIn>=asset.frames)return false;
+  if(frozen(c))return overlay&&Number.isFinite(m.freeze)&&m.freeze>=0&&m.freeze*ratio(asset)<count(asset)&&
+   !c.gain&&Object.keys(m).every(k=>k==='v'||k==='freeze');
+  if(!Array.isArray(m.spans)||!m.spans.length||m.spans.length>512||Object.keys(m).some(k=>k!=='v'&&k!=='spans'))return false;
+  let t=0;
+  for(const s of m.spans){
+   if(!Array.isArray(s)||s.length!==2||!s.every(p=>Array.isArray(p)&&Number.isInteger(p[0])&&
+    Number.isFinite(p[1])&&p[1]>=0&&p[1]<=asset.frames&&curve.valid(p,18000)))return false;
+   if(s[0][0]!==t||s[1][0]<=t||!modes.includes(s[0][2]?.mode||'linear'))return false;
+   if(s[0][2]?.mode==='bezier'){
+    const [a,b]=s,left=Math.min(a[1],b[1])-1e-6,right=Math.max(a[1],b[1])+1e-6;
+    if([a[1]+(a[2].out?.[1]||0),b[1]+(b[2]?.in?.[1]||0)].some(v=>v<left||v>right))return false
+   }
+   t=s[1][0]
+  }
+  return t===c.d
+ }
+ function bounds(c,local){
+  if(!c.time)return [(c.sourceIn||0)+local,(c.sourceIn||0)+local+1];
+  if(frozen(c))return [c.time.freeze,c.time.freeze];
+  const list=c.time.spans;
+  let i=0,j=list.length-1;
+  while(i<j){const m=(i+j)>>1;if(list[m][1][0]<=local)i=m+1;else j=m}
+  const s=list[i],get=f=>curve.sample(s,f,'linear',0,0,18000);
+  return [get(local),get(local+1)]
+ }
+ function frame(c,local,asset){
+  const [a,b]=bounds(c,local),x=a*ratio(asset);
+  // A backwards interval starts immediately before its exclusive high edge.
+  const n=b<a?Math.ceil(x-1e-8)-1:Math.floor(x+1e-8);
+  return Math.max(0,Math.min(count(asset)-1,n))
+ }
+ function portion(c,start,end,origin=0){
+  const result=[];
+  for(const s of spans(c)){
+   const a=Math.max(start,s[0][0]),b=Math.min(end,s[1][0]);
+   if(a>=b)continue;
+   const pair=curve.slice(s,a,b-a+1,'linear',0,0,18000);
+   for(const p of pair)p[0]+=a-origin;
+   result.push(pair)
+  }
+  return result
+ }
+ function trim(c,start,d){
+  if(frozen(c))return {...c.time};
+  const list=portion(c,start,start+d,start);
+  if(!list.length)return null;
+  if(start<0){
+   const x=list[0][0][1];list.unshift(segment(0,-start,x+start,x))
+  }
+  if(start+d>c.d){
+   const x=list.at(-1)[1][1];list.push(segment(c.d-start,d,x,x+start+d-c.d))
+  }
+  return {v:1,spans:list}
+ }
+ function replace(c,start,end,x,y,mode='linear'){
+  return {v:1,spans:[...portion(c,0,start),segment(start,end,x,y,mode),...portion(c,end,c.d)]}
+ }
+ function split(c,at){
+  return {v:1,spans:[...portion(c,0,at),...portion(c,at,c.d)]}
+ }
+ function offset(c,left,d){
+  return c.time?{time:trim(c,left,d)}:{sourceIn:c.sourceIn+left}
+ }
+ return {bounds,frame,valid,segment,spans,modes,replace,split,trim,offset,frozen,ratio,count}
+})();
+if(typeof module!=='undefined')module.exports=TimeMap;
+
+</script>
+<script>
+// Timeline positions are either project frames (bind=null) or offsets from a stable picture ID.
+const TrackModel=(()=>{
+ const time=typeof module!=='undefined'?require('./time-map.js'):TimeMap;
+ const layers=typeof module!=='undefined'?require('./layers.js'):Layers;
+ const lanes=typeof module!=='undefined'?require('./lanes.js'):LaneModel;
+ const {labels,isAudio,isOverlay,isTitle}=lanes;
+ const isMedia=lane=>isOverlay(lane)||isAudio(lane);
+ const layout=(doc,media=false,audio=false)=>lanes.visible(doc,media,audio);
+ const manage=(doc,layout,action,id,name)=>lanes.change(doc,layout,action,id,layers.version,name);
+ const locked=(doc,lane)=>doc.lock[lane==='m'?'a':lane];
+ function starts(doc) {
+  let time=0;
+  const map=new Map();
+  for(const c of doc.clips){map.set(c.id,time);time+=c.d}
+  return {map,total:time};
+ }
+ const absolute=(map,p)=>p.bind===null?p.start:map.get(p.bind)+p.start;
+ function grid(doc){
+  if(doc.tempo)return {step:1800/doc.tempo.bpm,start:doc.tempo.start,bpm:doc.tempo.bpm};
+  if(doc.practice!==false)return {step:15,start:audioStart(doc),bpm:120}
+ }
+ function audioStart(doc) {
+  if(!doc.music)return 0;
+  return absolute(starts(doc).map,doc.music);
+ }
+ // Legacy full-length effects stay on the picture until first detached or moved.
+ function items(doc,includeMarks=true) {
+  const {map,total}=starts(doc), result=[];
+  for(const c of doc.clips){
+   const base={id:c.id,start:map.get(c.id),bind:c.id,d:c.d,source:c,embedded:true};
+   if(c.title)result.push({...base,lane:'t'});
+   if(c.fx || Object.keys(c.keys).length)result.push({...base,lane:'fx'});
+  }
+  for(const p of doc.parts||[])result.push({lane:p.lane,id:p.id,d:p.d,bind:p.bind,source:p,start:absolute(map,p)});
+  const music=doc.music||{bind:null,start:0};
+  if(doc.practice!==false)result.push({lane:'a',id:0,d:total,bind:music.bind,start:absolute(map,music)});
+  if(includeMarks)doc.marks.forEach((mark,id)=>{
+   const pos=typeof mark==='number'?{start:mark,bind:null}:mark;
+   result.push({lane:'m',id,d:1,bind:pos.bind,start:absolute(map,pos)});
+  });
+  return result;
+ }
+ const find=(doc,ref)=>ref && items(doc,ref.lane==='m').find(p=>p.id===ref.id && p.lane===ref.lane);
+ const overlaps=(a,b)=>a.start<b.start+b.d && b.start<a.start+a.d;
+ function active(doc,lane,f) {
+  if(lane==='a'||lane==='m')return items(doc,lane==='m').find(p=>p.lane===lane&&p.start<=f&&f<p.start+p.d);
+  // Playback only needs one lane at a time. Avoid allocating the whole timeline for each sample.
+  if(lane==='t'||lane==='fx'){
+   let start=0;
+   for(const c of doc.clips){
+    if(f<start+c.d){
+     if(f>=start&&(lane==='t'?c.title:c.fx||Object.keys(c.keys).length))
+      return {lane,id:c.id,start,bind:c.id,d:c.d,source:c,embedded:true};
+     break
+    }
+    start+=c.d
+   }
+  }
+  let map;
+  for(const p of doc.parts||[]){
+   if(p.lane!==lane)continue;
+   const start=p.bind===null?p.start:absolute(map??=starts(doc).map,p);
+   if(start<=f&&f<start+p.d)return {lane,id:p.id,start,bind:p.bind,d:p.d,source:p}
+  }
+ }
+ function visible(start,d,total){
+  const first=Math.max(0,start);
+  return {start:first,d:Math.max(0,Math.min(start+d,total)-first),skip:first-start}
+ }
+ function conflict(doc) {
+  const {map,total}=starts(doc), end={};
+  for(const p of items(doc).sort((a,b)=>a.start-b.start)){
+   if(p.bind!==null && !map.has(p.bind))return '找不到绑定的画面';
+   const outside=isAudio(p.lane)?visible(p.start,p.d,total).d<3:
+    p.lane==='a'?Math.abs(p.start)>=total:p.start<0||p.start+p.d>total;
+   if(!Number.isSafeInteger(p.start)||outside)
+    return labels[p.lane]+'超出时间轴，请调整位置';
+   if(end[p.lane]>p.start)return labels[p.lane]+'会与同轨元素重叠';
+   end[p.lane]=p.start+p.d;
+  }
+  return layers.conflict(doc,map)
+ }
+ function validate(doc,ids,validCurves,validMedia) {
+  const position=p=>p && typeof p==='object' && !Array.isArray(p) && Number.isSafeInteger(p.start)
+   && (p.bind===null || ids.has(p.bind));
+  if(doc.music!==undefined && !position(doc.music))return false;
+  const keys=new Set();
+  for(const m of doc.marks){
+   if(Number.isInteger(m))continue;
+   if(!position(m))return false;
+   if(m.uid!==undefined){
+    if(!Number.isSafeInteger(m.uid)||m.uid>1e9||m.uid<=0||keys.has(m.uid)||!layers.modern(doc))return false;
+    keys.add(m.uid)
+   }
+  }
+  if(doc.schema==='rift-ui/0.1' && (doc.parts || doc.music || doc.marks.some(m=>typeof m!=='number')))return false;
+  if(doc.parts!==undefined && (!Array.isArray(doc.parts)||doc.parts.length>480))return false;
+  const seen=new Set(ids);
+  for(const p of doc.parts||[]){
+   if(!position(p)||!layers.validPlacement(doc,p)||!Number.isSafeInteger(p.id)||p.id<=0||p.id>1e9||seen.has(p.id)||
+     !Number.isInteger(p.d)||p.d<(isOverlay(p.lane)&&p.time?.freeze!==undefined?1:3)||p.d>18000||p.time!==undefined&&!isMedia(p.lane))return false;
+   if(p.lane!=='fx'&&!lanes.exists(doc,p.lane))return false;
+   if(isMedia(p.lane)){if(!layers.modern(doc)||!validMedia(p))return false}
+   else if(isTitle(p.lane)){if(typeof p.title!=='string'||!p.title)return false}
+   else if(p.lane!=='fx' || typeof p.fx!=='string'||!validCurves(p))return false;
+   seen.add(p.id);
+  }
+  return layers.masks.check(doc,layers.supports(doc,2),isOverlay)&&!conflict(doc);
+ }
+ function nextId(doc) {
+  const used=new Set([...doc.clips,...(doc.parts||[])].map(c=>c.id));
+  let id=30;
+  while(used.has(id))id++;
+  return id;
+ }
+ function withoutTitle(c){
+  const next={...c,title:''};
+  delete next.titlePose;
+  return next
+ }
+ function clear(doc,p) {
+  if(p.embedded){
+   doc.clips=doc.clips.map(c=>c.id!==p.id?c:p.lane==='t'?withoutTitle(c):{...c,keys:{},fx:'',ease:'smooth'});
+  }else doc.parts=doc.parts.filter(part=>part.id!==p.id);
+ }
+ function lockedMask(doc,id){
+  return doc.lock.v&&[...doc.clips,...(doc.flashes||[])].some(p=>p.mask?.follow===id)||
+   doc.parts?.some(p=>locked(doc,p.lane)&&p.mask?.follow===id)
+ }
+ function linkedIssue(doc,next){
+  if(doc.lock.a&&doc.marks.length!==next.marks.length)return '关联标记已锁定';
+  if(doc.lock.fx&&doc.flashes?.length){
+   const old=layers.resolve(doc,starts(doc).map),now=layers.resolve(next,starts(next).map);
+   if(old.some((p,i)=>now[i]?.start!==p.start||now[i].clipId!==p.clipId))return '关联闪色的运镜轨已锁定'
+  }
+  const remaining=layers.masks.references(next);
+  for(const id of layers.masks.references(doc)){
+   if(!remaining.has(id)&&lockedMask(doc,id))return '关联蒙版的轨道已锁定'
+  }
+ }
+ function place(doc,ref,start,bind=null,lane=ref.lane) {
+  const p=find(doc,ref);
+  if(!p)return {error:'请重新选择元素'};
+  if(locked(doc,p.lane))return {error:labels[p.lane]+'轨已锁定'};
+  if(!Number.isSafeInteger(start))return {error:'请选择整数帧'};
+  const {map}=starts(doc);
+  if(bind!==null && !map.has(bind))return {error:'找不到绑定的画面'};
+  if(!lanes.compatible(p.lane,lane)||lanes.kind(lane)&&!lanes.exists(doc,lane))return {error:'请选择同类轨道'};
+  if(locked(doc,lane))return {error:labels[lane]+'轨已锁定'};
+  if(p.start===start&&p.bind===bind&&p.lane===lane)return {doc,item:p};
+  if(p.lane==='m'&&doc.flashes?.some(e=>e.markId===doc.marks[p.id]?.uid)&&(doc.lock.v||doc.lock.fx))return {error:'关联闪色的轨道已锁定'};
+  const pos={bind,start:bind===null?start:start-map.get(bind)};
+  const next={...doc,schema:doc.schema==='rift-ui/0.1'?'rift-ui/0.3.1':doc.schema};
+  let id=p.id;
+  if(p.lane==='a')next.music=pos;
+  else if(p.lane==='m'){
+   next.marks=doc.marks.slice();
+   const uid=doc.marks[id]?.uid;
+   next.marks[id]=uid?{...pos,uid}:bind===null?start:pos;
+  }else if(isMedia(p.lane)){
+   next.parts=doc.parts.map(part=>part===p.source?{...part,...pos,lane}:part)
+  }else{
+   if(p.embedded && doc.parts?.length>=480)return {error:'已达到独立元素上限'};
+   if(p.embedded)id=nextId(doc);
+   clear(next,p);
+   const {fx,keys,ease,title}=p.source;
+   const content=isTitle(p.lane)?{title,...(p.source.titlePose?{titlePose:p.source.titlePose}:{})}:{fx,keys,ease};
+   next.parts=[...(next.parts||[]),{id,lane,d:p.d,...pos,...content}];
+  }
+  if(p.lane==='fx'&&p.embedded)layers.masks.relink(next,p.id,id);
+  const error=linkedIssue(doc,next)||conflict(next);
+  return error?{error}:{doc:next,item:find(next,{id,lane})};
+ }
+ function reorder(doc,id,targetId) {
+  const clips=doc.clips.slice();
+  const from=clips.findIndex(c=>c.id===id),to=clips.findIndex(c=>c.id===targetId);
+  if(doc.lock.v || from<0 || to<0)return {error:'无法移动画面，请检查画面轨锁定状态'};
+  clips.splice(to,0,...clips.splice(from,1));
+  const next={...doc,clips},before=starts(doc).map,after=starts(next).map;
+  for(const p of items(doc))if(p.bind!==null && locked(doc,p.lane) && before.get(p.bind)!==after.get(p.bind))
+   return {error:'绑定的'+labels[p.lane]+'已锁定'};
+  const error=linkedIssue(doc,next)||conflict(next);
+  return error?{error}:{doc:next,start:after.get(id)};
+ }
+ function removeVideo(doc,id) {
+  if(doc.clips.length<=1 || doc.lock.v || !doc.clips.some(c=>c.id===id))return {error:'无法删除画面'};
+  const next={...doc,clips:doc.clips.filter(c=>c.id!==id)};
+  const {map,total}=starts(next), before=starts(doc).map;
+  for(const p of items(doc))if(locked(doc,p.lane) && p.bind!==null &&
+    map.get(p.bind)!==before.get(p.bind))return {error:'绑定的'+labels[p.lane]+'已锁定'};
+  if(doc.parts)next.parts=doc.parts.filter(p=>p.bind!==id);
+  if(doc.music?.bind===id)next.music={start:audioStart(doc),bind:null};
+  next.marks=doc.marks.filter(m=>typeof m==='number'?m<total:m.bind!==id&&(m.bind!==null||m.start<total));
+  if(doc.flashes){
+   next.flashes=doc.flashes.filter(e=>e.clipId!==id&&next.marks.some(m=>m.uid===e.markId));
+   if(doc.lock.fx&&next.flashes.length!==doc.flashes.length)return {error:'关联闪色的运镜轨已锁定'}
+  }
+  layers.masks.relink(next);
+  const error=linkedIssue(doc,next)||conflict(next);
+  return error?{error}:{doc:next};
+ }
+ const mirrors=(c,p)=>isAudio(p.lane)&&p.asset===c.asset&&p.bind===c.id&&p.start===0&&p.sourceIn===c.sourceIn&&p.d===c.d&&JSON.stringify(p.time)===JSON.stringify(c.time);
+ function splitIssue(doc,c,cut){
+  let extra=0;
+  if(doc.lock.fx&&doc.flashes?.some(e=>e.clipId===c.id))return '关联闪色的运镜轨已锁定';
+  for(const p of items(doc)){
+   if(p.bind!==c.id)continue;
+   const paired=p.source&&mirrors(c,p.source);
+   if(paired)extra++;
+   if(locked(doc,p.lane)&&(paired||p.embedded||p.start>=starts(doc).map.get(c.id)+cut))
+    return '绑定的'+labels[p.lane]+'已锁定'
+  }
+  if((doc.parts?.length||0)+extra>480)return '独立元素已满'
+ }
+ function splitLinks(doc,left,right,cut) {
+  const source=doc.clips.find(c=>c.id===left);
+  const reserved={...doc,clips:doc.clips.concat({id:right})};
+  for(const p of [...(doc.parts||[]),doc.music,...doc.marks]){
+   if(p&&mirrors(source,p)){
+    doc.parts.push({...p,id:nextId(reserved),bind:right,...time.offset(p,cut,p.d-cut),d:p.d-cut});
+    if(p.time)p.time=time.trim(p,0,cut);
+    p.d=cut;
+    continue
+   }
+   if(p?.bind===left && p.start>=cut){p.bind=right;p.start-=cut}
+  }
+ }
+ return {lanes,layout,manage,lockedMask,linkedIssue,isOverlay,isTitle,withoutTitle,visible,mirrors,splitIssue,isMedia,isAudio,grid,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
+})();
+if(typeof module!=='undefined')module.exports=TrackModel;
+
+</script>
+<script>
 /* RIFT interaction model 0.1 · integer frames, [start, end). No IO here. */
 const LayerModel=typeof module!=='undefined'?require('./layers.js'):Layers;
 const CurveModel=typeof module!=='undefined'?require('./curves.js'):Curves;
+const SourceTime=typeof module!=='undefined'?require('./time-map.js'):TimeMap;
 const FPS=30, BEAT=15;
 const Tracks=typeof module!=='undefined'?require('./tracks.js'):TrackModel;
 const PARAMS={
@@ -1816,11 +1915,12 @@ function cutClip(doc,f,id){
  if(r.mask?.follow===c.id)r.mask.follow=id;
  else r=LayerModel.masks.offset(r,local);
  r.id=id;r.d-=local;
- if(c.sourceIn!==undefined)r.sourceIn+=local;
+ if(c.sourceIn!==undefined)Object.assign(r,SourceTime.offset(c,local,r.d));
  r.keys=sliceKeys(c,local,r.d);
  c.keys=sliceKeys(c,0,local);
  if(extendedKeys(r.keys)||extendedKeys(c.keys))doc.schema=LayerModel.version;
  Tracks.splitLinks(doc,c.id,r.id,local);
+ if(c.time)c.time=SourceTime.trim(c,0,local);
  if(doc.flashes)doc.flashes=doc.flashes.map(e=>e.clipId===id&&e.mask?.follow===c.id?{...e,mask:{...e.mask,follow:id}}:e);
  c.d=local;doc.clips.splice(doc.clips.indexOf(c)+1,0,r);return r
 }
@@ -1863,6 +1963,8 @@ function validate(doc,assets){
  if(doc.practice!==undefined&&(!modern||typeof doc.practice!=='boolean'))return false;
  for(const a of assets){
   if(!isRecord(a)||typeof a.name!=='string'||a.name.length>512)return false;
+  if((a.fps!==undefined||a.nativeFrames!==undefined)&&
+    (a.kind!=='video'||![30,60].includes(a.fps)||!Number.isInteger(a.nativeFrames)||Math.ceil(a.nativeFrames*30/a.fps)!==a.frames))return false;
   if(a.kind!==undefined){
    if(!modern||!['video','audio'].includes(a.kind)||!Number.isInteger(a.frames)||a.frames<(a.kind==='video'?3:1)||a.frames>18000||
      !Number.isSafeInteger(a.bytes)||a.bytes<1||a.bytes>1024**3||typeof a.type!=='string'||a.type.length>256)return false;
@@ -1875,6 +1977,7 @@ function validate(doc,assets){
   const source=assets[c.asset-8];
   if(c.gain!==undefined&&(!modern||!Number.isInteger(c.gain)||c.gain<0||c.gain>200))return false;
   if(Tracks.isAudio(c.lane)?!source?.kind:source?.kind==='audio')return false;
+  if(c.time!==undefined)return LayerModel.supports(doc,4)&&SourceTime.valid(c,source,Tracks.isOverlay(c.lane));
   if(source?.kind)return Number.isInteger(c.sourceIn)&&c.sourceIn>=0&&c.sourceIn+c.d<=source.frames;
   return c.sourceIn===undefined
  }
@@ -3176,14 +3279,15 @@ function createToolPanel(host) {
 // Mix only the requested project range. The same 48 kHz samples feed playback and export.
 const Mixer=(()=>{
  const T=typeof module!=='undefined'?require('./tracks.js'):Tracks;
+ const time=typeof module!=='undefined'?require('./time-map.js'):TimeMap;
  const rate=48000, perFrame=1600;
  const gainOf=clip=>clip.gain??(T.isOverlay(clip.lane)?0:100);
  function plan(doc,assets){
   const practice=doc.practice!==false,parts=[];
   const add=(c,start)=>{
    const audio=assets[c.asset]?.audio,gain=gainOf(c)/100;
-   if(!audio||!gain||doc.hide[c.lane||'v'])return;
-   parts.push({audio,start,d:c.d,offset:c.sourceIn||0,gain})
+   if(!audio||!gain||time.frozen(c)||doc.hide[c.lane||'v'])return;
+   parts.push({audio,start,d:c.d,offset:c.sourceIn||0,gain,...(c.time?{source:c}:{})})
   };
   let t=0;
   for(const c of doc.clips){add(c,t);t+=c.d}
@@ -3199,6 +3303,25 @@ const Mixer=(()=>{
    const from=Math.max(0,p.start-frame)*perFrame;
    const until=Math.min(count,p.start+p.d-frame)*perFrame;
    if(until<=from)continue;
+   if(p.source){
+    // Interpolate each 1600-sample block between the very same frame boundaries
+    // that select native video frames. Do not mix across cuts or held intervals.
+    for(let i=from;i<until;i+=perFrame){
+     const [a,b]=time.bounds(p.source,frame-p.start+i/perFrame);
+     if(a===b)continue;
+     const step=(b-a)*p.audio.rate/rate,base=a*p.audio.rate/30;
+     for(let c=0;c<channels.length;c++){
+      const buffer=channels[c],src=p.audio.pcm[c]||p.audio.pcm[0];
+      for(let n=0;n<perFrame;n++){
+       const x=base+step*n-(step<0?1:0),j=Math.floor(x);
+       if(j<0||j>=src.length)continue;
+       const s=src[j];
+       buffer[i+n]+=(s+((src[j+1]??s)-s)*(x-j))*p.gain
+      }
+     }
+    }
+    continue
+   }
    const offset=(frame-p.start+p.offset)*perFrame;
    const ratio=p.audio.rate/rate;
    for(let c=0;c<channels.length;c++){
@@ -3233,13 +3356,23 @@ const Mixer=(()=>{
   }
   peaks.set(audio,values);return values
  }
- function wave(audio,skip,d,width,gain){
+ function wave(audio,skip,d,width,gain,source){
+  if(source&&time.frozen(source))return '';
   const data=envelope(audio),bars=Math.max(1,Math.min(4200,Math.ceil(width/2.5)));
   const offset=skip*audio.rate/3840,stride=d*audio.rate/3840/bars;
   let path='';
   for(let i=0;i<bars;i++){
    let peak=0;
-   for(let j=Math.floor(offset+i*stride);j<offset+(i+1)*stride&&j<data.length;j++)peak=Math.max(peak,data[j]);
+   function scan(a,b){
+    for(let j=Math.max(0,Math.floor(a));j<b&&j<data.length;j++)peak=Math.max(peak,data[j])
+   }
+   if(source?.time){
+    const first=skip-source.sourceIn+Math.floor(i*d/bars),end=skip-source.sourceIn+Math.ceil((i+1)*d/bars);
+    for(let n=first;n<end;n++){
+     const [a,b]=time.bounds(source,n);
+     if(a!==b)scan(Math.min(a,b)*audio.rate/3840,Math.max(a,b)*audio.rate/3840)
+    }
+   }else scan(offset+i*stride,offset+(i+1)*stride);
    const h=1+48*Math.sqrt(Math.min(1,peak*gain/100));
    path+='M'+i+' '+(50-h).toFixed(1)+'v'+(2*h).toFixed(1)
   }
@@ -3253,7 +3386,7 @@ if(typeof module!=='undefined')module.exports=Mixer;
 <script>
 function soundBlock(p){
  const c=p.source,a=pool[c.asset];
- if(!a.audio)return '';
+ if(!a.audio||TimeMap.frozen(c))return '';
  const gain=Mixer.gainOf(c);
  return '<div class="block sound-block"><div class="row bt"><h3>'+
   (Tracks.isAudio(p.lane)?'片段音量':'视频原声')+'</h3>'+
@@ -3322,7 +3455,7 @@ function bindAudioControls(){
 }
 function waveHTML(source,width,skip=0,d=source.d){
  const a=pool[source.asset];
- return a.audio?Mixer.wave(a.audio,(source.sourceIn||0)+skip,d,width,Mixer.gainOf(source)):''
+ return a.audio?Mixer.wave(a.audio,(source.sourceIn||0)+skip,d,width,Mixer.gainOf(source),source):''
 }
 
 </script>
@@ -3471,14 +3604,19 @@ const MediaFiles=(()=>{
  const maxBytes=1024**3, maxPCM=384*1024**2, maxImages=36000000, maxFrames=18000;
  class Problem extends Error {}
  function check(ok,reason){if(!ok)throw new Problem(reason)}
- function checkRate(times,end){
+ function probeRate(times,end){
   times.sort((a,b)=>a-b);
   const start=times[0];
-  check(times.length>=3&&times.length<=maxFrames,'视频需在 3 帧到 10 分钟之间');
-  const valid=(t,i)=>Math.abs(t-start-i/30)<=.0011;
-  check(times.every(valid)&&valid(end,times.length),'只支持 30 fps 恒定帧率，请先转为固定 30 fps');
-  return start
+  const fps=[30,60].find(rate=>{
+   const valid=(t,i)=>Math.abs(t-start-i/rate)<=.0011;
+   return times.every(valid)&&valid(end,times.length)
+  });
+  check(fps,'仅支持 30 fps 恒定帧率或 60 fps 恒定帧率，请先转换');
+  const frames=Math.ceil(times.length*30/fps);
+  check(frames>=3&&frames<=maxFrames,'视频需在 3 个工程帧到 10 分钟之间');
+  return {fps,frames,nativeFrames:times.length,origin:start}
  }
+ const checkRate=(times,end)=>probeRate(times,end).origin;
  function inputFor(file){
   return new Mediabunny.Input({source:new Mediabunny.BlobSource(file),formats:Mediabunny.ALL_FORMATS})
  }
@@ -3491,7 +3629,7 @@ const MediaFiles=(()=>{
  }
  async function poster(video,origin){
   const sink=new Mediabunny.CanvasSink(video,{width:256,height:144,fit:'contain'});
-  const first=await sink.getCanvas(origin+1/60);
+  const first=await sink.getCanvas(origin+1/120);
   check(first,'无法解码视频首帧');
   return thumbnail(first.canvas)
  }
@@ -3566,10 +3704,9 @@ const MediaFiles=(()=>{
     for await(const packet of new Mediabunny.EncodedPacketSink(video).packets(undefined,undefined,{metadataOnly:true})){
      signal?.throwIfAborted();
      times.push(packet.timestamp);
-     check(times.length<=maxFrames,'视频超过 18000 帧，请先截到 10 分钟以内并转为固定 30 fps')
+     check(times.length<=maxFrames*2,'视频过长，请截到 10 分钟内')
     }
-    asset.origin=checkRate(times,await video.computeDuration());
-    asset.frames=times.length;
+    Object.assign(asset,probeRate(times,await video.computeDuration()));
     asset.width=await video.getDisplayWidth();asset.height=await video.getDisplayHeight();
     check(asset.width*asset.height<=4096*2160,'视频超过 4K，请先缩小');
     asset.codec=await video.getCodec();
@@ -3587,7 +3724,7 @@ const MediaFiles=(()=>{
    throw new Problem('文件损坏或编码不支持，请尝试 MP4、MOV、WebM、WAV 或 MP3')
   }finally{input.dispose()}
  }
- return {open,image,inputFor,thumbnail,checkRate,remaining,Problem,maxBytes,maxImages}
+ return {open,image,inputFor,thumbnail,probeRate,checkRate,remaining,Problem,maxBytes,maxImages}
 })();
 if(typeof module!=='undefined')module.exports=MediaFiles;
 
@@ -3599,10 +3736,10 @@ const ProjectFile=(()=>{
  const invalid=()=>new Error('工程不完整或格式不支持，请检查文件');
  function save(doc,pool,playhead){
   const originals=[];
-  const assets=pool.slice(8).map(({name,src,file,kind,frames})=>{
+  const assets=pool.slice(8).map(({name,src,file,kind,frames,fps,nativeFrames})=>{
    if(!file)return {name,src};
    originals.push(file);
-   return {name,kind,frames,bytes:file.size,type:file.type}
+   return {name,kind,frames,bytes:file.size,type:file.type,...(fps===60?{fps,nativeFrames}:{})}
   });
   const data={doc,assets,playhead};
   if(!validate(doc,assets))throw new Error('工程数据异常，无法保存，请先撤销上一步');
@@ -3635,7 +3772,7 @@ const ProjectFile=(()=>{
     if(!packed||offset+entry.bytes>file.size)throw invalid();
     const source=file.slice(offset,offset+entry.bytes,entry.type);
     const item=await MediaFiles.open(source,pool,signal,entry.name);
-    if(item.kind!==entry.kind||item.frames!==entry.frames)throw invalid();
+    if(item.kind!==entry.kind||item.frames!==entry.frames||item.kind==='video'&&(item.fps!==(entry.fps||30)||entry.nativeFrames!==undefined&&entry.nativeFrames!==item.nativeFrames))throw invalid();
     pool.push(item);offset+=entry.bytes
    }else{
     const img=await MediaFiles.image(entry.name,entry.src);
@@ -3721,7 +3858,7 @@ function removeAsset(i){
 function showAsset(i){
  const a=pool[i],audio=a.kind==='audio',video=a.kind==='video';
  const tag=audio?'audio':'video', inUse=assetUses(i).length;
- const detail=[audio?'音频':a.width+' × '+a.height,video?'30 fps · '+a.codec.toUpperCase():'',
+ const detail=[audio?'音频':a.width+' × '+a.height,video?(a.fps===60?'60 fps → 30 fps':'30 fps')+' · '+a.codec.toUpperCase():'',
   a.frames?tc(a.frames)+' · '+a.frames+' 帧':'图片',
   a.audio?a.audio.codec.toUpperCase()+' · '+a.audio.rate+' Hz · '+(a.audio.pcm.length===2?'立体声':'单声道'):video?'无声':''].filter(Boolean).join('　');
  dialog('素材详情','<h3 class="media-note">'+esc(a.name)+'</h3>'+
@@ -3789,7 +3926,7 @@ function createVideoReader(reduced){
   try{await previous?.return()}finally{file?.dispose()}
  }
  async function read(source,frame){
-  if(!Number.isInteger(frame)||frame<0||frame>=source.frames)throw Error('素材帧号越界');
+  if(!Number.isInteger(frame)||frame<0||frame>=TimeMap.count(source))throw Error('素材帧号越界');
   if(source!==asset){
    await close();
    input=MediaFiles.inputFor(source.file);
@@ -3805,13 +3942,13 @@ function createVideoReader(reduced){
   if(frame===index)return canvas;
   if(!stream||frame<index||frame-index>5){
    await stream?.return();
-   stream=sink.canvases(asset.origin+Math.max(0,frame-.01)/FPS);
+   stream=sink.canvases(asset.origin+Math.max(0,frame-.08)/(asset.fps||FPS));
    index=frame-1
   }
   while(index<frame){
    const {value}=await stream.next();
    if(!value)throw Error('视频提前结束');
-   const actual=Math.round((value.timestamp-asset.origin)*FPS);
+   const actual=Math.round((value.timestamp-asset.origin)*(asset.fps||FPS));
    if(actual<index+1)continue;
    if(actual!==index+1)throw Error('视频源缺少第 '+(index+1)+' 帧');
    canvas=value.canvas;index=actual
@@ -3822,12 +3959,12 @@ function createVideoReader(reduced){
 }
 function videoSources(project,frame,assets){
  const {c,local}=locate(project,frame),asset=assets[c.asset],out=[];
- if(!project.hide.v&&asset.kind==='video')out.push({slot:'main',asset,frame:(c.sourceIn||0)+local});
+ if(!project.hide.v&&asset.kind==='video')out.push({slot:'main',asset,frame:TimeMap.frame(c,local,asset)});
  for(const lane of LaneModel.list(project,'video')){
   const overlay=!project.hide[lane]&&Tracks.active(project,lane,frame);
   if(!overlay)continue;
   const source=assets[overlay.source.asset];
-  if(source.kind==='video')out.push({slot:lane,asset:source,frame:overlay.source.sourceIn+frame-overlay.start})
+  if(source.kind==='video')out.push({slot:lane,asset:source,frame:TimeMap.frame(overlay.source,frame-overlay.start,source)})
  }
  return out
 }
@@ -3891,10 +4028,10 @@ const thumbnails=(()=>{
    const sink=new Mediabunny.CanvasSink(await input.getPrimaryVideoTrack(),{width:160,height:90,fit:'cover',poolSize:1});
    const frames=[...jobs.keys()].sort((a,b)=>a-b);
    let i=0;
-   for await(const result of sink.canvasesAtTimestamps(frames.map(n=>asset.origin+(n+.5)/FPS))){
+   for await(const result of sink.canvasesAtTimestamps(frames.map(n=>asset.origin+(n+.5)/(asset.fps||FPS)))){
     const frame=frames[i++],{key,imgs}=jobs.get(frame);
     if(!imgs[0].isConnected)break;
-    if(!result||Math.round((result.timestamp-asset.origin)*FPS)!==frame)continue;
+    if(!result||Math.round((result.timestamp-asset.origin)*(asset.fps||FPS))!==frame)continue;
     const url=await MediaFiles.thumbnail(result.canvas);
     if(!imgs[0].isConnected)break;
     cache.set(key,url);if(cache.size>240)cache.delete(cache.keys().next().value);
@@ -3916,12 +4053,12 @@ const thumbnails=(()=>{
   for(const strip of all('.strip')){
    const asset=pool[+strip.dataset.src];
    if(!ids.has(asset))ids.set(asset,++sequence);
-   const count=strip.children.length;
+   const count=strip.children.length,frames=strip.dataset.frames?.split(',').map(Number);
    for(let i=0;i<count;i++){
     const img=strip.children[i];
     img.src=asset.src;
     if(asset.kind!=='video')continue;
-    const frame=+strip.dataset.start+Math.floor(+strip.dataset.duration*i/count);
+    const frame=frames?.[i]??+strip.dataset.start+Math.floor(+strip.dataset.duration*i/count);
     const key=ids.get(asset)+'-'+frame;
     if(cache.has(key)){apply(img,cache.get(key),frame);continue}
     if(!groups.has(asset))groups.set(asset,new Map());
@@ -4663,7 +4800,7 @@ function createTrackUI(){
      waveHTML(p.source,w*view.d/total,view.skip,view.d)+'<span>'+chain+ico('Music2')+esc(pool[p.source.asset].name)+'</span></div>'
    }else if(Tracks.isOverlay(p.lane)){
     out[p.lane]+='<div class="clip overlay"'+attrs+' style="'+style(p.start,p.d)+'">'+
-     stripHTML(p.source,w,total)+'<span class="vlabel">'+chain+esc(pool[p.source.asset].name)+'</span></div>';
+     stripHTML(p.source,w,total)+'<span class="vlabel">'+chain+(TimeMap.frozen(p.source)?'定格 · ':p.source.time?'变速 · ':'')+esc(pool[p.source.asset].name)+'</span></div>';
    }else{
     const text=Tracks.isTitle(p.lane);
     const content=text?esc(p.source.title):'<span class="fx-content">'+motionLabel(live(p.source))+'</span>';
@@ -4896,6 +5033,7 @@ if(typeof module!=='undefined')module.exports=createHistory;
 // Non-destructive range edits. left and right are offsets from the old edges.
 const EditModel=(()=>{
  const layers=typeof module!=='undefined'?require('./layers.js'):Layers;
+ const time=typeof module!=='undefined'?require('./time-map.js'):TimeMap;
  const T=typeof module!=='undefined'?require('./tracks.js'):Tracks;
  const model=typeof module!=='undefined'?require('./model.js'):{at,span,sliceKeys,extendedKeys};
  const error=message=>({error:message});
@@ -4909,20 +5047,26 @@ const EditModel=(()=>{
   if(issue)return error(issue);
   return {doc,item:item(doc,ref)}
  }
- function trim(doc,ref,left,right,assets){
+ function trim(doc,ref,left,right,assets,override){
   const p=item(doc,ref);
   if(!p||['a','m'].includes(p.lane))return error('请重新选择片段');
   if(T.locked(doc,p.lane))return error(T.labels[p.lane]+'轨已锁定');
   if(!Number.isInteger(left)||!Number.isInteger(right))return error('裁剪需要整数帧');
-  if(!left&&!right)return {doc,item:p};
+  if(!left&&!right&&override===undefined)return {doc,item:p};
   const source=p.source,d=p.d+right-left,main=p.lane==='v';
-  if(d<3||d>18000)return error('片段需保留 3 到 18000 帧');
+  if(d<(time.frozen(source)?1:3)||d>18000)return error('普通片段至少 3 帧，定格至少 1 帧，最多 18000 帧');
   if(main&&model.span(doc)+d-p.d>18000)return error('工程最长 10 分钟');
   const next={...doc},clip=p.lane==='fx'||p.lane==='t'||source.mask?.follow===p.id?{...source,d}:layers.masks.offset({...source,d},left);
   if(main||T.isMedia(p.lane)){
    const asset=assets[source.asset];
    if(!asset)return error('找不到素材');
-   if(asset.frames){
+   if(override!==undefined){
+    if(override)clip.time=structuredClone(override);else delete clip.time;
+    next.schema=layers.version
+   }else if(source.time)clip.time=time.trim(source,left,d);
+   if(clip.time!==undefined){
+    if(!time.valid(clip,asset,T.isOverlay(p.lane)))return error('时间映射超出素材范围，或已达 512 段上限')
+   }else if(asset.frames){
     clip.sourceIn=(source.sourceIn||0)+left;
     if(clip.sourceIn<0||clip.sourceIn+d>asset.frames)return error('已到素材边界')
    }
@@ -4934,7 +5078,12 @@ const EditModel=(()=>{
   }
   if(main){
    next.clips=doc.clips.map(c=>c===source?clip:c);
-   if(doc.parts)next.parts=doc.parts.map(part=>T.mirrors(source,part)?{...part,d,sourceIn:clip.sourceIn}:part);
+   if(doc.parts)next.parts=doc.parts.map(part=>{
+    if(!T.mirrors(source,part))return part;
+    const updated={...part,d,sourceIn:clip.sourceIn};
+    if(clip.time)updated.time=structuredClone(clip.time);else delete updated.time;
+    return updated
+   });
    const before=T.starts(doc).map,after=T.starts(next).map;
    for(const q of T.items(doc)){
     if(q.bind!==null&&T.locked(doc,q.lane)&&((q.embedded&&q.bind===p.id)||(q.source&&T.mirrors(source,q.source))||before.get(q.bind)!==after.get(q.bind)))
@@ -4991,15 +5140,17 @@ const EditModel=(()=>{
    return finish(next,right)
   }
   const left={...p.source,d:cut},right={...p.source,id:T.nextId(doc),d:p.d-cut,start:p.source.start+cut};
-  if(right.sourceIn!==undefined)right.sourceIn+=cut;
+  if(right.sourceIn!==undefined)Object.assign(right,time.offset(p.source,cut,right.d));
+  if(left.time)left.time=time.trim(p.source,0,cut);
   return finish({...doc,parts:doc.parts.flatMap(c=>c===p.source?[left,layers.masks.offset(right,cut)]:[c])},right)
  }
  function replace(doc,id,asset,assets){
   const c=doc.clips.find(c=>c.id===id),a=assets[asset];
   if(!c||!a||a.kind==='audio'||doc.lock.v)return error('画面不可替换');
-  if(a.frames&&a.frames<c.d)return error('素材短于目标片段，请先缩短片段');
+  if(c.time&&!time.valid(c,a,false))return error('替换素材无法覆盖当前时间映射');
+  if(!c.time&&a.frames&&a.frames<c.d)return error('素材短于目标片段，请先缩短片段');
   const updated={...c,asset};
-  if(a.frames)updated.sourceIn=0;else delete updated.sourceIn;
+  if(a.frames){if(!c.time)updated.sourceIn=0}else delete updated.sourceIn;
   if(!a.audio)delete updated.gain;
   return finish({...doc,clips:doc.clips.map(clip=>clip===c?updated:clip)},{lane:'v',id})
  }
@@ -5011,7 +5162,7 @@ const EditModel=(()=>{
   const start=T.starts(doc).map.get(id);
   for(const lane of T.lanes.list(doc,'audio')){
    if(doc.lock[lane]||T.items(doc,false).some(p=>p.lane===lane&&T.overlaps(p,{start,d:c.d})))continue;
-   const part={id:T.nextId(doc),asset:c.asset,lane,bind:id,start:0,d:c.d,sourceIn:c.sourceIn,gain:c.gain??100};
+   const part={id:T.nextId(doc),asset:c.asset,lane,bind:id,start:0,d:c.d,sourceIn:c.sourceIn,...(c.time?{time:structuredClone(c.time)}:{}),gain:c.gain??100};
    const clips=doc.clips.map(v=>v===c?{...v,gain:0}:v);
    return finish({...doc,clips,parts:[...(doc.parts||[]),part]},part)
   }
@@ -5057,15 +5208,204 @@ const EditModel=(()=>{
   const {source}=p;
   const part={id:T.nextId(doc),lane:added.id,bind:p.lane==='v'?p.id:p.bind,
    start:p.embedded||p.lane==='v'?0:source.start,d:p.d};
-  const fields=kind==='text'?['title','titlePose']:['asset','sourceIn','gain','mask','pose','box'];
+  const fields=kind==='text'?['title','titlePose']:['asset','sourceIn','gain','mask','pose','box','time'];
   for(const key of fields)if(source[key]!==undefined)part[key]=structuredClone(source[key]);
   if(p.lane==='v'){part.pose??={};delete part.gain}
   const next={...added.doc,parts:[...(doc.parts||[]),part]};
   return finish(next,part)
  }
- return {item,trim,add,addText,splitPart,replace,extract,snapTo,duplicate}
+ function remap(doc,ref,assets,map,d){
+  const p=item(doc,ref);
+  if(!p||p.lane!=='v'&&!T.isOverlay(p.lane)||assets[p.source.asset]?.kind!=='video')return error('请选择视频片段');
+  if(map===undefined||time.frozen(p.source))return error('请检查时间映射');
+  return trim(doc,ref,0,(d??p.d)-p.d,assets,map)
+ }
+ function freeze(doc,ref,frame,assets,layout,rect,duration=30){
+  const p=item(doc,ref),a=assets[p?.source.asset];
+  if(!p||a?.kind!=='video'||p.lane!=='v'&&!T.isOverlay(p.lane)||!Number.isInteger(frame)||frame<p.start||frame>=p.start+p.d)return error('请将播放头移入所选视频');
+  if(!Number.isInteger(duration)||duration<1)return error('请填写正整数时长');
+  if(T.locked(doc,p.lane)||doc.hide[p.lane])return error('请先显示并解锁视频');
+  if(doc.parts?.length>=480)return error('独立元素已满');
+  const added=T.manage(doc,layout,'add','video');
+  if(added.error)return added;
+  const local=frame-p.start,stamp=time.frame(p.source,local,a)/time.ratio(a);
+  const part={id:T.nextId(doc),asset:p.source.asset,lane:added.id,bind:null,start:frame,
+   d:Math.min(duration,model.span(doc)-frame),sourceIn:Math.floor(stamp),time:{v:1,freeze:stamp},gain:0};
+  if(p.lane==='v'&&rect){
+   const {x,y,scale,opacity,rot,flipX,flipY}=rect;
+   part.pose={x,y,scale,opacity,rot:((rot+180)%360+360)%360-180,flipX:!!flipX,flipY:!!flipY};
+   if(!layers.validPlacement(added.doc,part))return error('当前运镜超出单层构图范围，请先减小缩放或位移')
+  }else if(p.source.box)part.box=structuredClone(p.source.box);
+  else if(p.lane==='v'||p.source.pose)part.pose=structuredClone(p.source.pose||{});
+  if(p.source.mask)part.mask=structuredClone(layers.masks.offset(p.source,local).mask);
+  const next={...added.doc,parts:[...(doc.parts||[]),part]};
+  return finish(next,part)
+ }
+ return {item,trim,remap,freeze,add,addText,splitPart,replace,extract,snapTo,duplicate}
 })();
 if(typeof module!=='undefined')module.exports=EditModel;
+
+</script>
+<script>
+// Edit source-time boundaries locally. Only confirmed edits enter history.
+const TimeUI=(()=>{
+ const num=(id,value,min,max,step=1)=>'<input type="number" id="'+id+'" value="'+value+'" min="'+min+'" max="'+max+'" step="'+step+'">';
+ const short=n=>+n.toFixed(5);
+ const label=(p,a)=>TimeMap.frozen(p.source)?'定格 · 源帧 '+TimeMap.frame(p.source,0,a):
+  '源帧 '+TimeMap.frame(p.source,0,a)+' → '+TimeMap.frame(p.source,p.d-1,a);
+ function block(p){
+  const c=p.source,a=pool[c.asset];
+  if(a.kind!=='video'||Tracks.isAudio(p.lane))return '';
+  if(TimeMap.frozen(c))return '<div class="block"><div class="row bt"><h3>定格时长</h3><div class="row time-small">'+
+   num('freezeDuration',p.d,1,span(doc)-p.start)+' 帧<button class="subbtn" id="resizeFreeze">应用</button></div></div></div>';
+  return '<div class="block time-controls"><div class="row bt"><h3>时间</h3><span class="dim">'+(a.fps||30)+' fps · '+(c.time?c.time.spans.length+' 段映射':'原速')+'</span></div>'+
+   '<div class="row split-actions"><button class="subbtn" id="freezeFrame" title="当前源帧生成独立静音叠画">定格叠画</button>'+
+   '<button class="subbtn" id="remapTime">变速与倒放</button></div></div>'
+ }
+ function apply(p,result){
+  if(result.error)return tell(result.error);
+  if(toolPanel.pending||blocked(p.lane))return;
+  if(!$('shade').hidden)closeDlg();
+  if(JSON.stringify(result.doc)===JSON.stringify(doc))return;
+  mutate(()=>{doc=result.doc;trackUI.selection=result.item.lane==='v'?null:result.item;keySelection=null},p.lane)
+ }
+ function freeze(p){
+  if(blocked(p.lane)||toolPanel.pending)return;
+  const rect=mainBox(doc,f,pool);
+  const a=pool[p.source.asset];
+  rect.scale=rect.w*100/Geometry.base(a,false).w;
+  const result=EditModel.freeze(doc,p,f,pool,LaneUI.layout(),rect);
+  if(result.error)return tell(result.error);
+  apply(p,result);LaneUI.reveal(result.item.lane);canvasUI.show(true);
+  tell('定格 '+result.item.d+' 帧 · 已新建静音画面轨')
+ }
+ function editor(p){
+  if(blocked(p.lane)||toolPanel.pending)return;
+  const c=p.source,asset=pool[c.asset],list=TimeMap.spans(c),local=clamp(f-p.start,0,p.d-1);
+  dialog('变速与时间重映射',
+   '<div class="time-map"><p>按 30 fps 工程帧计时。片内和源时间都填写起点、终点边界，终点不含。源时间允许小数。选贝塞尔可拖紫色手柄调整速度。</p>'+
+   '<div class="row"><label>时间段</label><select id="timeSpan">'+list.map(([a,b],i)=>'<option value="'+i+'" '+(a[0]<=local&&local<b[0]?'selected':'')+'>'+a[0]+' – '+b[0]+' 帧 · '+short((b[1]-a[1])/(b[0]-a[0]))+'×</option>').join('')+'</select><button id="splitTime" class="subbtn">在 '+local+' 帧分段</button></div>'+
+   '<div class="row"><label>片内区间</label>'+num('timeStart',0,0,p.d-1)+' 至 '+num('timeEnd',p.d,1,p.d)+'</div>'+
+   '<div class="row"><label>源时间</label>'+num('sourceStart',0,0,asset.frames,'any')+' 至 '+num('sourceEnd',p.d,0,asset.frames,'any')+'</div>'+
+   '<div class="row"><label>插值</label><select id="timeEase">'+TimeMap.modes.map(k=>'<option value="'+k+'">'+Curves.modes[k]+'</option>').join('')+'</select>'+
+    '<button id="reverseTime" class="subbtn">交换首尾</button></div>'+
+   '<svg id="speedGraph" viewBox="0 0 360 68" aria-label="横向为工程时间，纵向为源时间"></svg>'+
+   '<div class="row"><label>恒定倍速</label>'+num('speedValue',.5,.01,100,'any')+
+   '<button class="subbtn" id="speedSet">设定</button><button class="subbtn" id="timeReverse">区间倒放</button></div>'+
+   '<label class="row"><input type="checkbox" id="speedFit">整段按倍速改变时长，后续主画面随之移动</label>'+
+   '<p id="timeNote">局部设置保持总时长和区间外的内容。分离原声仍对齐时同步变速，音调随速度变化。</p>'+
+   '<div class="row"><button id="timeReset">恢复原速</button><button class="accent" id="timeApply">应用映射</button></div></div>');
+  const read=id=>$(id).valueAsNumber;
+  const fail=msg=>{set('timeNote',msg);$('timeNote').classList.add('warn')};
+  const get=()=>list[+$('timeSpan').value];
+  const mode=()=>$('timeEase').value;
+  let custom,drag;
+  function mapping(){
+   const a=read('timeStart'),b=read('timeEnd'),x=read('sourceStart'),y=read('sourceEnd');
+   if(![a,b].every(Number.isInteger)||a<0||b<=a||b>p.d||![x,y].every(Number.isFinite)||Math.min(x,y)<0||Math.max(x,y)>asset.frames)return;
+   const map=TimeMap.replace(c,a,b,x,y,mode());
+   if(mode()==='bezier'){
+    const s=map.spans.find(([q])=>q[0]===a),prior=get();
+    s[0][2].out=custom?.[0]||prior[0][2]?.out||[.25,0];s[1][2]={in:custom?.[1]||prior[1][2]?.in||[.25,0]};
+    // Clip handles to the source interval, including after reversal.
+    for(const [q,side] of [[s[0],'out'],[s[1],'in']]){
+     const [t,v]=q[2][side];q[2][side]=[t,clamp(q[1]+v,Math.min(x,y),Math.max(x,y))-q[1]]
+    }
+   }
+   return map
+  }
+  function draw(){
+   const map=mapping();
+   if(!map)return html('speedGraph','');
+   let path='',handles='';
+   const selected=read('timeStart'),manual=mode()==='bezier';
+   const d0=manual?selected:0,d1=manual?read('timeEnd'):p.d;
+   const low=manual?Math.min(read('sourceStart'),read('sourceEnd')):0;
+   const high=manual?Math.max(read('sourceStart'),read('sourceEnd')):asset.frames;
+   const pos=q=>[8+(q[0]-d0)/(d1-d0)*344,60-(q[1]-low)/(high-low||1)*52].join(' ');
+   for(const [a,b] of map.spans){
+    const ctrl=Curves.controls(a,b,'linear',0,asset.frames);
+    if(manual){
+     if(a[0]!==selected)continue;
+     for(const i of [1,2]){
+      const [x,y]=pos(ctrl[i]).split(' ');
+      handles+='<path d="M'+pos(ctrl[i===1?0:3])+' L'+pos(ctrl[i])+'" stroke="#baa3f6"/>'+
+       '<circle cx="'+x+'" cy="'+y+'" data-control="'+i+'" r="5" fill="#baa3f6"/>'
+     }
+    }
+    path+='M'+pos(a)+' C'+ctrl.slice(1).map(pos).join(' ')
+   }
+   html('speedGraph','<path d="'+path+'" stroke="#68efcb" stroke-width="2" fill="none"/>'+handles)
+  }
+  const graph=$('speedGraph');
+  graph.onpointerdown=e=>{
+   if(!e.target.dataset.control||e.button!==0)return;
+   const s=mapping()?.spans.find(([a])=>a[0]===read('timeStart'));
+   if(!s)return;
+   drag={id:e.pointerId,which:+e.target.dataset.control,prior:custom};
+   custom=[s[0][2].out,s[1][2].in];graph.setPointerCapture(e.pointerId)
+  };
+  graph.onpointermove=e=>{
+   if(!drag||e.pointerId!==drag.id)return;
+   const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(graph.getScreenCTM().inverse());
+   const x=clamp((p.x-8)/344,0,1),y=clamp((60-p.y)/52,0,1);
+   const from=read('sourceStart'),to=read('sourceEnd'),v=Math.min(from,to)+y*Math.abs(from-to);
+   if(drag.which===1)custom[0]=[x,v-from];else custom[1]=[1-x,v-to];
+   draw()
+  };
+  graph.onpointerup=()=>{drag=null};
+  graph.onpointercancel=graph.onlostpointercapture=()=>{if(drag){custom=drag.prior;drag=null;draw()}};
+  const sources=()=>{
+   custom=null;
+   const a=read('timeStart'),b=read('timeEnd');
+   if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b>p.d||a>=b)return;
+   $('sourceStart').value=TimeMap.bounds(c,a)[0];$('sourceEnd').value=TimeMap.bounds(c,b-1)[1];
+   draw()
+  };
+  function load(){
+   const [a,b]=get();
+   $('timeStart').value=a[0];$('timeEnd').value=b[0];$('timeEase').value=a[2]?.mode||'linear';sources()
+  }
+  for(const id of ['timeStart','timeEnd'])$(id).oninput=sources;
+  for(const id of ['timeEase','sourceStart','sourceEnd'])$(id).oninput=draw;
+  $('timeSpan').onchange=load;load();
+  function write(map,d){
+   if(!map&&map!==null)return fail('请检查时间区间及源时间，素材边界为 0 至 '+asset.frames);
+   const result=EditModel.remap(doc,p,pool,map,d);
+   if(result.error)return fail(result.error);
+   apply(p,result)
+  }
+  function reverse(){
+   const a=$('sourceStart'),b=$('sourceEnd');[a.value,b.value]=[b.value,a.value];draw()
+  }
+  click('reverseTime',reverse);
+  click('timeReverse',()=>{reverse();$('timeEase').value='linear';write(mapping())});
+  click('splitTime',()=>write(TimeMap.split(c,local)));
+  $('splitTime').disabled=list.some(s=>s[0][0]===local);
+  click('speedSet',()=>{
+   const speed=read('speedValue');
+   if(!(speed>=.01&&speed<=100))return fail('速度需在 0.01 到 100 倍之间');
+   if($('speedFit').checked){
+    const x=list[0][0][1],y=list.at(-1)[1][1],d=Math.round(Math.abs(y-x)/speed);
+    if(d<3||d>18000)return fail('变速后需保留 3 到 18000 帧');
+    return write({v:1,spans:[TimeMap.segment(0,d,x,y)]},d)
+   }
+   const x=read('sourceStart');
+   $('sourceEnd').value=x+(read('timeEnd')-read('timeStart'))*speed;
+   $('timeEase').value='linear';
+   write(mapping())
+  });
+  click('timeApply',()=>write(mapping()));
+  click('timeReset',()=>write(null,Math.min(p.d,asset.frames-c.sourceIn)))
+ }
+ function bind(p){
+  if($('freezeFrame')){
+   click('freezeFrame',()=>freeze(p));click('remapTime',()=>editor(p))
+  }
+  if($('resizeFreeze'))click('resizeFreeze',()=>apply(p,EditModel.trim(doc,p,0,$('freezeDuration').valueAsNumber-p.d,pool)))
+ }
+ return {block,bind,label,freeze}
+})();
 
 </script>
 <script>
@@ -5152,13 +5492,14 @@ function selectedMedia(){
 function trimBlock(p){
  const original=pool[p.source.asset],start=p.source.sourceIn||0;
  const visible=Tracks.visible(p.start,p.d,span(doc));
- return '<div class="block cut-block"><div class="row bt"><h3>'+Tracks.labels[p.lane]+'裁剪</h3>'+
-  '<span class="dim">'+(original.frames?'源 '+start+' – '+(start+p.d-1)+' 帧':'时长 '+p.d+' 帧')+'</span></div>'+
+ return TimeUI.block(p)+'<div class="block cut-block"><div class="row bt"><h3>'+Tracks.labels[p.lane]+'裁剪</h3>'+
+  '<span class="dim">'+(p.source.time?TimeUI.label(p,original):original.frames?'源 '+start+' – '+(start+p.d-1)+' 帧':'时长 '+p.d+' 帧')+'</span></div>'+
   '<div class="row split-actions"><button class="subbtn" id="trimStart">从此帧开始</button>'+
   '<button class="subbtn" id="trimEnd">到此帧结束</button></div>'+
   (visible.d<p.d?'<p>有 '+(p.d-visible.d)+' 帧在画面范围外，拖回即可听到。</p>':'')+'</div>'
 }
 function bindTrim(p){
+ TimeUI.bind(p);
  function trim(edge){
   const local=f-p.start;
   if(local<0||local>=p.d)return tell('请将播放头移入所选片段');
@@ -5513,7 +5854,8 @@ function motionLabel(c){
 }
 function stripHTML(c,w,total){
  const count=clamp(Math.round(w*c.d/total/76),1,24);
- return '<div class="strip" data-src="'+c.asset+'" data-start="'+(c.sourceIn||0)+'" data-duration="'+c.d+'">'+
+ const a=pool[c.asset],frames=a.kind==='video'?Array.from({length:count},(_,i)=>TimeMap.frame(c,Math.floor(c.d*i/count),a)):[];
+ return '<div class="strip" data-frames="'+frames.join(',')+'" data-src="'+c.asset+'" data-start="'+(c.sourceIn||0)+'" data-duration="'+c.d+'">'+
   '<img draggable="false">'.repeat(count)+'</div>'
 }
 function timeline(){
@@ -6694,7 +7036,7 @@ function newDoc(newProject,assets,frame){
 }
 function entry(id,n,text){return '<button class="entry" id="'+id+'">'+ico(n)+text+'</button>'}
 function help(){
- dialog('键盘与操作','<p>把固定 30 fps 视频拖进窗口，或点左侧「导入」。点视频，选「用它开始剪辑」。按 Ctrl+S 保存含素材的工程，点左上角工程名重新打开。AI 使用本地规则。</p>'+
+ dialog('键盘与操作','<p>把恒定 30 或 60 fps 视频拖进窗口，或点左侧「导入」。点视频，选「用它开始剪辑」。按 Ctrl+S 保存含素材的工程，点左上角工程名重新打开。AI 使用本地规则。</p>'+
  '<p>在预览区输入工程帧号可直接跳转。拖动画面两端修剪，选中叠画、标题或运镜后同样可以拖动两端。按 S 分割选中的音视频。</p>'+
  '<p>点「＋轨道」叠放画面、音乐或文字，点轨道名可管理。Ctrl+D 复制到新轨道。时间轴用 +、− 或 Ctrl+滚轮缩放，按反斜杠查看全片，上下拖动分隔线调高度。</p>'+
  '<p>点预览上方「变换」拖动位置、四角和旋转柄。右侧可添加蒙版，拖时间轴的黄色圆点到运镜即可连接。选 1:1 检查细节。需保留完整 RGB 时选无损 MOV。</p>'+

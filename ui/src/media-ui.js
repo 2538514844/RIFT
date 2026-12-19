@@ -67,7 +67,7 @@ function removeAsset(i){
 function showAsset(i){
  const a=pool[i],audio=a.kind==='audio',video=a.kind==='video';
  const tag=audio?'audio':'video', inUse=assetUses(i).length;
- const detail=[audio?'音频':a.width+' × '+a.height,video?'30 fps · '+a.codec.toUpperCase():'',
+ const detail=[audio?'音频':a.width+' × '+a.height,video?(a.fps===60?'60 fps → 30 fps':'30 fps')+' · '+a.codec.toUpperCase():'',
   a.frames?tc(a.frames)+' · '+a.frames+' 帧':'图片',
   a.audio?a.audio.codec.toUpperCase()+' · '+a.audio.rate+' Hz · '+(a.audio.pcm.length===2?'立体声':'单声道'):video?'无声':''].filter(Boolean).join('　');
  dialog('素材详情','<h3 class="media-note">'+esc(a.name)+'</h3>'+

@@ -3,14 +3,19 @@ const MediaFiles=(()=>{
  const maxBytes=1024**3, maxPCM=384*1024**2, maxImages=36000000, maxFrames=18000;
  class Problem extends Error {}
  function check(ok,reason){if(!ok)throw new Problem(reason)}
- function checkRate(times,end){
+ function probeRate(times,end){
   times.sort((a,b)=>a-b);
   const start=times[0];
-  check(times.length>=3&&times.length<=maxFrames,'视频需在 3 帧到 10 分钟之间');
-  const valid=(t,i)=>Math.abs(t-start-i/30)<=.0011;
-  check(times.every(valid)&&valid(end,times.length),'只支持 30 fps 恒定帧率，请先转为固定 30 fps');
-  return start
+  const fps=[30,60].find(rate=>{
+   const valid=(t,i)=>Math.abs(t-start-i/rate)<=.0011;
+   return times.every(valid)&&valid(end,times.length)
+  });
+  check(fps,'仅支持 30 fps 恒定帧率或 60 fps 恒定帧率，请先转换');
+  const frames=Math.ceil(times.length*30/fps);
+  check(frames>=3&&frames<=maxFrames,'视频需在 3 个工程帧到 10 分钟之间');
+  return {fps,frames,nativeFrames:times.length,origin:start}
  }
+ const checkRate=(times,end)=>probeRate(times,end).origin;
  function inputFor(file){
   return new Mediabunny.Input({source:new Mediabunny.BlobSource(file),formats:Mediabunny.ALL_FORMATS})
  }
@@ -23,7 +28,7 @@ const MediaFiles=(()=>{
  }
  async function poster(video,origin){
   const sink=new Mediabunny.CanvasSink(video,{width:256,height:144,fit:'contain'});
-  const first=await sink.getCanvas(origin+1/60);
+  const first=await sink.getCanvas(origin+1/120);
   check(first,'无法解码视频首帧');
   return thumbnail(first.canvas)
  }
@@ -98,10 +103,9 @@ const MediaFiles=(()=>{
     for await(const packet of new Mediabunny.EncodedPacketSink(video).packets(undefined,undefined,{metadataOnly:true})){
      signal?.throwIfAborted();
      times.push(packet.timestamp);
-     check(times.length<=maxFrames,'视频超过 18000 帧，请先截到 10 分钟以内并转为固定 30 fps')
+     check(times.length<=maxFrames*2,'视频过长，请截到 10 分钟内')
     }
-    asset.origin=checkRate(times,await video.computeDuration());
-    asset.frames=times.length;
+    Object.assign(asset,probeRate(times,await video.computeDuration()));
     asset.width=await video.getDisplayWidth();asset.height=await video.getDisplayHeight();
     check(asset.width*asset.height<=4096*2160,'视频超过 4K，请先缩小');
     asset.codec=await video.getCodec();
@@ -119,6 +123,6 @@ const MediaFiles=(()=>{
    throw new Problem('文件损坏或编码不支持，请尝试 MP4、MOV、WebM、WAV 或 MP3')
   }finally{input.dispose()}
  }
- return {open,image,inputFor,thumbnail,checkRate,remaining,Problem,maxBytes,maxImages}
+ return {open,image,inputFor,thumbnail,probeRate,checkRate,remaining,Problem,maxBytes,maxImages}
 })();
 if(typeof module!=='undefined')module.exports=MediaFiles;

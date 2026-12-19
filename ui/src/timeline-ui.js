@@ -4,7 +4,8 @@ function motionLabel(c){
 }
 function stripHTML(c,w,total){
  const count=clamp(Math.round(w*c.d/total/76),1,24);
- return '<div class="strip" data-src="'+c.asset+'" data-start="'+(c.sourceIn||0)+'" data-duration="'+c.d+'">'+
+ const a=pool[c.asset],frames=a.kind==='video'?Array.from({length:count},(_,i)=>TimeMap.frame(c,Math.floor(c.d*i/count),a)):[];
+ return '<div class="strip" data-frames="'+frames.join(',')+'" data-src="'+c.asset+'" data-start="'+(c.sourceIn||0)+'" data-duration="'+c.d+'">'+
   '<img draggable="false">'.repeat(count)+'</div>'
 }
 function timeline(){

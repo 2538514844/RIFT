@@ -1,6 +1,6 @@
 function soundBlock(p){
  const c=p.source,a=pool[c.asset];
- if(!a.audio)return '';
+ if(!a.audio||TimeMap.frozen(c))return '';
  const gain=Mixer.gainOf(c);
  return '<div class="block sound-block"><div class="row bt"><h3>'+
   (Tracks.isAudio(p.lane)?'片段音量':'视频原声')+'</h3>'+
@@ -69,5 +69,5 @@ function bindAudioControls(){
 }
 function waveHTML(source,width,skip=0,d=source.d){
  const a=pool[source.asset];
- return a.audio?Mixer.wave(a.audio,(source.sourceIn||0)+skip,d,width,Mixer.gainOf(source)):''
+ return a.audio?Mixer.wave(a.audio,(source.sourceIn||0)+skip,d,width,Mixer.gainOf(source),source):''
 }

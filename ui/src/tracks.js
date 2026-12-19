@@ -1,5 +1,6 @@
 // Timeline positions are either project frames (bind=null) or offsets from a stable picture ID.
 const TrackModel=(()=>{
+ const time=typeof module!=='undefined'?require('./time-map.js'):TimeMap;
  const layers=typeof module!=='undefined'?require('./layers.js'):Layers;
  const lanes=typeof module!=='undefined'?require('./lanes.js'):LaneModel;
  const {labels,isAudio,isOverlay,isTitle}=lanes;
@@ -97,7 +98,7 @@ const TrackModel=(()=>{
   const seen=new Set(ids);
   for(const p of doc.parts||[]){
    if(!position(p)||!layers.validPlacement(doc,p)||!Number.isSafeInteger(p.id)||p.id<=0||p.id>1e9||seen.has(p.id)||
-     !Number.isInteger(p.d)||p.d<3||p.d>18000)return false;
+     !Number.isInteger(p.d)||p.d<(isOverlay(p.lane)&&p.time?.freeze!==undefined?1:3)||p.d>18000||p.time!==undefined&&!isMedia(p.lane))return false;
    if(p.lane!=='fx'&&!lanes.exists(doc,p.lane))return false;
    if(isMedia(p.lane)){if(!layers.modern(doc)||!validMedia(p))return false}
    else if(isTitle(p.lane)){if(typeof p.title!=='string'||!p.title)return false}
@@ -198,7 +199,7 @@ const TrackModel=(()=>{
   const error=linkedIssue(doc,next)||conflict(next);
   return error?{error}:{doc:next};
  }
- const mirrors=(c,p)=>isAudio(p.lane)&&p.asset===c.asset&&p.bind===c.id&&p.start===0&&p.sourceIn===c.sourceIn&&p.d===c.d;
+ const mirrors=(c,p)=>isAudio(p.lane)&&p.asset===c.asset&&p.bind===c.id&&p.start===0&&p.sourceIn===c.sourceIn&&p.d===c.d&&JSON.stringify(p.time)===JSON.stringify(c.time);
  function splitIssue(doc,c,cut){
   let extra=0;
   if(doc.lock.fx&&doc.flashes?.some(e=>e.clipId===c.id))return '关联闪色的运镜轨已锁定';
@@ -216,7 +217,8 @@ const TrackModel=(()=>{
   const reserved={...doc,clips:doc.clips.concat({id:right})};
   for(const p of [...(doc.parts||[]),doc.music,...doc.marks]){
    if(p&&mirrors(source,p)){
-    doc.parts.push({...p,id:nextId(reserved),bind:right,sourceIn:p.sourceIn+cut,d:p.d-cut});
+    doc.parts.push({...p,id:nextId(reserved),bind:right,...time.offset(p,cut,p.d-cut),d:p.d-cut});
+    if(p.time)p.time=time.trim(p,0,cut);
     p.d=cut;
     continue
    }

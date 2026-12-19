@@ -25,7 +25,7 @@ function createTrackUI(){
      waveHTML(p.source,w*view.d/total,view.skip,view.d)+'<span>'+chain+ico('Music2')+esc(pool[p.source.asset].name)+'</span></div>'
    }else if(Tracks.isOverlay(p.lane)){
     out[p.lane]+='<div class="clip overlay"'+attrs+' style="'+style(p.start,p.d)+'">'+
-     stripHTML(p.source,w,total)+'<span class="vlabel">'+chain+esc(pool[p.source.asset].name)+'</span></div>';
+     stripHTML(p.source,w,total)+'<span class="vlabel">'+chain+(TimeMap.frozen(p.source)?'定格 · ':p.source.time?'变速 · ':'')+esc(pool[p.source.asset].name)+'</span></div>';
    }else{
     const text=Tracks.isTitle(p.lane);
     const content=text?esc(p.source.title):'<span class="fx-content">'+motionLabel(live(p.source))+'</span>';

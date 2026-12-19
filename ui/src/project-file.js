@@ -4,10 +4,10 @@ const ProjectFile=(()=>{
  const invalid=()=>new Error('工程不完整或格式不支持，请检查文件');
  function save(doc,pool,playhead){
   const originals=[];
-  const assets=pool.slice(8).map(({name,src,file,kind,frames})=>{
+  const assets=pool.slice(8).map(({name,src,file,kind,frames,fps,nativeFrames})=>{
    if(!file)return {name,src};
    originals.push(file);
-   return {name,kind,frames,bytes:file.size,type:file.type}
+   return {name,kind,frames,bytes:file.size,type:file.type,...(fps===60?{fps,nativeFrames}:{})}
   });
   const data={doc,assets,playhead};
   if(!validate(doc,assets))throw new Error('工程数据异常，无法保存，请先撤销上一步');
@@ -40,7 +40,7 @@ const ProjectFile=(()=>{
     if(!packed||offset+entry.bytes>file.size)throw invalid();
     const source=file.slice(offset,offset+entry.bytes,entry.type);
     const item=await MediaFiles.open(source,pool,signal,entry.name);
-    if(item.kind!==entry.kind||item.frames!==entry.frames)throw invalid();
+    if(item.kind!==entry.kind||item.frames!==entry.frames||item.kind==='video'&&(item.fps!==(entry.fps||30)||entry.nativeFrames!==undefined&&entry.nativeFrames!==item.nativeFrames))throw invalid();
     pool.push(item);offset+=entry.bytes
    }else{
     const img=await MediaFiles.image(entry.name,entry.src);

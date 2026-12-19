@@ -7,7 +7,7 @@ function createVideoReader(reduced){
   try{await previous?.return()}finally{file?.dispose()}
  }
  async function read(source,frame){
-  if(!Number.isInteger(frame)||frame<0||frame>=source.frames)throw Error('素材帧号越界');
+  if(!Number.isInteger(frame)||frame<0||frame>=TimeMap.count(source))throw Error('素材帧号越界');
   if(source!==asset){
    await close();
    input=MediaFiles.inputFor(source.file);
@@ -23,13 +23,13 @@ function createVideoReader(reduced){
   if(frame===index)return canvas;
   if(!stream||frame<index||frame-index>5){
    await stream?.return();
-   stream=sink.canvases(asset.origin+Math.max(0,frame-.01)/FPS);
+   stream=sink.canvases(asset.origin+Math.max(0,frame-.08)/(asset.fps||FPS));
    index=frame-1
   }
   while(index<frame){
    const {value}=await stream.next();
    if(!value)throw Error('视频提前结束');
-   const actual=Math.round((value.timestamp-asset.origin)*FPS);
+   const actual=Math.round((value.timestamp-asset.origin)*(asset.fps||FPS));
    if(actual<index+1)continue;
    if(actual!==index+1)throw Error('视频源缺少第 '+(index+1)+' 帧');
    canvas=value.canvas;index=actual
@@ -40,12 +40,12 @@ function createVideoReader(reduced){
 }
 function videoSources(project,frame,assets){
  const {c,local}=locate(project,frame),asset=assets[c.asset],out=[];
- if(!project.hide.v&&asset.kind==='video')out.push({slot:'main',asset,frame:(c.sourceIn||0)+local});
+ if(!project.hide.v&&asset.kind==='video')out.push({slot:'main',asset,frame:TimeMap.frame(c,local,asset)});
  for(const lane of LaneModel.list(project,'video')){
   const overlay=!project.hide[lane]&&Tracks.active(project,lane,frame);
   if(!overlay)continue;
   const source=assets[overlay.source.asset];
-  if(source.kind==='video')out.push({slot:lane,asset:source,frame:overlay.source.sourceIn+frame-overlay.start})
+  if(source.kind==='video')out.push({slot:lane,asset:source,frame:TimeMap.frame(overlay.source,frame-overlay.start,source)})
  }
  return out
 }

@@ -81,13 +81,14 @@ function selectedMedia(){
 function trimBlock(p){
  const original=pool[p.source.asset],start=p.source.sourceIn||0;
  const visible=Tracks.visible(p.start,p.d,span(doc));
- return '<div class="block cut-block"><div class="row bt"><h3>'+Tracks.labels[p.lane]+'裁剪</h3>'+
-  '<span class="dim">'+(original.frames?'源 '+start+' – '+(start+p.d-1)+' 帧':'时长 '+p.d+' 帧')+'</span></div>'+
+ return TimeUI.block(p)+'<div class="block cut-block"><div class="row bt"><h3>'+Tracks.labels[p.lane]+'裁剪</h3>'+
+  '<span class="dim">'+(p.source.time?TimeUI.label(p,original):original.frames?'源 '+start+' – '+(start+p.d-1)+' 帧':'时长 '+p.d+' 帧')+'</span></div>'+
   '<div class="row split-actions"><button class="subbtn" id="trimStart">从此帧开始</button>'+
   '<button class="subbtn" id="trimEnd">到此帧结束</button></div>'+
   (visible.d<p.d?'<p>有 '+(p.d-visible.d)+' 帧在画面范围外，拖回即可听到。</p>':'')+'</div>'
 }
 function bindTrim(p){
+ TimeUI.bind(p);
  function trim(edge){
   const local=f-p.start;
   if(local<0||local>=p.d)return tell('请将播放头移入所选片段');

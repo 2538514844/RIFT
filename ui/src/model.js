@@ -1,6 +1,7 @@
 /* RIFT interaction model 0.1 · integer frames, [start, end). No IO here. */
 const LayerModel=typeof module!=='undefined'?require('./layers.js'):Layers;
 const CurveModel=typeof module!=='undefined'?require('./curves.js'):Curves;
+const SourceTime=typeof module!=='undefined'?require('./time-map.js'):TimeMap;
 const FPS=30, BEAT=15;
 const Tracks=typeof module!=='undefined'?require('./tracks.js'):TrackModel;
 const PARAMS={
@@ -62,11 +63,12 @@ function cutClip(doc,f,id){
  if(r.mask?.follow===c.id)r.mask.follow=id;
  else r=LayerModel.masks.offset(r,local);
  r.id=id;r.d-=local;
- if(c.sourceIn!==undefined)r.sourceIn+=local;
+ if(c.sourceIn!==undefined)Object.assign(r,SourceTime.offset(c,local,r.d));
  r.keys=sliceKeys(c,local,r.d);
  c.keys=sliceKeys(c,0,local);
  if(extendedKeys(r.keys)||extendedKeys(c.keys))doc.schema=LayerModel.version;
  Tracks.splitLinks(doc,c.id,r.id,local);
+ if(c.time)c.time=SourceTime.trim(c,0,local);
  if(doc.flashes)doc.flashes=doc.flashes.map(e=>e.clipId===id&&e.mask?.follow===c.id?{...e,mask:{...e.mask,follow:id}}:e);
  c.d=local;doc.clips.splice(doc.clips.indexOf(c)+1,0,r);return r
 }
@@ -109,6 +111,8 @@ function validate(doc,assets){
  if(doc.practice!==undefined&&(!modern||typeof doc.practice!=='boolean'))return false;
  for(const a of assets){
   if(!isRecord(a)||typeof a.name!=='string'||a.name.length>512)return false;
+  if((a.fps!==undefined||a.nativeFrames!==undefined)&&
+    (a.kind!=='video'||![30,60].includes(a.fps)||!Number.isInteger(a.nativeFrames)||Math.ceil(a.nativeFrames*30/a.fps)!==a.frames))return false;
   if(a.kind!==undefined){
    if(!modern||!['video','audio'].includes(a.kind)||!Number.isInteger(a.frames)||a.frames<(a.kind==='video'?3:1)||a.frames>18000||
      !Number.isSafeInteger(a.bytes)||a.bytes<1||a.bytes>1024**3||typeof a.type!=='string'||a.type.length>256)return false;
@@ -121,6 +125,7 @@ function validate(doc,assets){
   const source=assets[c.asset-8];
   if(c.gain!==undefined&&(!modern||!Number.isInteger(c.gain)||c.gain<0||c.gain>200))return false;
   if(Tracks.isAudio(c.lane)?!source?.kind:source?.kind==='audio')return false;
+  if(c.time!==undefined)return LayerModel.supports(doc,4)&&SourceTime.valid(c,source,Tracks.isOverlay(c.lane));
   if(source?.kind)return Number.isInteger(c.sourceIn)&&c.sourceIn>=0&&c.sourceIn+c.d<=source.frames;
   return c.sourceIn===undefined
  }

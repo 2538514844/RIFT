@@ -1,6 +1,7 @@
 // Non-destructive range edits. left and right are offsets from the old edges.
 const EditModel=(()=>{
  const layers=typeof module!=='undefined'?require('./layers.js'):Layers;
+ const time=typeof module!=='undefined'?require('./time-map.js'):TimeMap;
  const T=typeof module!=='undefined'?require('./tracks.js'):Tracks;
  const model=typeof module!=='undefined'?require('./model.js'):{at,span,sliceKeys,extendedKeys};
  const error=message=>({error:message});
@@ -14,20 +15,26 @@ const EditModel=(()=>{
   if(issue)return error(issue);
   return {doc,item:item(doc,ref)}
  }
- function trim(doc,ref,left,right,assets){
+ function trim(doc,ref,left,right,assets,override){
   const p=item(doc,ref);
   if(!p||['a','m'].includes(p.lane))return error('请重新选择片段');
   if(T.locked(doc,p.lane))return error(T.labels[p.lane]+'轨已锁定');
   if(!Number.isInteger(left)||!Number.isInteger(right))return error('裁剪需要整数帧');
-  if(!left&&!right)return {doc,item:p};
+  if(!left&&!right&&override===undefined)return {doc,item:p};
   const source=p.source,d=p.d+right-left,main=p.lane==='v';
-  if(d<3||d>18000)return error('片段需保留 3 到 18000 帧');
+  if(d<(time.frozen(source)?1:3)||d>18000)return error('普通片段至少 3 帧，定格至少 1 帧，最多 18000 帧');
   if(main&&model.span(doc)+d-p.d>18000)return error('工程最长 10 分钟');
   const next={...doc},clip=p.lane==='fx'||p.lane==='t'||source.mask?.follow===p.id?{...source,d}:layers.masks.offset({...source,d},left);
   if(main||T.isMedia(p.lane)){
    const asset=assets[source.asset];
    if(!asset)return error('找不到素材');
-   if(asset.frames){
+   if(override!==undefined){
+    if(override)clip.time=structuredClone(override);else delete clip.time;
+    next.schema=layers.version
+   }else if(source.time)clip.time=time.trim(source,left,d);
+   if(clip.time!==undefined){
+    if(!time.valid(clip,asset,T.isOverlay(p.lane)))return error('时间映射超出素材范围，或已达 512 段上限')
+   }else if(asset.frames){
     clip.sourceIn=(source.sourceIn||0)+left;
     if(clip.sourceIn<0||clip.sourceIn+d>asset.frames)return error('已到素材边界')
    }
@@ -39,7 +46,12 @@ const EditModel=(()=>{
   }
   if(main){
    next.clips=doc.clips.map(c=>c===source?clip:c);
-   if(doc.parts)next.parts=doc.parts.map(part=>T.mirrors(source,part)?{...part,d,sourceIn:clip.sourceIn}:part);
+   if(doc.parts)next.parts=doc.parts.map(part=>{
+    if(!T.mirrors(source,part))return part;
+    const updated={...part,d,sourceIn:clip.sourceIn};
+    if(clip.time)updated.time=structuredClone(clip.time);else delete updated.time;
+    return updated
+   });
    const before=T.starts(doc).map,after=T.starts(next).map;
    for(const q of T.items(doc)){
     if(q.bind!==null&&T.locked(doc,q.lane)&&((q.embedded&&q.bind===p.id)||(q.source&&T.mirrors(source,q.source))||before.get(q.bind)!==after.get(q.bind)))
@@ -96,15 +108,17 @@ const EditModel=(()=>{
    return finish(next,right)
   }
   const left={...p.source,d:cut},right={...p.source,id:T.nextId(doc),d:p.d-cut,start:p.source.start+cut};
-  if(right.sourceIn!==undefined)right.sourceIn+=cut;
+  if(right.sourceIn!==undefined)Object.assign(right,time.offset(p.source,cut,right.d));
+  if(left.time)left.time=time.trim(p.source,0,cut);
   return finish({...doc,parts:doc.parts.flatMap(c=>c===p.source?[left,layers.masks.offset(right,cut)]:[c])},right)
  }
  function replace(doc,id,asset,assets){
   const c=doc.clips.find(c=>c.id===id),a=assets[asset];
   if(!c||!a||a.kind==='audio'||doc.lock.v)return error('画面不可替换');
-  if(a.frames&&a.frames<c.d)return error('素材短于目标片段，请先缩短片段');
+  if(c.time&&!time.valid(c,a,false))return error('替换素材无法覆盖当前时间映射');
+  if(!c.time&&a.frames&&a.frames<c.d)return error('素材短于目标片段，请先缩短片段');
   const updated={...c,asset};
-  if(a.frames)updated.sourceIn=0;else delete updated.sourceIn;
+  if(a.frames){if(!c.time)updated.sourceIn=0}else delete updated.sourceIn;
   if(!a.audio)delete updated.gain;
   return finish({...doc,clips:doc.clips.map(clip=>clip===c?updated:clip)},{lane:'v',id})
  }
@@ -116,7 +130,7 @@ const EditModel=(()=>{
   const start=T.starts(doc).map.get(id);
   for(const lane of T.lanes.list(doc,'audio')){
    if(doc.lock[lane]||T.items(doc,false).some(p=>p.lane===lane&&T.overlaps(p,{start,d:c.d})))continue;
-   const part={id:T.nextId(doc),asset:c.asset,lane,bind:id,start:0,d:c.d,sourceIn:c.sourceIn,gain:c.gain??100};
+   const part={id:T.nextId(doc),asset:c.asset,lane,bind:id,start:0,d:c.d,sourceIn:c.sourceIn,...(c.time?{time:structuredClone(c.time)}:{}),gain:c.gain??100};
    const clips=doc.clips.map(v=>v===c?{...v,gain:0}:v);
    return finish({...doc,clips,parts:[...(doc.parts||[]),part]},part)
   }
@@ -162,12 +176,39 @@ const EditModel=(()=>{
   const {source}=p;
   const part={id:T.nextId(doc),lane:added.id,bind:p.lane==='v'?p.id:p.bind,
    start:p.embedded||p.lane==='v'?0:source.start,d:p.d};
-  const fields=kind==='text'?['title','titlePose']:['asset','sourceIn','gain','mask','pose','box'];
+  const fields=kind==='text'?['title','titlePose']:['asset','sourceIn','gain','mask','pose','box','time'];
   for(const key of fields)if(source[key]!==undefined)part[key]=structuredClone(source[key]);
   if(p.lane==='v'){part.pose??={};delete part.gain}
   const next={...added.doc,parts:[...(doc.parts||[]),part]};
   return finish(next,part)
  }
- return {item,trim,add,addText,splitPart,replace,extract,snapTo,duplicate}
+ function remap(doc,ref,assets,map,d){
+  const p=item(doc,ref);
+  if(!p||p.lane!=='v'&&!T.isOverlay(p.lane)||assets[p.source.asset]?.kind!=='video')return error('请选择视频片段');
+  if(map===undefined||time.frozen(p.source))return error('请检查时间映射');
+  return trim(doc,ref,0,(d??p.d)-p.d,assets,map)
+ }
+ function freeze(doc,ref,frame,assets,layout,rect,duration=30){
+  const p=item(doc,ref),a=assets[p?.source.asset];
+  if(!p||a?.kind!=='video'||p.lane!=='v'&&!T.isOverlay(p.lane)||!Number.isInteger(frame)||frame<p.start||frame>=p.start+p.d)return error('请将播放头移入所选视频');
+  if(!Number.isInteger(duration)||duration<1)return error('请填写正整数时长');
+  if(T.locked(doc,p.lane)||doc.hide[p.lane])return error('请先显示并解锁视频');
+  if(doc.parts?.length>=480)return error('独立元素已满');
+  const added=T.manage(doc,layout,'add','video');
+  if(added.error)return added;
+  const local=frame-p.start,stamp=time.frame(p.source,local,a)/time.ratio(a);
+  const part={id:T.nextId(doc),asset:p.source.asset,lane:added.id,bind:null,start:frame,
+   d:Math.min(duration,model.span(doc)-frame),sourceIn:Math.floor(stamp),time:{v:1,freeze:stamp},gain:0};
+  if(p.lane==='v'&&rect){
+   const {x,y,scale,opacity,rot,flipX,flipY}=rect;
+   part.pose={x,y,scale,opacity,rot:((rot+180)%360+360)%360-180,flipX:!!flipX,flipY:!!flipY};
+   if(!layers.validPlacement(added.doc,part))return error('当前运镜超出单层构图范围，请先减小缩放或位移')
+  }else if(p.source.box)part.box=structuredClone(p.source.box);
+  else if(p.lane==='v'||p.source.pose)part.pose=structuredClone(p.source.pose||{});
+  if(p.source.mask)part.mask=structuredClone(layers.masks.offset(p.source,local).mask);
+  const next={...added.doc,parts:[...(doc.parts||[]),part]};
+  return finish(next,part)
+ }
+ return {item,trim,remap,freeze,add,addText,splitPart,replace,extract,snapTo,duplicate}
 })();
 if(typeof module!=='undefined')module.exports=EditModel;

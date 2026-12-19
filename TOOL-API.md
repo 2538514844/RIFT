@@ -254,3 +254,11 @@ console.log(result.count, result.selection.frames);
 - Curves.sample(points,f,ease,initial,lo,hi) 可取子帧。Curves.slice(points,start,d,ease,initial,lo,hi) 返回重新从零起算的点列。Curves.move 同时平移指定索引的时间与数值，受相邻未选点和属性范围约束。model.sliceKeys 在裁剪和分割复用同一路径。
 - 本机曲线预设 rift-curve/1 包含 name、axis、points、d、ease、scope。segment 按目标段时长和振幅换算，axis 限相同属性，覆盖该轴并适配片长。最多 40 条，浏览器禁用存储时仅当次有效。预设不含工程或素材标识。
 - pose、box、titlePose 可设 anchorX 与 anchorY，相对缩放前的原中心，单位为工程像素，默认 0。变换、画布选框、蒙版跟随和成片共用 Geometry。
+
+## 混剪 2 · 时间映射
+
+素材 frames 仍是 30 fps 工程时长，60 fps 文件另存 fps、nativeFrames，重开时重新探测核对。TimeMap.frame(c,local,asset) 返回原生整数帧号，TimeMap.bounds(c,local) 返回一帧前后两个源时间边界，单位为 1/30 秒。倒序访问从高边界之前的原生帧开始。
+
+- 普通剪辑仍读 sourceIn。使用时间控制写入 time，v 为 1。定格叠画有 freeze（允许半帧），静音且可短至一帧。变速使用 spans，每段为两个曲线点组成的数组，横坐标为连续覆盖 [0,d] 的片内整数边界，纵坐标为源时间。允许在两段之间跳切。支持 linear、in、out、smooth、bezier，最多 512 段。终点是时间边界，与普通关键帧最后一帧的含义不同。
+- EditModel.freeze(doc,ref,frame,assets,layout,rect,duration) 在工程绝对帧生成独立定格，rect 是含最终缩放值的当前构图。EditModel.remap(doc,ref,assets,map,d) 只返回草稿，d 可省略。map 可由 TimeMap.replace(c,start,end,from,to,mode) 生成，null 恢复普通读取。锁定的对齐原声阻止变速。
+- Mixer 以每工程帧 1600 个采样点在相邻源时间边界间插值。没有音调补偿。保持态不输出原声。

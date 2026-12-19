@@ -772,3 +772,17 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .curve-item button:first-child { flex:1; justify-content:flex-start; text-overflow:ellipsis; overflow:hidden }
 .curve-mode button.on { color:var(--a); background:#24403e }
 .graph circle[data-h] { cursor:crosshair }
+
+.time-map .row,.time-small { gap:8px; margin:9px 0; justify-content:space-between }
+.time-map .row>label { width:68px; color:var(--mid); flex-shrink:0 }
+.time-map select,.time-map input[type=number],.time-small input { min-width:0; flex:1; padding:6px; background:var(--surface); border-radius:5px; font:12px var(--mono) }
+.time-map input[type=number],.time-small input { width:72px }
+.time-map .subbtn,.time-small .subbtn { padding:0 10px; height:28px; flex-shrink:0 }
+.time-map label.row { justify-content:flex-start; font-size:12px }
+.time-map .warn { color:var(--hot) }
+#speedGraph { background:repeating-linear-gradient(#12141a 0 16px,#252830 16px 17px); border-radius:6px; width:100% }
+
+#speedGraph { touch-action:none }
+#speedGraph circle { cursor:move }
+#dialog .time-map label.row { justify-content:flex-start; gap:8px }
+#dialog .time-map label.row input { flex:none }
