@@ -518,6 +518,41 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .tool-entry small { display:block; font:11px var(--mono); color:var(--dim) }
 #fineMove summary { cursor:pointer; color:var(--mid); margin:9px 0 }
 #fineMove[open] summary { color:var(--a) }
+
+/* Timeline links and drag feedback */
+#linkBar { min-width:0; gap:6px; font-size:12px; color:var(--dim) }
+#partLabel { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.editing-part #partLabel { color:var(--a); font-variant-numeric:tabular-nums }
+#partControls { gap:3px }
+#linkTarget { max-width:164px; height:27px }
+#partControls button { padding:0 5px; height:27px; min-width:24px }
+#partControls #linkPart { color:var(--a); background:#203832; padding-inline:8px }
+#partControls .ic { width:14px }
+.tr .clip[data-part],.ruler .marker { touch-action:none; cursor:grab }
+.clip .fx-content { display:flex; align-items:center; gap:5px }
+.clip[data-part] .ic { width:13px; height:13px }
+.tr .clip.picked { outline:2px solid #fcfcff; outline-offset:-2px; z-index:2 }
+.tr .clip.owner { outline:2px solid var(--a); outline-offset:-2px }
+.tr .vid.bind-target { outline:2px solid white; outline-offset:-2px; filter:brightness(1.3) }
+.editing-part .vid.selected:not(.owner):after { box-shadow:inset 0 0 0 1px #ffffff42 }
+.clip.related:not(.picked) { box-shadow:0 0 0 1px #68efcb99 inset }
+.ruler .marker { width:8px; height:8px; bottom:3px; margin-left:-4px; z-index:2 }
+.ruler .marker:before { content:''; position:absolute; inset:-3px }
+.marker[data-owner] { background:var(--a) }
+.marker.picked { outline:2px solid white }
+.tr .clip.part-moving,.marker.part-moving { z-index:7; opacity:.85; cursor:grabbing }
+.tr .clip.part-error,.marker.part-error { outline:2px solid var(--hot); outline-offset:-2px }
+#partTip { position:fixed; z-index:20; pointer-events:none; border-radius:5px; background:#20483e; border:1px solid #448272; color:#bcffed; font-size:12px; padding:4px 9px }
+#partTip.invalid { color:#ffccc6; background:#532e34; border-color:#915350 }
+@media(max-width:1050px) {
+ #linkBar #partLabel { display:none }
+}
+@media(max-width:880px) {
+ .editing-part .tools>div:first-child,.editing-part #zoomgroup { display:none }
+ .editing-part #linkBar { flex:1; justify-content:center }
+ #partControls { min-width:0 }
+ #linkTarget { min-width:0 }
+}
 @media (max-height:820px) and (min-width:881px) {
  .right:has(.tool-head) .who { padding-block:4px }
  .right:has(.tool-head) .mini-img { height:22px; width:33px }

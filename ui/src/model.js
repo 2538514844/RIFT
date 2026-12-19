@@ -1,5 +1,6 @@
 /* RIFT interaction model 0.1 · integer frames, [start, end). No IO here. */
 const FPS=30, BEAT=15;
+const Tracks=typeof module!=='undefined'?require('./tracks.js'):TrackModel;
 const PARAMS={
  scale:['缩放',65,170,100,'%'], x:['水平位置',-400,400,0,'px'],y:['垂直位置',-300,300,0,'px'],
  rot:['旋转',-45,45,0,'°'], opacity:['不透明度',0,100,100,'%']
@@ -51,6 +52,7 @@ function cutClip(doc,f,id){
    c.keys[k]=c.keys[k].filter(x=>x[0]<local);
    put(c,k,local-1,a);put(r,k,0,b)
  }
+ Tracks.splitLinks(doc,c.id,r.id,local);
  c.d=local;doc.clips.splice(doc.clips.indexOf(c)+1,0,r);return r
 }
 // Demonstration adapter. A production adapter returns a constrained patch only.
@@ -80,17 +82,22 @@ function validate(doc,assets){
  const isRecord=o=>o!==null&&typeof o==='object'&&!Array.isArray(o);
  const flags=o=>isRecord(o)&&Object.entries(o).every(([n,v])=>['t','v','fx','a'].includes(n)&&typeof v==='boolean');
  if(!isRecord(doc)||typeof doc.mute!=='boolean'||!flags(doc.lock)||!flags(doc.hide))return false;
- if(!doc||doc.schema!=='rift-ui/0.1'||doc.fps!==FPS||!Array.isArray(doc.clips)||!doc.clips.length||doc.clips.length>120||!Array.isArray(doc.marks)||!doc.lock||!doc.hide||!Array.isArray(assets)||assets.length>24)return false;
+ if(!['rift-ui/0.1','rift-ui/0.3.1'].includes(doc.schema)||doc.fps!==FPS||!Array.isArray(doc.clips)||!doc.clips.length||doc.clips.length>120||!Array.isArray(doc.marks)||!doc.lock||!doc.hide||!Array.isArray(assets)||assets.length>24)return false;
  if(assets.some(a=>!isRecord(a)||typeof a.name!=='string'||typeof a.src!=='string'||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(a.src)))return false;
  let ids=new Set;
  for(let c of doc.clips){
-  if(!isRecord(c)||!isRecord(c.keys)||!['linear','smooth'].includes(c.ease)||c.id>1e9||!Number.isSafeInteger(c.id)||c.id<=0||ids.has(c.id)||!Number.isInteger(c.d)||c.d<3||c.d>18000||!Number.isInteger(c.asset)||c.asset<0||c.asset>=8+assets.length||!c.keys||typeof c.title!=='string'||typeof c.fx!=='string')return false;
+  if(!isRecord(c)||c.lane!==undefined||c.id>1e9||!Number.isSafeInteger(c.id)||c.id<=0||ids.has(c.id)||!Number.isInteger(c.d)||c.d<3||c.d>18000||!Number.isInteger(c.asset)||c.asset<0||c.asset>=8+assets.length||typeof c.title!=='string'||typeof c.fx!=='string')return false;
   ids.add(c.id);
+  if(!validCurves(c))return false;
+ }
+ function validCurves(c){
+  if(!isRecord(c.keys)||!['linear','smooth'].includes(c.ease))return false;
   for(let [k,pts] of Object.entries(c.keys)){
    if(!Object.prototype.hasOwnProperty.call(PARAMS,k)||!Array.isArray(pts)||pts.length>5000)return false;
    if(!pts.every((p,i)=>Array.isArray(p)&&p.length===2&&Number.isInteger(p[0])&&p[0]>=0&&p[0]<c.d&&(!i||p[0]>pts[i-1][0])&&Number.isFinite(p[1])&&p[1]>=PARAMS[k][1]&&p[1]<=PARAMS[k][2]))return false
   }
+  return true;
  }
- return span(doc)<=18000&&doc.marks.length<20000&&doc.marks.every(x=>Number.isInteger(x)&&x>=0&&x<span(doc))
+ return span(doc)<=18000&&doc.marks.length<20000&&Tracks.validate(doc,ids,validCurves)
 }
 if(typeof module!=='undefined')module.exports={seed,at,put,cutClip,suggest,patched,locate,span,validate,tc,PARAMS}

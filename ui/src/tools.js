@@ -267,7 +267,7 @@ function createToolPanel(host) {
   if (!result.changed) return refresh(result);
   pending=null;
   if (tool.action.type==='scale') result.selection=host.read().selection;
-  host.apply(result);
+  if(!host.apply(result)){host.preview(null);refresh();return}
   refresh();
   if (anchored() && local===anchor) {
    set('moveStatus','已插入 '+result.count+' 个点 · 移动播放头可再次插入');
@@ -394,7 +394,7 @@ function createToolPanel(host) {
   gesture=null;
   if (kind!=='move') return;
   const current=host.read();
-  if (delta && doc===current.doc && c===current.c) return step(delta);
+  if (delta && c===current.c) return step(delta);
   host.preview(null);
   refresh();
  }

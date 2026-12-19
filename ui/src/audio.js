@@ -17,16 +17,18 @@ const Music=(()=>{
  let ctx,gain,source;
  function level(v){if(gain)gain.gain.value=v*.46}
  function stop(){if(source){source.stop();source.disconnect();source=null}}
- function play(frame,vol){
+ function play(frame,vol,start=0){
    stop();try{
     if(!ctx){ctx=new AudioContext();gain=ctx.createGain();gain.connect(ctx.destination)}
     ctx.resume();if(!Music.buffer){Music.buffer=ctx.createBuffer(1,pcm.length,rate);Music.buffer.copyToChannel(pcm,0)}
-    source=ctx.createBufferSource();source.buffer=Music.buffer;source.loop=true;source.connect(gain);level(vol);source.start(0,frame/FPS%dur)
+   source=ctx.createBufferSource();source.buffer=Music.buffer;source.loop=true;source.connect(gain);level(vol);
+   source.start(ctx.currentTime+Math.max(0,start-frame)/FPS,Math.max(0,frame-start)/FPS%dur)
    }catch(e){console.warn(e)}
  }
- function wave(frames,w){
+ function wave(frames,w,skip=0){
    let d='',bars=Math.min(4200,Math.ceil(w/2.7)),stride=frames/FPS*rate/bars;
-   for(let i=0;i<bars;i++){let m=0;for(let j=0;j<stride;j+=Math.max(4,Math.floor(stride/100)))m=Math.max(m,Math.abs(pcm[(Math.floor(i*stride+j))%pcm.length]));
+   const offset=Math.round(skip*rate/FPS);
+   for(let i=0;i<bars;i++){let m=0;for(let j=0;j<stride;j+=Math.max(4,Math.floor(stride/100)))m=Math.max(m,Math.abs(pcm[(offset+Math.floor(i*stride+j))%pcm.length]));
     const h=3+46*Math.pow(m,.68); d+='M'+i+' '+(50-h).toFixed(1)+'v'+(2*h).toFixed(1)}
    return '<svg class="wave" viewBox="0 0 '+bars+' 100" preserveAspectRatio="none"><path stroke="#5dd6b1" stroke-width=".62" d="'+d+'"/></svg>'
  }

@@ -70,21 +70,34 @@
       <button id="mark" data-i="DiamondPlus" title="切换节奏标记（D）"></button>
       <i class="sep"></i><span class="tempo"><b>120</b> BPM</span>
     </div>
+    <div class="row" id="linkBar">
+      <span id="partLabel">选中文字、运镜或音乐可绑定画面</span>
+      <div id="partControls" class="row" hidden>
+        <button id="linkPart" title="绑定或解除绑定"></button>
+        <select id="linkTarget" aria-label="跟随画面"></select>
+        <button id="partBack" data-i="ChevronLeft" title="元素提前 1 帧"></button>
+        <button id="partNext" data-i="ChevronRight" title="元素延后 1 帧"></button>
+        <button id="partClose" data-i="X" title="取消选择"></button>
+      </div>
+    </div>
     <div class="row" id="zoomgroup"><button id="fit" data-i="MoveHorizontal" title="适应时间轴"></button><i class="sep"></i><button id="smaller" data-i="Minus" title="缩小"></button>
     <input type="range" min="100" max="400" step="10" value="100" id="zoom" aria-label="时间轴缩放"><button id="bigger" data-i="Plus" title="放大"></button></div>
   </div>
   <div id="arrange"><div id="lanes"></div><div id="viewport"><div id="tracks"></div></div></div>
 </section>
-<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.3</span></span></footer>
+<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.3.1</span></span></footer>
 <nav class="mobile" id="mob"><button data-dock="left"><i data-i="Film"></i>素材</button><button data-dock="main" class="active"><i data-i="Layers3"></i>剪辑</button><button data-dock="right"><i data-i="SlidersHorizontal"></i>属性</button><button data-dock="agent"><i data-i="Sparkles"></i>AI</button></nav>
 </main>
+<div id="partTip" hidden></div>
 <div id="shade" hidden><div id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle"></div></div><div id="toast" role="status" hidden></div>
 <script src="src/icons.js"></script>
+<script src="src/tracks.js"></script>
 <script src="src/model.js"></script>
 <script src="src/keyframes.js"></script>
 <script src="src/tool-engine.js"></script>
 <script src="src/toolbox.js"></script>
 <script src="src/tools.js"></script>
 <script src="src/audio.js"></script>
+<script src="src/track-ui.js"></script>
 <script src="src/editor.js"></script>
 </body></html>
