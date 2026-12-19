@@ -1,4 +1,4 @@
-# RIFT 0.6.0
+# RIFT 0.6.1
 
 下载 [RIFT.html](./RIFT.html)，用桌面版 Chrome 或 Edge 打开，可断网剪片、配乐、做画中画和导出视频。素材留在本机，原文件不会被改写。
 
@@ -142,4 +142,4 @@
 
 要在独立目录查看旧版，运行 `git worktree add --detach ../RIFT-v0.4 v0.4`，双击该目录中的 `RIFT.html`。
 
-[开发验证](./TESTING.md) · [开发路线](./RIFT-Next.md) · [工具接口](./TOOL-API.md) · [验收记录](./PROGRESS.md)
+[工具开发规范](./TOOL-DEVELOPMENT.md) · [开发验证](./TESTING.md) · [开发路线](./RIFT-Next.md) · [工具接口](./TOOL-API.md) · [验收记录](./PROGRESS.md)

@@ -1,0 +1,11 @@
+{
+  "schema": "rift-tool/1",
+  "id": "soft-zoom",
+  "name": "柔和推近",
+  "selection": "keys",
+  "capabilities": ["write.scale"],
+  "parameters": [
+    {"id":"strength","type":"number","label":"推近幅度","min":0,"max":100,"step":5,"default":50}
+  ],
+  "action": {"type":"scale","axis":"scale","amount":"strength"}
+}

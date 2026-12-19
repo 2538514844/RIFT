@@ -2,7 +2,15 @@
 
 ## 当前范围（2026-12-19）
 
+[会话交接与本机复测命令](./HANDOFF.md)记录了 v0.6.1 检查点和后续验收顺序。
+
 用户确认本轮验收到 v0.6.4。已将原 0.6.x 八项计划补入 [路线图](./RIFT-Next.md)，可复现条件见 [验收清单](./TESTING.md)。先完成画质与变换、蒙版连线、多轨与时间轴缩放，再做 0.6.0 至 0.6.4 的基座与工具验收。AI 工具生成从 0.6.5 单独开始。下方各版记录以实测为准。
+
+## v0.6.1 工具开发规范、工作规则与离线示例验收
+
+新增 TOOL-DEVELOPMENT.md、HANDOFF.md、examples/soft-zoom.rift-tool.json、tests/check-tool.cjs 和两份 tool-guide 测试。更新 AGENTS、README、TESTING、TOOL-API 和离线版。规范覆盖最小变更、参数、权限、失效、测试、交付与回退。交接记录本轮截至 0.6.4 的范围及未完成项。
+
+执行 node build.mjs、node tests/check-tool.cjs examples/soft-zoom.rift-tool.json、node --test tests/*.test.cjs，62 项单元通过。检查器对三个合法示例返回成功，对能力不匹配的示例返回失败。Chrome 与 Edge 各运行 tests/tool-guide.e2e.cjs 通过。将复制的示例改为 my-push 后实际导入，核对第 27、59 帧缩放为 110.5% 和 104%，原横移不变，取消、提交、撤销、重做、重开正确。回退 v0.6.0。下一个未完成项是 0.6.2 统一基础能力与参数。
 
 ## v0.6.0 基座架构审查与稳定接口定稿
 

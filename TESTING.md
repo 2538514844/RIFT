@@ -18,6 +18,8 @@ node --test --test-concurrency=3 tests/*.e2e.cjs
 
 真实导出回归要求 FFmpeg 可用。运行 node --test tests/real-export.e2e.cjs 使用 720p，若设置 RIFT_SAMPLES 为本地样片输出目录，则使用 1080p 并保留三份成片和一份工程。请为保留不同轮次的样片使用独立目录。测试片由 tests/fixtures.cjs 生成，带十位二进制帧号、画面中的十进制帧号及左右不同频率的脉冲音。
 
+用 `node tests/check-tool.cjs examples/soft-zoom.rift-tool.json` 检查工具定义。运行 `node --test tests/tool-guide.test.cjs` 验证 [开发规范](./TOOL-DEVELOPMENT.md) 的合法和非法样例。
+
 ## 不同比例与长工程复测
 
 - 由编号片生成 12 帧的 3840 × 2160 横片和 1080 × 1920 竖片，检查预览读取尺寸、原始取帧尺寸、连续拼接导出与画面比例。
