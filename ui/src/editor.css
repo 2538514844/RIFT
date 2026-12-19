@@ -829,3 +829,16 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 
 .fx-param select { flex:1; font-size:11px; height:23px }
 .fx-help { font-size:11px; line-height:1.55; margin:9px 0 0; color:var(--dim) }
+
+.type-block { border-bottom:1px solid var(--line) }
+.type-tabs { gap:3px; margin:9px 0 }
+.type-tabs button { flex:1; padding:0 3px; height:24px; font-size:12px; color:var(--mid); background:#24272e; border-radius:4px }
+.type-tabs button.on { color:var(--a); background:#1b3934 }
+.type-field { display:flex; align-items:center; justify-content:space-between; gap:4px; font-size:11px; color:var(--mid); margin:7px 0 }
+.type-field input,.type-field select { width:57%; min-width:0; border-radius:5px; background:#262830; padding:4px 5px; height:25px; color:var(--font); font-size:12px }
+.type-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 9px; margin:9px 0 }
+.type-grid .type-field { margin:0; flex-wrap:wrap }
+.type-grid input { width:100% }
+.type-reset { margin-top:9px }
+#typePath { width:100%; touch-action:none; background:#12141a; border-radius:6px }
+#typePath circle { cursor:move }

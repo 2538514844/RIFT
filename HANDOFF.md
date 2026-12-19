@@ -1,23 +1,23 @@
 # 当前阶段
 
-第五阶段 · 镜头与运动。仓库 G:\RIFT\RIFT，基准 v0.6.4。按 GOAL.md、TASK.md 顺序继续，仅本地提交和标签。
+第六阶段 · 文字与 2.5D 验收通过。仓库 G:\RIFT\RIFT，基准 v0.6.4。按 GOAL.md、TASK.md 顺序继续，仅本地提交和标签。
 
 ## 已经完成
 
-已有四阶段加镜头位移、推拉、震动和冲击，快门多采样、方向、径向和缩放模糊、时间残影、RGB 色差、鱼眼、局部扭曲与镜像补边均接入预览和输出。
+前六阶段完成。文字样式、逐字进场和单字属性、路径控制点、XYZ 透视面片和自定义锚点已接入。椭圆和圆形文字可绑定主体中心，分前后半圈合成。
 
 ## 修改的关键文件
 
-trajectory、motion-render、stack-render、scene-fx、fx-ui、video、tests/motion
+typography、type-render、type-ui、scene-fx、stack-render、edit-model、tracks、tests/type
 
 ## 测试结果
 
-构建成功，97 项单元、Chrome 断网全套 44 项、Edge 相关 6 项通过，FFmpeg 核对区间历史帧、组镜头和预览 RGB。命令和验收见 TESTING.md。详细日志在本机 node_modules/verify。
+构建成功，99 项单元、Chrome 全套 46 项、Edge 相关 7 项通过。单字在主体前后亮色像素 3511/0，FFmpeg 无损逐字节一致。详见 TESTING.md 和 node_modules/verify/s6-*。
 
 ## 未解决的问题
 
-轨迹模糊使用当前图像在不同相机姿态取样，不做光流估计。残影额外取真实源帧，不递归叠历史残影。同步解码 9600 万去重像素上限。大幅运动低采样可见阶梯。
+字体依赖本机。文字以单字中心深度区分前后，未做逐像素三维相交。
 
 ## 下一步操作
 
-第六阶段逐字动画、路径、空间投影与环绕遮挡。
+进入第七阶段扩展组合、时间锚点、参数和素材重绑定，再逐项实剪。

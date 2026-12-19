@@ -1,5 +1,6 @@
 // Declarative layer settings. No frame buffers or host objects in the project.
 const SceneFX=(()=>{
+ const type=typeof module!=='undefined'?require('./typography.js'):Typography;
  const lanes=typeof module!=='undefined'?require('./lanes.js'):LaneModel;
  const curves=typeof module!=='undefined'?require('./curves.js'):Curves;
  const num=(label,min,max,value,unit='',step=.1)=>({label,min,max,value,unit,step});
@@ -20,6 +21,7 @@ const SceneFX=(()=>{
   outline:{name:'主体描边',params:{width:num('宽度',0,96,6,'px'),color:color('颜色','#ffffff'),amount:amount()}},
   outer:{name:'外发光',params:{radius:num('半径',0,180,24,'px'),color:color('光色','#54ffd0'),amount:amount(90)}},
   inner:{name:'内发光',params:{radius:num('半径',0,180,15,'px'),color:color('光色','#ffe6ab'),amount:amount(85)}},
+  space:{name:'空间透视',params:Object.fromEntries(['rx','ry','rz','depth','perspective','ax','ay','az'].map(k=>[k,num(...type.fields[k])]))},
   camera:{name:'镜头运动',params:{x:num('横移',-2400,2400,0,'px'),y:num('纵移',-1350,1350,0,'px'),
    scale:num('推拉',25,500,100,'%'),rot:num('旋转',-360,360,0,'°'),...centre(),mirror:mirror()}},
   shake:{name:'镜头震动',params:{x:num('水平幅度',0,500,34,'px'),y:num('垂直幅度',0,500,22,'px'),
@@ -69,6 +71,8 @@ const SceneFX=(()=>{
    typeof a.mode==='string'&&Object.hasOwn(mattes,a.mode)
  }
  function validSource(c,doc){
+  if(c.typography!==undefined&&(typeof c.title!=='string'||doc.schema!=='rift-ui/0.6-edit'||!c.title||c.lane&&!lanes.isTitle(c.lane)||
+   c.title.length>80||!type.valid(c.typography,['v',...lanes.list(doc,'video')])))return false;
   if(c.mix===undefined&&c.titleMix===undefined&&c.adjustment===undefined)return true;
   if(doc.schema!=='rift-ui/0.6-edit')return false;
   if(c.adjustment!==undefined&&(c.adjustment!==true||!c.mix||!lanes.isOverlay(c.lane)||
@@ -86,6 +90,7 @@ const SceneFX=(()=>{
  function shift(c,left){
   if(!left)return c;
   const out={...c};
+  if(c.typography)out.typography={...c.typography,offset:Math.max(-54000,Math.min(54000,c.typography.offset+left))};
   for(const name of ['mix','titleMix']){
    const m=c[name];
    if(m)out[name]={...m,effects:m.effects.map(e=>({...e,offset:Math.max(-54000,Math.min(54000,(e.offset||0)+left))}))}

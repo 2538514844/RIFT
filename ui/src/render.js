@@ -14,6 +14,7 @@ function mainBox(project,frame,assets,override,plain=false){
 }
 const titleFont='600 90px Arial, sans-serif';
 function titleBox(ctx,source){
+ if(source.typography)return TypeRender.box(ctx,source);
  ctx.save();ctx.font=titleFont;
  const width=ctx.measureText(source.title).width;
  ctx.restore();

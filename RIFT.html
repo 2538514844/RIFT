@@ -836,6 +836,19 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 
 .fx-param select { flex:1; font-size:11px; height:23px }
 .fx-help { font-size:11px; line-height:1.55; margin:9px 0 0; color:var(--dim) }
+
+.type-block { border-bottom:1px solid var(--line) }
+.type-tabs { gap:3px; margin:9px 0 }
+.type-tabs button { flex:1; padding:0 3px; height:24px; font-size:12px; color:var(--mid); background:#24272e; border-radius:4px }
+.type-tabs button.on { color:var(--a); background:#1b3934 }
+.type-field { display:flex; align-items:center; justify-content:space-between; gap:4px; font-size:11px; color:var(--mid); margin:7px 0 }
+.type-field input,.type-field select { width:57%; min-width:0; border-radius:5px; background:#262830; padding:4px 5px; height:25px; color:var(--font); font-size:12px }
+.type-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 9px; margin:9px 0 }
+.type-grid .type-field { margin:0; flex-wrap:wrap }
+.type-grid input { width:100% }
+.type-reset { margin-top:9px }
+#typePath { width:100%; touch-action:none; background:#12141a; border-radius:6px }
+#typePath circle { cursor:move }
 </style>
 </head>
 <body>
@@ -1148,6 +1161,7 @@ const LaneModel=(()=>{
    if(name.trim()===label(doc,id))return {doc,id};
    lanes.names[id]=name.trim()
   }else return {error:'无法进行这项轨道操作'};
+  if([...doc.clips,...(doc.parts||[])].some(c=>c.typography?.subject&&c.typography.subject!=='v'&&!exists(next,c.typography.subject)))return {error:'请先解除文字的环绕绑定'};
   if([...doc.clips,...(doc.parts||[])].some(c=>[c.mix,c.titleMix].some(m=>m?.matte&&m.matte.lane!=='v'&&!exists(next,m.matte.lane))))return {error:'请先解除该轨的遮罩引用'};
   if(doc.stack){
    const all=['v',...lanes.video,...lanes.text];
@@ -1542,8 +1556,120 @@ if(typeof module!=='undefined')module.exports=Curves;
 
 </script>
 <script>
+// Glyph layout in project pixels. Z increases towards the camera.
+const Typography=(()=>{
+ const fields={
+  size:['字号',6,600,90],spacing:['字距',-120,360,0],stroke:['描边',0,48,0],
+  shadowBlur:['阴影模糊',0,180,15],shadowX:['阴影 X',-400,400,0],shadowY:['阴影 Y',-400,400,6],
+  shadowAlpha:['阴影浓度',0,100,60],delay:['逐字间隔',0,180,2],duration:['进场帧数',1,600,12],
+  lift:['进入距离',-1000,1000,85],radiusX:['横半径',1,3000,570],radiusY:['纵半径',1,3000,410],
+  tilt:['倾角',-90,90,20],speed:['角速度 °/秒',0,1440,110],angle:['起始角',-360,360,0],
+  perspective:['焦距',200,10000,2400],depth:['深度',-5000,3500,0],rx:['X 旋转',-360,360,0],
+  ry:['Y 旋转',-360,360,0],rz:['Z 旋转',-360,360,0],
+  ax:['锚点 X',-3840,3840,0],ay:['锚点 Y',-2160,2160,0],az:['锚点 Z',-5000,5000,0],
+  pathOffset:['路径偏移 %',-100,100,0]
+ };
+ const letters={x:['偏移 X',-3840,3840,0],y:['偏移 Y',-2160,2160,0],z:['深度',-5000,3000,0],
+  rot:['字旋转',-360,360,0],scale:['字缩放 %',0,800,100],opacity:['字透明 %',0,100,100],delay:['额外延迟',-600,600,0]};
+ const defaults=spec=>Object.fromEntries(Object.entries(spec).map(([k,a])=>[k,a[3]]));
+ const letter=()=>defaults(letters);
+ function create(){
+  return {...defaults(fields),font:'Arial',weight:700,strokeColor:'#121827',shadowColor:'#000000',
+   layout:'line',entrance:'none',direction:1,subject:'',path:[[-650,130],[-260,-390],[310,-390],[650,130]],
+   chars:{},offset:0}
+ }
+ const record=v=>v&&typeof v==='object'&&!Array.isArray(v);
+ const good=(o,spec)=>Object.entries(spec).every(([k,[,lo,hi]])=>Number.isFinite(o[k])&&o[k]>=lo&&o[k]<=hi);
+ const validFont=s=>typeof s==='string'&&s.trim().length>0&&s.length<=64&&/^[\p{L}\p{M}\p{N} ._-]+$/u.test(s);
+ function valid(o,lanes){
+  return !!(record(o)&&Object.keys(o).every(k=>Object.hasOwn(create(),k))&&good(o,fields)&&
+   validFont(o.font)&&[300,400,500,600,700,800,900].includes(o.weight)&&
+   ['strokeColor','shadowColor'].every(k=>typeof o[k]==='string'&&/^#[a-f0-9]{6}$/i.test(o[k]))&&
+   ['line','path','orbit'].includes(o.layout)&&['none','rise','pop','spin','wave'].includes(o.entrance)&&
+   [1,-1].includes(o.direction)&&(o.subject===''||lanes.includes(o.subject))&&
+   Number.isInteger(o.offset)&&Math.abs(o.offset)<=54000&&
+   Array.isArray(o.path)&&o.path.length===4&&o.path.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<=4000))&&
+   record(o.chars)&&Object.entries(o.chars).every(([k,p])=>/^(?:[0-9]|[1-3][0-9])$/.test(k)&&record(p)&&
+    good(p,letters)&&Object.keys(p).every(key=>Object.hasOwn(letters,key))))
+ }
+ const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter('zh',{granularity:'grapheme'}):null;
+ const glyphs=text=>segmenter?Array.from(segmenter.segment(text),s=>s.segment):Array.from(text);
+ const font=o=>o.weight+' '+o.size+'px "'+o.font+'", "Microsoft YaHei", sans-serif';
+ const rad=n=>n*Math.PI/180;
+ function rotate([x,y,z],rx,ry,rz){
+  const a=rad(rx),b=rad(ry),c=rad(rz);
+  const u=y*Math.cos(a)-z*Math.sin(a),v=y*Math.sin(a)+z*Math.cos(a);
+  const w=x*Math.cos(b)+v*Math.sin(b);
+  return [w*Math.cos(c)-u*Math.sin(c),w*Math.sin(c)+u*Math.cos(c),v*Math.cos(b)-x*Math.sin(b)]
+ }
+ function project(o,[x,y,z=0]){
+  const q=rotate([x-o.ax,y-o.ay,z-o.az],o.rx,o.ry,o.rz);
+  const depth=q[2]+o.az+o.depth;
+  const scale=o.perspective/Math.max(1,o.perspective-depth);
+  return {x:(q[0]+o.ax)*scale,y:(q[1]+o.ay)*scale,z:depth,scale,visible:depth<o.perspective*.96}
+ }
+ function path(o){
+  const [a,b,c,d]=o.path,table=[];
+  let length=0;
+  for(let n=0;n<=192;n++){
+   const t=n/192,s=1-t;
+   const [x,y]=a.map((v,i)=>s**3*v+3*s*s*t*b[i]+3*s*t*t*c[i]+t**3*d[i]);
+   const prev=table[n-1];
+   if(n)length+=Math.hypot(x-prev.x,y-prev.y);
+   table.push({x,y,length})
+  }
+  function at(distance){
+   const i=Math.max(1,table.findIndex(q=>q.length>=distance));
+   const a=table[i-1],b=table[i],t=(distance-a.length)/(b.length-a.length||1);
+   return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,angle:Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI}
+  }
+  return {length,at}
+ }
+ function layout(o,widths,local){
+  const n=widths.length,t=local+o.offset,curve=o.layout==='path'?path(o):null;
+  const total=widths.reduce((sum,w)=>sum+w,0)+o.spacing*(n-1);
+  let cursor=-total/2;
+  const result=[];
+  for(let i=0;i<n;i++){
+   const q=o.chars[i]||letter(),w=widths[i],mid=cursor+w/2;
+   let x=mid,y=0,z=0,rot=q.rot,scale=q.scale/100,opacity=q.opacity/100,visible=true;
+   if(o.layout==='orbit'){
+    const a=rad(o.angle+o.direction*o.speed*t/30-360*i/n-o.spacing*i/Math.max(1,o.radiusX)*180/Math.PI);
+    // Compress edge-on glyphs to keep adjacent characters legible at tangencies.
+    scale*=.55+.45*Math.abs(Math.sin(a));
+    x=o.radiusX*Math.cos(a);y=o.radiusY*Math.sin(a)*Math.sin(rad(o.tilt));z=o.radiusY*Math.sin(a)*Math.cos(rad(o.tilt))
+   }else if(curve){
+    const distance=curve.length*(.5+o.pathOffset/100)+mid;
+    visible=distance>=0&&distance<=curve.length;
+    const pos=curve.at(Math.max(0,Math.min(curve.length,distance)));
+    x=pos.x;y=pos.y;rot+=pos.angle
+   }
+   const progress=Math.max(0,Math.min(1,(t-i*o.delay-q.delay)/o.duration)),u=1-progress;
+   if(o.entrance!=='none'&&o.entrance!=='wave'){
+    opacity*=1-u*u;
+    if(o.entrance==='rise')y+=o.lift*u*u;
+    if(o.entrance==='pop')scale*=1-u*u*(2.7*u-1.7);
+    if(o.entrance==='spin'){rot+=180*u*u;scale*=progress}
+   }else if(o.entrance==='wave')y+=o.lift*Math.sin(2*Math.PI*(t-i*o.delay-q.delay)/o.duration);
+   const p=project(o,[x+q.x,y+q.y,z+q.z]);
+   const dx=project(o,[x+q.x+1,y+q.y,z+q.z]),dy=project(o,[x+q.x,y+q.y+1,z+q.z]);
+   if(visible&&p.visible&&opacity>0&&scale>0){
+    result.push({i,x:p.x,y:p.y,z:p.z,front:p.z>=o.depth,rot,scale,opacity,
+     axes:[dx.x-p.x,dx.y-p.y,dy.x-p.x,dy.y-p.y]})
+   }
+   cursor+=w+o.spacing
+  }
+  return result.sort((a,b)=>a.z-b.z)
+ }
+ return {fields,letters,create,letter,glyphs,font,validFont,valid,layout,rotate,project,path}
+})();
+if(typeof module!=='undefined')module.exports=Typography;
+
+</script>
+<script>
 // Declarative layer settings. No frame buffers or host objects in the project.
 const SceneFX=(()=>{
+ const type=typeof module!=='undefined'?require('./typography.js'):Typography;
  const lanes=typeof module!=='undefined'?require('./lanes.js'):LaneModel;
  const curves=typeof module!=='undefined'?require('./curves.js'):Curves;
  const num=(label,min,max,value,unit='',step=.1)=>({label,min,max,value,unit,step});
@@ -1564,6 +1690,7 @@ const SceneFX=(()=>{
   outline:{name:'主体描边',params:{width:num('宽度',0,96,6,'px'),color:color('颜色','#ffffff'),amount:amount()}},
   outer:{name:'外发光',params:{radius:num('半径',0,180,24,'px'),color:color('光色','#54ffd0'),amount:amount(90)}},
   inner:{name:'内发光',params:{radius:num('半径',0,180,15,'px'),color:color('光色','#ffe6ab'),amount:amount(85)}},
+  space:{name:'空间透视',params:Object.fromEntries(['rx','ry','rz','depth','perspective','ax','ay','az'].map(k=>[k,num(...type.fields[k])]))},
   camera:{name:'镜头运动',params:{x:num('横移',-2400,2400,0,'px'),y:num('纵移',-1350,1350,0,'px'),
    scale:num('推拉',25,500,100,'%'),rot:num('旋转',-360,360,0,'°'),...centre(),mirror:mirror()}},
   shake:{name:'镜头震动',params:{x:num('水平幅度',0,500,34,'px'),y:num('垂直幅度',0,500,22,'px'),
@@ -1613,6 +1740,8 @@ const SceneFX=(()=>{
    typeof a.mode==='string'&&Object.hasOwn(mattes,a.mode)
  }
  function validSource(c,doc){
+  if(c.typography!==undefined&&(typeof c.title!=='string'||doc.schema!=='rift-ui/0.6-edit'||!c.title||c.lane&&!lanes.isTitle(c.lane)||
+   c.title.length>80||!type.valid(c.typography,['v',...lanes.list(doc,'video')])))return false;
   if(c.mix===undefined&&c.titleMix===undefined&&c.adjustment===undefined)return true;
   if(doc.schema!=='rift-ui/0.6-edit')return false;
   if(c.adjustment!==undefined&&(c.adjustment!==true||!c.mix||!lanes.isOverlay(c.lane)||
@@ -1630,6 +1759,7 @@ const SceneFX=(()=>{
  function shift(c,left){
   if(!left)return c;
   const out={...c};
+  if(c.typography)out.typography={...c.typography,offset:Math.max(-54000,Math.min(54000,c.typography.offset+left))};
   for(const name of ['mix','titleMix']){
    const m=c[name];
    if(m)out[name]={...m,effects:m.effects.map(e=>({...e,offset:Math.max(-54000,Math.min(54000,(e.offset||0)+left))}))}
@@ -1995,11 +2125,11 @@ const TrackModel=(()=>{
   return id;
  }
  function titleContent(c){
-  return Object.fromEntries(['title','titlePose','titleMix'].filter(k=>c[k]!==undefined).map(k=>[k,c[k]]))
+  return Object.fromEntries(['title','titlePose','titleMix','typography'].filter(k=>c[k]!==undefined).map(k=>[k,c[k]]))
  }
  function withoutTitle(c){
   const next={...c,title:''};
-  delete next.titlePose;delete next.titleMix;
+  delete next.titlePose;delete next.titleMix;delete next.typography;
   return next
  }
  function clear(doc,p) {
@@ -4921,6 +5051,127 @@ const MotionRender=(()=>{
 
 </script>
 <script>
+// Depth-sorted glyphs and projective planes. Orbit halves bracket the bound
+// picture in the same layer stack, so the real mask determines occlusion.
+const TypeRender=(()=>{
+ function sequence(project,items,until){
+  const ring=new Map(),skip=new Set(),out=[];
+  for(const p of items.values()){
+   if(!Tracks.isTitle(p.lane))continue;
+   const o=p.source.typography;
+   if(o?.layout!=='orbit'||!o.subject||!items.has(o.subject)||items.get(o.subject).source.adjustment)continue;
+   if(!ring.has(o.subject))ring.set(o.subject,[]);
+   ring.get(o.subject).push(p);skip.add(p.lane)
+  }
+  for(const id of SceneFX.order(project)){
+   if(id===until)break;
+   if(skip.has(id)||!items.has(id))continue;
+   const around=ring.get(id)||[];
+   out.push(...around.map(p=>({...p,half:'back'})),items.get(id),...around.map(p=>({...p,half:'front'})))
+  }
+  return out
+ }
+ function centre(o,project,frame,assets,override){
+  if(!project||o.layout!=='orbit'||!o.subject)return {x:0,y:0};
+  const main=o.subject==='v';
+  const located=locate(project,frame);
+  const p=main?{lane:'v',source:located.c,start:located.start}:Tracks.active(project,o.subject,frame);
+  if(!p||p.source.adjustment)return {x:0,y:0};
+  const m=MaskModel.sample(p.source.mask,frame-p.start);
+  const b=m?maskBox(project,frame,assets,p,m,override):main?mainBox(project,frame,assets,override):overlayBox(project,frame,assets,p,override);
+  let u=.5,v=.5;
+  if(m?.points?.length&&!m.invert){
+   const x=m.points.map(p=>p[0]),y=m.points.map(p=>p[1]);
+   u=(Math.min(...x)+Math.max(...x))/2;v=(Math.min(...y)+Math.max(...y))/2
+  }else if(m?.region&&!m.invert){
+   const {w,h,runs}=m.region;
+   let x=w,y=h,X=0,Y=0;
+   for(let i=0;i<runs.length;i+=2){
+    const l=runs[i],r=l+runs[i+1]-1;
+    const top=Math.floor(l/w),bottom=Math.floor(r/w);
+    x=Math.min(x,top===bottom?l%w:0);X=Math.max(X,top===bottom?r%w:w-1);
+    y=Math.min(y,top);Y=Math.max(Y,bottom)
+   }
+   if(runs.length){u=(x+X+1)/(2*w);v=(y+Y+1)/(2*h)}
+  }
+  let pos=Geometry.point(b,(u-.5)*b.w,(v-.5)*b.h);
+  for(const e of p.source.mix?.effects||[]){
+   if(!e.enabled)continue;
+   const local=frame-p.start,values=SceneFX.values(e,local);
+   if(['camera','shake','impact'].includes(e.kind)){
+    const [a,d,x,y]=Trajectory.motion(e.kind,values,local+(e.offset||0));
+    pos={x:a*pos.x-d*pos.y+x,y:d*pos.x+a*pos.y+y}
+   }
+   if(e.kind==='space')pos=Typography.project(values,[pos.x,pos.y,0])
+  }
+  return pos
+ }
+ function box(ctx,source,project,frame,assets,override){
+  const o=source.typography;
+  ctx.save();ctx.font=Typography.font(o);
+  const textWidth=Typography.glyphs(source.title).reduce((sum,g)=>sum+ctx.measureText(g).width+o.spacing,0)-o.spacing;
+  ctx.restore();
+  const rect=Geometry.title(source,Math.max(1,textWidth)),scale=rect.scale/100;
+  const pos=centre(o,project,frame,assets,override);
+  const ring=o.layout==='orbit';
+  return {...rect,x:rect.x+pos.x,y:rect.y+pos.y,w:scale*(ring?2*o.radiusX+o.size:Math.max(o.size,textWidth)),
+   h:scale*(ring?2*o.radiusY*Math.abs(Math.sin(Geometry.radians(o.tilt)))+o.size:o.size*1.25)}
+ }
+ function draw(ctx,p,frame,project,assets,override){
+  const {source}=p,o=source.typography,rect=box(ctx,source,project,frame,assets,override);
+  const scale=ctx.canvas.width/1920;
+  ctx.save();ctx.setTransform(scale,0,0,scale,ctx.canvas.width/2,ctx.canvas.height/2);
+  positionLayer(ctx,rect);ctx.scale(rect.scale/100,rect.scale/100);
+  ctx.font=Typography.font(o);
+  const chars=Typography.glyphs(source.title),widths=chars.map(ch=>ctx.measureText(ch).width);
+  const poses=Typography.layout(o,widths,frame-p.start);
+  ctx.fillStyle=rect.color||'#fcfaf7';ctx.strokeStyle=o.strokeColor;ctx.lineWidth=o.stroke*2;
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+  for(const q of poses){
+   if(p.half&&(p.half==='front')!==q.front)continue;
+   ctx.save();ctx.translate(q.x,q.y);ctx.transform(...q.axes,0,0);
+   ctx.rotate(Geometry.radians(q.rot));ctx.scale(q.scale,q.scale);ctx.globalAlpha*=q.opacity;
+   if(o.shadowAlpha){
+    ctx.shadowColor=o.shadowColor+Math.round(o.shadowAlpha*2.55).toString(16).padStart(2,'0');
+    ctx.shadowBlur=o.shadowBlur*scale;ctx.shadowOffsetX=o.shadowX*scale;ctx.shadowOffsetY=o.shadowY*scale
+   }
+   if(o.stroke){ctx.strokeText(chars[q.i],0,0);ctx.shadowColor='transparent'}
+   ctx.fillText(chars[q.i],0,0);ctx.restore()
+  }
+  ctx.restore()
+ }
+ // Intersect each eye ray with the transformed plane and bilinearly sample
+ // texture coordinates. This avoids affine triangle seams at steep tilts.
+ function plane(ctx,v){
+  if(!v.rx&&!v.ry&&!v.rz&&!v.depth)return;
+  const w=ctx.canvas.width,h=ctx.canvas.height,k=w/1920;
+  const {rotate}=Typography,rot=p=>rotate(p,v.rx,v.ry,v.rz);
+  const [a,b,c]=rot([1,0,0]),[d,e,f]=rot([0,1,0]),[nx,ny,nz]=rot([0,0,1]);
+  const [x0,y0,z0]=rot([-v.ax,-v.ay,-v.az]);
+  const ox=x0+v.ax,oy=y0+v.ay,oz=z0+v.az+v.depth,eye=v.perspective;
+  const normal=nx*ox+ny*oy+nz*(oz-eye);
+  const data=ctx.getImageData(0,0,w,h).data,out=ctx.createImageData(w,h),dst=out.data;
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+   const x=(i+.5-w/2)/k,y=(j+.5-h/2)/k;
+   const distance=normal/(nx*x+ny*y-nz*eye);
+   if(!(distance>.04&&distance<100))continue;
+   const X=distance*x-ox,Y=distance*y-oy,Z=eye*(1-distance)-oz;
+   const u=(X*a+Y*b+Z*c)*k+w/2-.5,r=(X*d+Y*e+Z*f)*k+h/2-.5;
+   if(u<-.5||r<-.5||u>=w-.5||r>=h-.5)continue;
+   const l=Math.max(0,Math.floor(u)),t=Math.max(0,Math.floor(r)),fx=Math.max(0,u-l),fy=Math.max(0,r-t);
+   const p=(t*w+l)*4,q=l===w-1?p:p+4,s=t===h-1?p:p+w*4,z=t===h-1?q:q+w*4;
+   const A=data[p+3]*(1-fx)*(1-fy),B=data[q+3]*fx*(1-fy),C=data[s+3]*(1-fx)*fy,D=data[z+3]*fx*fy;
+   const alpha=A+B+C+D,index=(j*w+i)*4;
+   dst[index+3]=alpha;
+   if(alpha>0)for(let b=0;b<3;b++)dst[index+b]=(A*data[p+b]+B*data[q+b]+C*data[s+b]+D*data[z+b])/alpha
+  }
+  ctx.putImageData(out,0,0)
+ }
+ return {draw,plane,centre,box,sequence}
+})();
+
+</script>
+<script>
 // Isolate a layer after masking. All buffers are bounded by simultaneous use,
 // not by the number of clips or effects in the project.
 const StackRender=(()=>{
@@ -4940,7 +5191,7 @@ const StackRender=(()=>{
   pools.set(scene,scratch);return scratch
  }
  function needed(project,main,overlays,titles){
-  return !!(project.stack||main.mix||overlays.some(p=>p.source.mix||p.source.adjustment)||titles.some(p=>p.source.titleMix))
+  return !!(project.stack||main.mix||overlays.some(p=>p.source.mix||p.source.adjustment)||titles.some(p=>p.source.titleMix||p.source.typography))
  }
  function replace(ctx,img){
   ctx.save();ctx.globalCompositeOperation='copy';ctx.drawImage(img,0,0);ctx.restore()
@@ -4962,6 +5213,7 @@ const StackRender=(()=>{
    ctx.rect(0,0,w*v.left/100,h);ctx.rect(w*(1-v.right/100),0,w*v.right/100,h);
    ctx.fill();ctx.restore();return
   }
+  if(kind==='space')return TypeRender.plane(ctx,v);
   const tmp=scratch.take();
   try{
    if(kind==='grade'){
@@ -5003,7 +5255,10 @@ const StackRender=(()=>{
   }
   function base(ctx,p,t,images,liveMotion){
    if(p.source.adjustment){ctx.drawImage(scene.canvas,0,0);return}
-   if(Tracks.isTitle(p.lane))return drawTitles(ctx,[p]);
+   if(Tracks.isTitle(p.lane)){
+    if(p.source.typography)return TypeRender.draw(ctx,p,t,project,assets,liveMotion);
+    return drawTitles(ctx,[p])
+   }
    const main=p.lane==='v',a=assets[p.source.asset],img=images[main?'main':p.lane]||a.img;
    if(!img?.width)return;
    const rect=main?mainBox(project,t,assets,liveMotion):overlayBox(project,t,assets,p,liveMotion);
@@ -5037,10 +5292,8 @@ const StackRender=(()=>{
   scene.save();scene.resetTransform();scene.fillStyle='#090b0d';scene.fillRect(0,0,w,h);
   const layer=scratch.take();
   try{
-   for(const lane of SceneFX.order(project)){
-    if(lane===until)break;
-    const p=items.get(lane);
-    if(!p||hidden.has(lane))continue;
+   for(const p of TypeRender.sequence(project,items,until)){
+    if(hidden.has(p.lane))continue;
     layer.clearRect(0,0,w,h);isolated(layer,p);
     const mix=SceneFX.read(p),m=mix.matte;
     if(m){
@@ -5077,6 +5330,7 @@ function mainBox(project,frame,assets,override,plain=false){
 }
 const titleFont='600 90px Arial, sans-serif';
 function titleBox(ctx,source){
+ if(source.typography)return TypeRender.box(ctx,source);
  ctx.save();ctx.font=titleFont;
  const width=ctx.measureText(source.title).width;
  ctx.restore();
@@ -5643,7 +5897,7 @@ function createTrackUI(){
   mutate(()=>{
    if(p.lane==='m')Layers.removeMark(doc,p.id);
    else if(!p.embedded)doc.parts=doc.parts.filter(q=>q.id!==p.id);
-   else if(p.lane==='t'){p.source.title='';delete p.source.titlePose;delete p.source.titleMix}
+   else if(p.lane==='t'){p.source.title='';delete p.source.titlePose;delete p.source.titleMix;delete p.source.typography}
    else {p.source.keys={};p.source.fx='';p.source.ease='smooth'}
    selected=null
   },laneOf(p));
@@ -5979,7 +6233,7 @@ const EditModel=(()=>{
   const {source}=p;
   const part={id:T.nextId(doc),lane:added.id,bind:p.lane==='v'?p.id:p.bind,
    start:p.embedded||p.lane==='v'?0:source.start,d:p.d};
-  const fields=kind==='text'?['title','titlePose','titleMix']:['asset','sourceIn','gain','mask','pose','box','time','inheritMotion','mix','adjustment'];
+  const fields=kind==='text'?['title','titlePose','titleMix','typography']:['asset','sourceIn','gain','mask','pose','box','time','inheritMotion','mix','adjustment'];
   for(const key of fields)if(source[key]!==undefined)part[key]=structuredClone(source[key]);
   if(p.lane==='v'){part.pose??={};delete part.gain}
   const next={...added.doc,parts:[...(doc.parts||[]),part]};
@@ -6052,7 +6306,16 @@ const EditModel=(()=>{
   if(!mix.matte)delete updated[key].matte;
   return finish({...doc,schema:layers.version,[list]:doc[list].map(q=>q===p.source?updated:q)},p)
  }
- return {item,trim,remap,freeze,isolate,adjustment,compose,add,addText,splitPart,replace,extract,snapTo,duplicate}
+ function style(doc,ref,settings){
+  const p=item(doc,ref);
+  if(!p||!T.isTitle(p.lane)||T.locked(doc,p.lane))return error('请先选择未锁定的文字');
+  const list=p.embedded?'clips':'parts',source={...p.source};
+  if(settings)source.typography=structuredClone(settings);else delete source.typography;
+  const next={...doc,schema:layers.version,[list]:doc[list].map(q=>q===p.source?source:q)};
+  if(!layers.scene.validSource(source,next))return error('文字、字体、路径或空间参数无效');
+  return finish(next,p)
+ }
+ return {item,trim,remap,freeze,isolate,adjustment,compose,style,add,addText,splitPart,replace,extract,snapTo,duplicate}
 })();
 if(typeof module!=='undefined')module.exports=EditModel;
 
@@ -6392,7 +6655,7 @@ function setTitle(s){
   if(active && !active.embedded && !s)doc.parts=doc.parts.filter(p=>p.id!==active.id);
   else {
    const source=active?.source||picture().c;
-   source.title=s;if(!s){delete source.titlePose;delete source.titleMix}
+   source.title=s;if(!s){delete source.titlePose;delete source.titleMix;delete source.typography}
   }
  },lane))dock('main')
 }
@@ -6786,6 +7049,7 @@ const Placement=(()=>{
   if(p.matte)return maskBox(project,frame,pool,p,p.matte);
   if(p.lane==='v')return mainBox(project,frame,pool);
   if(Tracks.isOverlay(p.lane))return overlayBox(project,frame,pool,p);
+  if(p.source.typography)return TypeRender.box(g,p.source,project,frame,pool);
   return titleBox(g,p.source)
  }
  function update(project,p,value){
@@ -8074,6 +8338,128 @@ const CurveUI=(()=>{
 
 </script>
 <script>
+const TypeUI=(()=>{
+ const T=Typography;
+ let chosen=0,expanded=false,section='layout',last;
+ const pick=(id,label,pairs,value)=>'<label class="type-field">'+label+'<select id="'+id+'">'+pairs.map(([v,s])=>
+  '<option value="'+esc(v)+'" '+(String(v)===String(value)?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select></label>';
+ const fonts=['Arial','Arial Black','Microsoft YaHei','SimHei','SimSun','KaiTi','Georgia','Impact','Consolas','Courier New','Times New Roman'];
+ const labels={layout:'排版',paint:'样式',animation:'逐字',space:'空间'};
+ function block(p){
+  if(last!==p.id){last=p.id;chosen=0}
+  const o=p.source.typography||T.create(),chars=T.glyphs(p.source.title);
+  chosen=clamp(chosen,0,chars.length-1);
+  function numbers(keys,letter=false){
+   const spec=letter?T.letters:T.fields,values=letter?o.chars[chosen]||T.letter():o;
+   return '<div class="type-grid">'+keys.map(k=>{
+    const [label,min,max]=spec[k],id=(letter?'glyph-':'type-')+k;
+    return '<label class="type-field">'+esc(label)+'<input id="'+id+'" data-typekey="'+k+'" '+(letter?'data-glyph ':'')+
+     'type="number" step="0.1" min="'+min+'" max="'+max+'" value="'+values[k]+'"></label>'
+   }).join('')+'</div>'
+  }
+  const sources=[['','自由中心'],['v','主画面'],...LaneUI.layout().video.filter(lane=>!doc.parts?.some(q=>q.lane===lane&&q.adjustment)).map(id=>[id,LaneUI.label(id)])];
+  const layout=pick('type-layout','排列',[['line','横排'],['path','路径文字'],['orbit','环绕主体']],o.layout)+
+   (o.layout==='orbit'?pick('type-subject','中心绑定',sources,o.subject)+
+    numbers(['radiusX','radiusY','tilt','speed','angle','perspective'])+pick('type-direction','方向',[[1,'正向'],[-1,'反向']],o.direction)+
+    '<div class="row"><button id="typeCircle" class="subbtn">正圆轨道</button><button id="typeEllipse" class="subbtn">椭圆轨道</button></div>'+
+    '<p class="fx-help">绑定后，轨道中心跟随主体。后半圈由该画面实际遮挡，位置参数用作附加偏移。</p>':
+    o.layout==='path'?'<svg id="typePath" viewBox="-960 -540 1920 1080" aria-label="拖动路径端点和控制柄"></svg>'+
+     '<p class="fx-help">拖动圆点改路径，紫色点调整弧度。文字沿切线排布，超出端点的字符会隐藏。</p>'+numbers(['pathOffset','spacing']):numbers(['size','spacing']));
+  const paint='<label class="type-field">本机字体<input list="localFonts" id="type-font" maxlength="64" value="'+esc(o.font)+'"></label>'+
+   '<datalist id="localFonts">'+fonts.map(s=>'<option value="'+s+'"></option>').join('')+'</datalist>'+
+   pick('type-weight','字重',[300,400,500,600,700,800,900].map(v=>[v,v]),o.weight)+
+   numbers(['size','spacing','stroke','shadowBlur','shadowX','shadowY','shadowAlpha'])+
+   '<div class="type-grid">'+[['strokeColor','描边色'],['shadowColor','阴影色']].map(([k,label])=>'<label class="type-field">'+label+
+    '<input type="color" id="type-'+k+'" value="'+o[k]+'"></label>').join('')+'</div>';
+  const animation=pick('type-entrance','逐字动画',[['none','无'],['rise','浮入'],['pop','弹入'],['spin','旋入'],['wave','波浪']],o.entrance)+
+   numbers(['delay','duration','lift'])+pick('type-character','单字变换',chars.map((s,i)=>[i,(i+1)+' · '+s]),chosen)+numbers(Object.keys(T.letters),true)+
+   '<button class="subbtn" id="resetCharacter">还原此字</button>';
+  const space=numbers(['rx','ry','rz','depth','perspective','ax','ay','az']);
+  return '<details class="block fx-block type-block" id="typeBlock" '+(expanded?'open':'')+'><summary>文字与空间</summary>'+
+   '<div class="row type-tabs">'+Object.entries(labels).map(([k,v])=>'<button data-type-tab="'+k+'" class="'+(k===section?'on':'')+'">'+v+'</button>').join('')+
+   '</div>'+({layout,paint,animation,space})[section]+
+   (p.source.typography?'<button class="subbtn type-reset" id="resetType">恢复普通标题</button>':'')+'</details>'
+ }
+ function bind(p){
+  const root=$('typeBlock');if(!root)return;
+  root.ontoggle=()=>{if(root.isConnected)expanded=root.open};
+  for(const el of all('[data-type-tab]'))el.onclick=()=>{
+   expanded=true;section=el.dataset.typeTab;inspect()
+  };
+  if(doc.lock[p.lane]||proposal||toolPanel.pending){
+   root.querySelectorAll('input,select,button:not([data-type-tab])').forEach(el=>el.disabled=true)
+  }
+  const o=p.source.typography||T.create();
+  function write(value,preview=false){
+   if(blocked(p.lane)||toolPanel.pending||EditModel.item(doc,p)?.source!==p.source)return;
+   const result=EditModel.style(doc,p,value);
+   if(result.error){if(!preview)tell(result.error);return}
+   if(preview){stop();paint(result.doc);return}
+   if(JSON.stringify(o)===JSON.stringify(value)){paint();return}
+   expanded=true;mutate(()=>{doc=result.doc},p.lane)
+  }
+  for(const id of ['layout','subject','entrance','direction','font','weight','strokeColor','shadowColor']){
+   const el=$('type-'+id);if(!el)continue;
+   el.onfocus=()=>stop();
+   el.onchange=()=>{
+    if(id==='font'&&!T.validFont(el.value)){el.value=o.font;return tell('请输入本机字体名称')}
+    write({...o,[id]:['direction','weight'].includes(id)?Number(el.value):el.value})
+   };
+   el.onkeydown=e=>{if(e.key==='Enter')el.blur()}
+  }
+  for(const el of all('[data-typekey]')){
+   const k=el.dataset.typekey;
+   function input(preview){
+    if(!Number.isFinite(el.valueAsNumber)||!el.validity.valid){
+     if(!preview){tell('请检查数值范围');inspect();paint()}return
+    }
+    const v=el.valueAsNumber;
+    if(el.hasAttribute('data-glyph')){
+     const q={...(o.chars[chosen]||T.letter()),[k]:v};
+     write({...o,chars:{...o.chars,[chosen]:q}},preview)
+    }else write({...o,[k]:v},preview)
+   }
+   el.onfocus=()=>stop();el.oninput=()=>input(true);el.onchange=()=>input(false);
+   el.onkeydown=e=>{
+    if(e.key==='Escape'){e.stopPropagation();el.value=el.defaultValue;el.blur();paint()}
+    if(e.key==='Enter')el.blur()
+   }
+  }
+  if($('type-character')){
+   $('type-character').onchange=e=>{chosen=+e.target.value;expanded=true;inspect()};
+   click('resetCharacter',()=>{const chars={...o.chars};delete chars[chosen];write({...o,chars})})
+  }
+  if($('typeCircle')){
+   click('typeCircle',()=>write({...o,radiusY:o.radiusX}));
+   click('typeEllipse',()=>write({...o,radiusY:Math.max(1,Math.round(o.radiusX*.6))}))
+  }
+  if($('resetType'))click('resetType',()=>write(null));
+  const svg=$('typePath');if(!svg)return;
+  const path=structuredClone(o.path);
+  function draw(){
+   svg.innerHTML='<path d="M'+path[0].join(' ')+' C'+path.slice(1).map(p=>p.join(' ')).join(' ')+'" fill="none" stroke="#68efcb" stroke-width="12"/>'+
+    '<path d="M'+path[0]+' L'+path[1]+' M'+path[2]+' L'+path[3]+'" stroke="#b09ce5" stroke-width="8"/>'+
+    path.map(([x,y],i)=>'<circle data-node="'+i+'" r="45" cx="'+x+'" cy="'+y+'" fill="'+(i===0||i===3?'#68efcb':'#baa3f6')+'"/>').join('')
+  }
+  draw();let drag;
+  svg.onpointerdown=e=>{
+   if(e.button||e.target.dataset.node==null||blocked(p.lane))return;
+   drag={i:+e.target.dataset.node,id:e.pointerId};svg.setPointerCapture(e.pointerId)
+  };
+  svg.onpointermove=e=>{
+   if(drag?.id!==e.pointerId)return;
+   const v=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+   path[drag.i]=[clamp(Math.round(v.x),-920,920),clamp(Math.round(v.y),-500,500)];
+   draw();write({...o,path},true)
+  };
+  svg.onpointerup=e=>{if(drag?.id===e.pointerId){drag=null;write({...o,path})}};
+  svg.onpointercancel=svg.onlostpointercapture=()=>{if(drag){drag=null;inspect();paint()}}
+ }
+ return {block,bind}
+})();
+
+</script>
+<script>
 // Host-owned inspector for a visual layer. The same parameter descriptions
 // drive controls, validation and the data-only tool interface.
 const FXUI=(()=>{
@@ -8307,8 +8693,8 @@ function inspect(){
  }
  const part=Tracks.find(doc,trackUI.selection);
  if(Tracks.isTitle(part?.lane)&&mode!=='motion'){
-  body.innerHTML='<div class="row who">'+ico('Type')+'<b>'+esc(part.source.title)+'</b><span class="dim">'+tc(part.d)+'</span></div>'+LaneUI.picker(part)+FXUI.block(part)+Placement.block(part);
-  Placement.bind(part);FXUI.bind(part);LaneUI.bindPicker(part);return
+  body.innerHTML='<div class="row who">'+ico('Type')+'<b>'+esc(part.source.title)+'</b><span class="dim">'+tc(part.d)+'</span></div>'+LaneUI.picker(part)+TypeUI.block(part)+FXUI.block(part)+Placement.block(part);
+  Placement.bind(part);TypeUI.bind(part);FXUI.bind(part);LaneUI.bindPicker(part);return
  }
  const media=selectedMedia();
  if(media?.source.adjustment){

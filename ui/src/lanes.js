@@ -64,6 +64,7 @@ const LaneModel=(()=>{
    if(name.trim()===label(doc,id))return {doc,id};
    lanes.names[id]=name.trim()
   }else return {error:'无法进行这项轨道操作'};
+  if([...doc.clips,...(doc.parts||[])].some(c=>c.typography?.subject&&c.typography.subject!=='v'&&!exists(next,c.typography.subject)))return {error:'请先解除文字的环绕绑定'};
   if([...doc.clips,...(doc.parts||[])].some(c=>[c.mix,c.titleMix].some(m=>m?.matte&&m.matte.lane!=='v'&&!exists(next,m.matte.lane))))return {error:'请先解除该轨的遮罩引用'};
   if(doc.stack){
    const all=['v',...lanes.video,...lanes.text];

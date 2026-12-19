@@ -46,8 +46,8 @@ function inspect(){
  }
  const part=Tracks.find(doc,trackUI.selection);
  if(Tracks.isTitle(part?.lane)&&mode!=='motion'){
-  body.innerHTML='<div class="row who">'+ico('Type')+'<b>'+esc(part.source.title)+'</b><span class="dim">'+tc(part.d)+'</span></div>'+LaneUI.picker(part)+FXUI.block(part)+Placement.block(part);
-  Placement.bind(part);FXUI.bind(part);LaneUI.bindPicker(part);return
+  body.innerHTML='<div class="row who">'+ico('Type')+'<b>'+esc(part.source.title)+'</b><span class="dim">'+tc(part.d)+'</span></div>'+LaneUI.picker(part)+TypeUI.block(part)+FXUI.block(part)+Placement.block(part);
+  Placement.bind(part);TypeUI.bind(part);FXUI.bind(part);LaneUI.bindPicker(part);return
  }
  const media=selectedMedia();
  if(media?.source.adjustment){

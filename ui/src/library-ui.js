@@ -56,7 +56,7 @@ function setTitle(s){
   if(active && !active.embedded && !s)doc.parts=doc.parts.filter(p=>p.id!==active.id);
   else {
    const source=active?.source||picture().c;
-   source.title=s;if(!s){delete source.titlePose;delete source.titleMix}
+   source.title=s;if(!s){delete source.titlePose;delete source.titleMix;delete source.typography}
   }
  },lane))dock('main')
 }

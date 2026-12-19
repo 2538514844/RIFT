@@ -17,7 +17,7 @@ const StackRender=(()=>{
   pools.set(scene,scratch);return scratch
  }
  function needed(project,main,overlays,titles){
-  return !!(project.stack||main.mix||overlays.some(p=>p.source.mix||p.source.adjustment)||titles.some(p=>p.source.titleMix))
+  return !!(project.stack||main.mix||overlays.some(p=>p.source.mix||p.source.adjustment)||titles.some(p=>p.source.titleMix||p.source.typography))
  }
  function replace(ctx,img){
   ctx.save();ctx.globalCompositeOperation='copy';ctx.drawImage(img,0,0);ctx.restore()
@@ -39,6 +39,7 @@ const StackRender=(()=>{
    ctx.rect(0,0,w*v.left/100,h);ctx.rect(w*(1-v.right/100),0,w*v.right/100,h);
    ctx.fill();ctx.restore();return
   }
+  if(kind==='space')return TypeRender.plane(ctx,v);
   const tmp=scratch.take();
   try{
    if(kind==='grade'){
@@ -80,7 +81,10 @@ const StackRender=(()=>{
   }
   function base(ctx,p,t,images,liveMotion){
    if(p.source.adjustment){ctx.drawImage(scene.canvas,0,0);return}
-   if(Tracks.isTitle(p.lane))return drawTitles(ctx,[p]);
+   if(Tracks.isTitle(p.lane)){
+    if(p.source.typography)return TypeRender.draw(ctx,p,t,project,assets,liveMotion);
+    return drawTitles(ctx,[p])
+   }
    const main=p.lane==='v',a=assets[p.source.asset],img=images[main?'main':p.lane]||a.img;
    if(!img?.width)return;
    const rect=main?mainBox(project,t,assets,liveMotion):overlayBox(project,t,assets,p,liveMotion);
@@ -114,10 +118,8 @@ const StackRender=(()=>{
   scene.save();scene.resetTransform();scene.fillStyle='#090b0d';scene.fillRect(0,0,w,h);
   const layer=scratch.take();
   try{
-   for(const lane of SceneFX.order(project)){
-    if(lane===until)break;
-    const p=items.get(lane);
-    if(!p||hidden.has(lane))continue;
+   for(const p of TypeRender.sequence(project,items,until)){
+    if(hidden.has(p.lane))continue;
     layer.clearRect(0,0,w,h);isolated(layer,p);
     const mix=SceneFX.read(p),m=mix.matte;
     if(m){

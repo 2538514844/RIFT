@@ -176,7 +176,7 @@ const EditModel=(()=>{
   const {source}=p;
   const part={id:T.nextId(doc),lane:added.id,bind:p.lane==='v'?p.id:p.bind,
    start:p.embedded||p.lane==='v'?0:source.start,d:p.d};
-  const fields=kind==='text'?['title','titlePose','titleMix']:['asset','sourceIn','gain','mask','pose','box','time','inheritMotion','mix','adjustment'];
+  const fields=kind==='text'?['title','titlePose','titleMix','typography']:['asset','sourceIn','gain','mask','pose','box','time','inheritMotion','mix','adjustment'];
   for(const key of fields)if(source[key]!==undefined)part[key]=structuredClone(source[key]);
   if(p.lane==='v'){part.pose??={};delete part.gain}
   const next={...added.doc,parts:[...(doc.parts||[]),part]};
@@ -249,6 +249,15 @@ const EditModel=(()=>{
   if(!mix.matte)delete updated[key].matte;
   return finish({...doc,schema:layers.version,[list]:doc[list].map(q=>q===p.source?updated:q)},p)
  }
- return {item,trim,remap,freeze,isolate,adjustment,compose,add,addText,splitPart,replace,extract,snapTo,duplicate}
+ function style(doc,ref,settings){
+  const p=item(doc,ref);
+  if(!p||!T.isTitle(p.lane)||T.locked(doc,p.lane))return error('请先选择未锁定的文字');
+  const list=p.embedded?'clips':'parts',source={...p.source};
+  if(settings)source.typography=structuredClone(settings);else delete source.typography;
+  const next={...doc,schema:layers.version,[list]:doc[list].map(q=>q===p.source?source:q)};
+  if(!layers.scene.validSource(source,next))return error('文字、字体、路径或空间参数无效');
+  return finish(next,p)
+ }
+ return {item,trim,remap,freeze,isolate,adjustment,compose,style,add,addText,splitPart,replace,extract,snapTo,duplicate}
 })();
 if(typeof module!=='undefined')module.exports=EditModel;

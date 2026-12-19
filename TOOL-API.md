@@ -284,3 +284,9 @@ SceneFX.specs 新增 camera、shake、impact、motion、direction、radial、zoo
 - motion 的时间跨度为 shutter / 360 × strength / 100 帧，按快门中点等距采样 2～32 次，片段边界钳制。合成时包含本层运镜与它前面的镜头变换，未使用画面高斯模糊。静止和 0 强度保持当前姿态清晰。镜像开关以 0 和 1 表示。
 - shake 支持 x、y、rot、frequency、seed、decay、duration。impact 支持 zoom、x、y、rot、attack、bounce、duration。随机值由种子和局部时间决定，不依赖播放方向。
 - echo 的 count 为 1～6，step 为 1～90 帧，amount、decay、x、y 控制残影强度、衰减与拖尾位移。遇到片段起点停止。历史图像不递归产生新残影，同时解码的去重视频帧限制为 9600 万像素。
+
+## 混剪 6 · 文字和空间
+
+- 文字片段可选 typography。Typography.create() 生成完整值。EditModel.style(doc,ref,settings) 返回草稿，传 null 恢复普通标题。字体名称仅供本机 Canvas，不能加载外部字体。文字颜色、不透明度和整段变换沿用 titlePose。字距、描边、阴影、字体、进场、轨道、轴旋转和锚点范围见 Typography.fields。chars 按字素索引存储 Typography.letter() 的值，索引从 0 起。切割后使用 offset 延续动画。
+- layout 支持 line、path 和 orbit。path 是四个工程像素坐标对构成的三次曲线，按弧长放置并匹配切线角。orbit 的 radiusX、radiusY 为半径，tilt 倾角，speed 度每秒，direction 为 1 或 −1，angle 起始角。subject 留空时使用文字位置，绑定 v 或某条画面轨时在出现该层的区间跟随其当前蒙版中心或构图中心。环绕前后两半按实际深度分开，分别合成在主体后方和前方。
+- space 是任意画面或调整层可用的特效，rx、ry、rz、depth、perspective、ax、ay、az 可逐项动画。Z 增大表示靠近观察者。透视平面对目标像素反向求交并双线性取样，近裁面保留 4% 焦距。

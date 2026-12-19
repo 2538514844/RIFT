@@ -97,7 +97,7 @@ function createTrackUI(){
   mutate(()=>{
    if(p.lane==='m')Layers.removeMark(doc,p.id);
    else if(!p.embedded)doc.parts=doc.parts.filter(q=>q.id!==p.id);
-   else if(p.lane==='t'){p.source.title='';delete p.source.titlePose;delete p.source.titleMix}
+   else if(p.lane==='t'){p.source.title='';delete p.source.titlePose;delete p.source.titleMix;delete p.source.typography}
    else {p.source.keys={};p.source.fx='';p.source.ease='smooth'}
    selected=null
   },laneOf(p));
