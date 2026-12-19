@@ -75,7 +75,8 @@ function showAsset(i){
  else $('imagePreview').src=a.src;
  if(!audio){
   html('mediaActions','<button class="accent" id="startAsset">用它开始剪辑</button>'+
-   '<p>替换整条时间轴，保留素材库，可撤销。</p>'+entry('appendAsset','Plus','追加到末尾'));
+   '<p>替换整条时间轴，保留素材库，可撤销。</p>'+entry('appendAsset','Plus','追加到末尾')+entry('overlayAsset','Layers3','在播放头添加叠画'));
+  click('overlayAsset',()=>addLayer(i,'ov'));
   click('startAsset',()=>startWith(i));
   click('appendAsset',()=>{closeDlg();append(i)})
  }
@@ -85,13 +86,15 @@ function showAsset(i){
 function mediaCard(item,i){
  const a=pool[i],audio=a.kind==='audio',video=a.kind==='video',imported=i>=8;
  const c=doc.clips.find(v=>v.asset===i);
- item.className='asset';item.tabIndex=0;item.dataset.asset=i;item.draggable=!a.file;
+ item.className='asset';item.tabIndex=0;item.dataset.asset=i;item.draggable=!audio;
  if(imported)item.style.order=-1;
+ const ext=a.file?.type?.split('/')[1];
+ const suffix=ext?'.'+({quicktime:'mov',mpeg:'mp3','x-wav':'wav'}[ext]||ext):'';
  const iconName=audio?'Music2':video?'Film':'Image';
  item.innerHTML='<div class="thumb">'+(audio?'<div class="sound-card">'+ico('AudioLines')+'</div>':'<img draggable="false">')+
   ico(iconName)+'<span class="length">'+tc(a.frames||c?.d||90).slice(3)+'</span>'+
   (audio?'':'<button title="追加到末尾">'+ico('Plus')+'</button>')+'</div>'+
-  '<div class="name">'+esc(a.name)+'</div>'+
+  '<div class="name">'+esc(a.name+suffix)+'</div>'+
   (imported?'<button class="asset-info" title="素材详情与移除">详情</button>':'');
  if(!audio)item.querySelector('img').src=a.src;
  if(imported)item.querySelector('.asset-info').onclick=e=>{e.stopPropagation();showAsset(i)};

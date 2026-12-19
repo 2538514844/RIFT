@@ -2,6 +2,11 @@ function motionLabel(c){
  const pts=c.keys[prop]||Object.values(c.keys)[0]||[];
  return '<i>fx</i>'+esc(c.fx)+pts.map(([t])=>'<em style="left:'+clamp(t/(c.d-1)*100,3,97)+'%"></em>').join('')
 }
+function stripHTML(c,w,total){
+ const count=clamp(Math.round(w*c.d/total/76),1,16);
+ return '<div class="strip" data-src="'+c.asset+'" data-start="'+(c.sourceIn||0)+'" data-duration="'+c.d+'">'+
+  '<img draggable="false">'.repeat(count)+'</div>'
+}
 function timeline(){
  const total=span(doc),w=$('viewport').clientWidth*zoom,pct=d=>d/total*100+'%',style=(s,d)=>'left:'+pct(s)+';width:calc('+pct(d)+' - 2px)';
  let lanes='<div id="timecode" class="timecode"></div>',lines='',period=15;
@@ -17,16 +22,20 @@ function timeline(){
    if(!c.fx&&!Object.keys(c.keys).length&&proposal?.id===c.id){
     layer.fx+='<div class="clip fx"'+piece+motionLabel(live(c))+'</div>'
    }
-   const count=clamp(Math.round(w*c.d/total/76),1,16);
-   layer.v+='<div class="clip vid" draggable="true"'+piece+'<div class="strip" data-src="'+c.asset+'" data-start="'+(c.sourceIn||0)+'" data-duration="'+c.d+'">'+'<img draggable="false">'.repeat(count)+'</div><span class="vlabel">'+esc(pool[c.asset].name)+'</span><div class="handles"></div></div>';s+=c.d
+   layer.v+='<div class="clip vid" draggable="true"'+piece+stripHTML(c,w,total)+'<span class="vlabel">'+esc(pool[c.asset].name)+'</span><div class="handles"></div></div>';s+=c.d
  }
- for(let [id,label,icon,color] of [['t','文字','Type','#c3abf2'],['fx','运镜','Spline','#a5b9ff'],['v','画面','Film','#d7dce6'],['a','音乐','AudioLines','#68dfbf']]){
+ const rows=[['t','文字','Type','#c3abf2'],['fx','运镜','Spline','#a5b9ff'],['v','画面','Film','#d7dce6'],['a','音乐','AudioLines','#68dfbf']];
+ if(doc.schema==='rift-ui/0.5')rows.splice(2,0,['ov','叠画','Layers3','#ffc281']);
+ const sizing={v:'minmax(40px,1.82fr)',fx:'minmax(29px,1.17fr)',t:'minmax(26px,1fr)'};
+ $('arrange').style.setProperty('--rows','var(--ruler) '+rows.map(([lane])=>sizing[lane]||'minmax(32px,1.4fr)').join(' '));
+ $('arrange').style.setProperty('--track-min',(40+rows.length*32)+'px');
+ for(let [id,label,icon,color] of rows){
    let h=id==='a'?doc.mute:doc.hide[id];
    lanes+='<div class="lane"><div class="row"><i style="color:'+color+'">'+ico(icon)+'</i><span>'+label+'</span></div><button data-hide="'+id+'" title="切换'+label+'">'+ico(id==='a'?(h?'VolumeX':'Volume2'):(h?'EyeOff':'Eye'))+'</button><button class="'+(doc.lock[id]?'on':'')+'" data-lock="'+id+'" title="锁定'+label+'">'+ico(doc.lock[id]?'LockKeyhole':'LockKeyholeOpen')+'</button></div>';
    shape+='<div data-lane="'+id+'" class="tr '+(h?'off':'')+'">'+layer[id]+'</div>'
  }
  const audio=Tracks.audioStart(doc);
- if(bpm&&w*BEAT/total>5)for(let t=audio;t<total;t+=BEAT)if(t>0)shape+='<i class="beat '+((t-audio)%60===0?'strong':'')+'" style="left:'+pct(t)+'"></i>';
+ if(doc.practice!==false&&bpm&&w*BEAT/total>5)for(let t=audio;t<total;t+=BEAT)if(t>0)shape+='<i class="beat '+((t-audio)%60===0?'strong':'')+'" style="left:'+pct(t)+'"></i>';
  shape+='<div class="playhead" id="ph"><b></b></div>';
  html('lanes',lanes);html('tracks',shape);$('tracks').style.width=zoom*100+'%';
  thumbnails.mount();
@@ -39,7 +48,7 @@ function timeline(){
  all('.vid').forEach(el=>{
    let id=Number(el.dataset.id);
    el.ondragstart=e=>{
-    if(blocked('v')||toolPanel.pending){e.preventDefault();return}
+    if(trimUI.dragging||blocked('v')||toolPanel.pending){e.preventDefault();return}
     stop();drag={id};e.dataTransfer.setData('text/plain','clip'+id);
     all('[data-owner="'+id+'"]').forEach(part=>part.classList.add('related'))
    };
@@ -48,32 +57,31 @@ function timeline(){
    el.ondragleave=()=>el.classList.remove('drop');
    el.ondrop=e=>{
      el.classList.remove('drop');if(!drag||drag.id===id)return;e.preventDefault();
-     const result=drag.asset!=null?null:Tracks.reorder(doc,drag.id,id);
+     const result=drag.asset!=null?EditModel.replace(doc,id,drag.asset,pool):Tracks.reorder(doc,drag.id,id);
      if(result?.error){drag=null;return tell(result.error)}
      mutate(()=>{
-      if(result)doc=result.doc;
-      else {
-       const c=doc.clips.find(c=>c.id===id);
-       c.asset=drag.asset;
-       delete c.sourceIn
-      }
-      f=result?result.start:Tracks.starts(doc).map.get(id);trackUI.selection=null;keySelection=null
+      doc=result.doc;
+      f=result.start??Tracks.starts(doc).map.get(id);trackUI.selection=null;keySelection=null
      },'v');drag=null
    }
  });
+ for(const row of all('[data-lane="ov"]')){
+  row.ondragover=e=>{if(drag?.asset!=null)e.preventDefault()};
+  row.ondrop=e=>{if(drag?.asset==null)return;e.preventDefault();addLayer(drag.asset,'ov',seekAt(e,true));drag=null}
+ }
  for(let e of all('.ruler'))pointer(e,ev=>{trackUI.select(null);stop();go(seekAt(ev,true))},ev=>go(seekAt(ev,true)));
  trackUI.mount();
  highlight();updateTime()
 }
 function filesFor(i){return pool[i].src}
 function seekAt(e,magnetic){
- const r=$('tracks').getBoundingClientRect(),a=(e.clientX-r.left)/r.width*span(doc),audio=Tracks.audioStart(doc),near=audio+Math.round((a-audio)/BEAT)*BEAT;
- return snap&&magnetic&&near>=audio&&Math.abs(a-near)*r.width/span(doc)<5?near:Math.floor(a)
+ const r=$('tracks').getBoundingClientRect(),a=(e.clientX-r.left)/r.width*span(doc);
+ return Math.floor(snap&&magnetic&&!e.altKey?EditModel.snapTo(doc,a,Math.min(5*span(doc)/r.width,10)):a)
 }
 function highlight(){
  all('.vid').forEach(el=>{
   const yes=+el.dataset.id===picture().c.id;
   el.classList.toggle('selected',yes);
-  el.querySelector('.handles').innerHTML=yes?'<i class="grip in"></i><i class="grip out"></i>':''
+  el.querySelector('.handles').innerHTML=yes?trimUI.handles:''
  })
 }

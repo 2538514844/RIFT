@@ -12,6 +12,10 @@
 
 主画面 `sourceIn` 是素材起始帧，工程帧通过 locate 得到片内 local 后，解码 `sourceIn + local`。以素材首个显示时间为零点。分割时右段 sourceIn 增加切点的片内偏移，播放头与工程时长不因分割改变。practice 为 false 时停用示例音乐。
 
+### 0.5.3 区间编辑
+
+`EditModel.trim(doc, {lane,id}, left, right, pool)` 的 left 和 right 是相对原始两端的整数偏移，正值向右。主画面 lane 为 v。叠画在 doc.parts，lane 为 ov，含 asset、可选 sourceIn 和原有绑定位置。独立部分按原轨时间放置，主画面编辑自动合拢。返回 {doc,item} 或 {error}，不写输入工程。`EditModel.add` 与 `splitPart` 采用相同约定。
+
 ## 工具定义
 
 `.rift-tool.json` 是 UTF-8 JSON。每个文件最多 64 KB，只声明一个动作。宿主根据参数顺序生成滑杆、数值框和开关。下面是一个可直接导入的例子。

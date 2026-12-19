@@ -36,6 +36,11 @@ function createVideoReader(){
 function videoSources(project,frame,assets){
  const {c,local}=locate(project,frame),asset=assets[c.asset],out=[];
  if(!project.hide.v&&asset.kind==='video')out.push({slot:'main',asset,frame:(c.sourceIn||0)+local});
+ const overlay=!project.hide.ov&&Tracks.active(project,'ov',frame);
+ if(overlay){
+  const source=assets[overlay.source.asset];
+  if(source.kind==='video')out.push({slot:'ov',asset:source,frame:overlay.source.sourceIn+frame-overlay.start})
+ }
  return out
 }
 function createFrameReader(){

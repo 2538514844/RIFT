@@ -1,0 +1,47 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {editor}=require('./browser.cjs');
+
+test('双轨剪辑 · 实际拖边、播放头裁剪、拼接、跨轨绑定和重开',async t=>{
+ const {el,evaluate,click,add,save,load,drag,jump,key}=await editor(t);
+ const state=()=>evaluate(()=>doc);
+ await add('clock.mov','clock.mp4','still.png');
+ await click('[data-asset="8"] .asset-info');await click('#startAsset');
+ const before=await state();
+ await drag('.vid .grip.in',30,{cancel:true});
+ assert.deepEqual(await state(),before);
+ await drag('.vid .grip.in',30);
+ assert.equal((await state()).clips[0].sourceIn,30);
+ assert.equal((await state()).clips[0].d,330);
+ await drag('.vid .grip.out',-15);
+ assert.equal((await state()).clips[0].d,315);
+ await key('Control+z');assert.equal((await state()).clips[0].d,330);
+ await key('Control+z');assert.deepEqual(await state(),before);
+ await click('[data-lock="v"]');await drag('.vid .grip.in',15);
+ assert.equal((await state()).clips[0].d,360);
+ await click('[data-lock="v"]');
+ await jump(40);await click('#trimStart');assert.equal((await state()).clips[0].sourceIn,40);
+ await jump(299);await click('#trimEnd');assert.equal((await state()).clips[0].d,300);
+ await click('[data-asset="9"] .asset-info');await click('#appendAsset');
+ await el('.vid[data-id="30"]').dragTo(el('.vid[data-id="1"]'));
+ assert.deepEqual((await state()).clips.map(c=>c.asset),[9,8]);
+ await jump(90);await click('[data-asset="8"] .asset-info');await click('#overlayAsset');
+ assert.equal((await state()).parts[0].start,90);
+ await drag('.overlay .grip.out',-270);
+ assert.equal((await state()).parts[0].d,90);
+ await el('#linkTarget').selectOption('30');
+ assert.equal((await state()).parts[0].bind,30);
+ await el('.vid[data-id="30"]').dragTo(el('.vid[data-id="1"]'));
+ assert.equal(await evaluate(()=>Tracks.active(doc,'ov',390).start),390);
+ await drag('.overlay',-10,{keys:['Alt']});
+ assert.equal((await state()).parts[0].start,380);
+ assert.equal((await state()).parts[0].bind,null);
+ await click('.overlay');await key('s');
+ assert.equal((await state()).parts.length,2);
+ assert.equal((await state()).parts[1].sourceIn,(await state()).parts[0].d);
+ await key('Control+z');await click('[data-hide="ov"]');
+ const expected=await state(),path=await save();
+ await load(path);assert.deepEqual(await state(),expected);
+ await click('.overlay');await key('Delete');assert.equal((await state()).parts.length,0);
+ await key('Control+z');assert.deepEqual(await state(),expected)
+});

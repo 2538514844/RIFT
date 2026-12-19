@@ -608,6 +608,20 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 #mediaActions button { width:100%; margin-bottom:6px; height:36px }
 .frame-number { display:flex; gap:4px; align-items:center; font-size:11px; color:var(--dim) }
 #jumpFrame { padding:2px 3px; border-radius:4px; color:var(--a); width:63px; font:12px var(--mono); background:var(--surface) }
+#arrange { overflow-y:auto; grid-template-rows:minmax(var(--track-min,168px),1fr) }
+#lanes,#tracks { grid-template-rows:var(--rows); padding-bottom:6px }
+#viewport { min-height:0 }
+.clip.overlay { background:#433325; box-shadow:inset 0 0 0 1px #755337 }
+.overlay .vlabel { color:#ffe4c2; display:flex; align-items:center; gap:4px }
+.clip .grip { top:0; bottom:0; width:8px; max-width:32%; background:#63eacc88; cursor:ew-resize; touch-action:none }
+.clip .grip:after { content:''; position:absolute; width:2px; left:calc(50% - 1px); top:32%; bottom:32%; background:#f0fffa; border-radius:3px }
+.clip .grip:hover { background:#29bd98 }
+.handles,.part-handles { position:absolute; inset:0; pointer-events:none }
+.handles .grip,.part-handles .grip { pointer-events:auto }
+.cut-block .bt { margin-bottom:6px }
+.cut-block .dim { color:var(--dim); font-size:11px }
+.split-actions { gap:8px }
+.split-actions button { flex:1; font-size:12px }
 </style>
 </head>
 <body>
@@ -688,7 +702,7 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
   </div>
   <div id="arrange"><div id="lanes"></div><div id="viewport"><div id="tracks"></div></div></div>
 </section>
-<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.2</span></span></footer>
+<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.3</span></span></footer>
 <nav class="mobile" id="mob"><button data-dock="left"><i data-i="Film"></i>素材</button><button data-dock="main" class="active"><i data-i="Layers3"></i>剪辑</button><button data-dock="right"><i data-i="SlidersHorizontal"></i>属性</button><button data-dock="agent"><i data-i="Sparkles"></i>AI</button></nav>
 </main>
 <div id="partTip" hidden></div>
@@ -840,7 +854,8 @@ const glyphs = {
 <script>
 // Timeline positions are either project frames (bind=null) or offsets from a stable picture ID.
 const TrackModel=(()=>{
- const labels={t:'文字',fx:'运镜',a:'音乐',m:'标记'};
+ const labels={v:'画面',t:'文字',fx:'运镜',ov:'叠画',a:'音乐',m:'标记'};
+ const isMedia=lane=>lane==='ov';
  const locked=(doc,lane)=>doc.lock[lane==='m'?'a':lane];
  function starts(doc) {
   let time=0;
@@ -885,7 +900,7 @@ const TrackModel=(()=>{
    end[p.lane]=p.start+p.d;
   }
  }
- function validate(doc,ids,validCurves) {
+ function validate(doc,ids,validCurves,validMedia) {
   const position=p=>p && typeof p==='object' && !Array.isArray(p) && Number.isSafeInteger(p.start)
    && (p.bind===null || ids.has(p.bind));
   if(doc.music!==undefined && !position(doc.music))return false;
@@ -896,7 +911,8 @@ const TrackModel=(()=>{
   for(const p of doc.parts||[]){
    if(!position(p)||!Number.isSafeInteger(p.id)||p.id<=0||p.id>1e9||seen.has(p.id)||
      !Number.isInteger(p.d)||p.d<3||p.d>18000)return false;
-   if(p.lane==='t'){if(typeof p.title!=='string'||!p.title)return false}
+   if(isMedia(p.lane)){if(doc.schema!=='rift-ui/0.5'||!validMedia(p))return false}
+   else if(p.lane==='t'){if(typeof p.title!=='string'||!p.title)return false}
    else if(p.lane!=='fx' || typeof p.fx!=='string'||!validCurves(p))return false;
    seen.add(p.id);
   }
@@ -928,6 +944,8 @@ const TrackModel=(()=>{
   else if(p.lane==='m'){
    next.marks=doc.marks.slice();
    next.marks[id]=bind===null?start:pos;
+  }else if(isMedia(p.lane)){
+   next.parts=doc.parts.map(part=>part===p.source?{...part,...pos}:part)
   }else{
    if(p.embedded && doc.parts?.length>=480)return {error:'已达到独立元素上限'};
    if(p.embedded)id=nextId(doc);
@@ -967,7 +985,7 @@ const TrackModel=(()=>{
    if(p?.bind===left && p.start>=cut){p.bind=right;p.start-=cut}
   }
  }
- return {items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
+ return {isMedia,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
 })();
 if(typeof module!=='undefined')module.exports=TrackModel;
 
@@ -1056,7 +1074,7 @@ function patched(c,p){return !p||p.id!==c.id?c:{...c,fx:'AI · '+PARAMS[p.k][0],
 // Validate JSON before building a project. Unknown media and invalid key orders are rejected.
 function validate(doc,assets){
  const isRecord=o=>o!==null&&typeof o==='object'&&!Array.isArray(o);
- const flags=o=>isRecord(o)&&Object.entries(o).every(([n,v])=>['t','v','fx','a'].includes(n)&&typeof v==='boolean');
+ const flags=o=>isRecord(o)&&Object.entries(o).every(([n,v])=>['t','v','fx','a','ov'].includes(n)&&typeof v==='boolean');
  if(!isRecord(doc)||typeof doc.mute!=='boolean'||!flags(doc.lock)||!flags(doc.hide))return false;
  if(!['rift-ui/0.1','rift-ui/0.3.1','rift-ui/0.5'].includes(doc.schema)||doc.fps!==FPS||!Array.isArray(doc.clips)||!doc.clips.length||doc.clips.length>120||!Array.isArray(doc.marks)||!doc.lock||!doc.hide||!Array.isArray(assets)||assets.length>24)return false;
  const modern=doc.schema==='rift-ui/0.5';
@@ -1068,14 +1086,17 @@ function validate(doc,assets){
      !Number.isSafeInteger(a.bytes)||a.bytes<1||a.bytes>1024**3||typeof a.type!=='string'||a.type.length>256)return false;
   }else if(typeof a.src!=='string'||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(a.src))return false;
  }
+ function validMedia(c){
+  if(!Number.isInteger(c.asset)||c.asset<0||c.asset>=8+assets.length)return false;
+  const source=assets[c.asset-8];
+  if(source?.kind==='audio')return false;
+  if(source?.kind==='video')return Number.isInteger(c.sourceIn)&&c.sourceIn>=0&&c.sourceIn+c.d<=source.frames;
+  return c.sourceIn===undefined
+ }
  let ids=new Set;
  for(let c of doc.clips){
   if(!isRecord(c)||c.lane!==undefined||c.id>1e9||!Number.isSafeInteger(c.id)||c.id<=0||ids.has(c.id)||!Number.isInteger(c.d)||c.d<3||c.d>18000||!Number.isInteger(c.asset)||c.asset<0||c.asset>=8+assets.length||typeof c.title!=='string'||typeof c.fx!=='string')return false;
-  const source=assets[c.asset-8];
-  if(source?.kind==='audio')return false;
-  if(source?.kind==='video'){
-   if(!Number.isInteger(c.sourceIn??0)||(c.sourceIn??0)<0||(c.sourceIn??0)+c.d>source.frames)return false;
-  }else if(c.sourceIn!==undefined)return false;
+  if(!validMedia(c))return false;
   ids.add(c.id);
   if(!validCurves(c))return false;
  }
@@ -1087,7 +1108,7 @@ function validate(doc,assets){
   }
   return true;
  }
- return span(doc)<=18000&&doc.marks.length<20000&&Tracks.validate(doc,ids,validCurves)
+ return span(doc)<=18000&&doc.marks.length<20000&&Tracks.validate(doc,ids,validCurves,validMedia)
 }
 if(typeof module!=='undefined')module.exports={seed,at,put,cutClip,suggest,patched,locate,span,validate,tc,PARAMS}
 
@@ -2206,7 +2227,8 @@ function showAsset(i){
  else $('imagePreview').src=a.src;
  if(!audio){
   html('mediaActions','<button class="accent" id="startAsset">用它开始剪辑</button>'+
-   '<p>替换整条时间轴，保留素材库，可撤销。</p>'+entry('appendAsset','Plus','追加到末尾'));
+   '<p>替换整条时间轴，保留素材库，可撤销。</p>'+entry('appendAsset','Plus','追加到末尾')+entry('overlayAsset','Layers3','在播放头添加叠画'));
+  click('overlayAsset',()=>addLayer(i,'ov'));
   click('startAsset',()=>startWith(i));
   click('appendAsset',()=>{closeDlg();append(i)})
  }
@@ -2216,13 +2238,15 @@ function showAsset(i){
 function mediaCard(item,i){
  const a=pool[i],audio=a.kind==='audio',video=a.kind==='video',imported=i>=8;
  const c=doc.clips.find(v=>v.asset===i);
- item.className='asset';item.tabIndex=0;item.dataset.asset=i;item.draggable=!a.file;
+ item.className='asset';item.tabIndex=0;item.dataset.asset=i;item.draggable=!audio;
  if(imported)item.style.order=-1;
+ const ext=a.file?.type?.split('/')[1];
+ const suffix=ext?'.'+({quicktime:'mov',mpeg:'mp3','x-wav':'wav'}[ext]||ext):'';
  const iconName=audio?'Music2':video?'Film':'Image';
  item.innerHTML='<div class="thumb">'+(audio?'<div class="sound-card">'+ico('AudioLines')+'</div>':'<img draggable="false">')+
   ico(iconName)+'<span class="length">'+tc(a.frames||c?.d||90).slice(3)+'</span>'+
   (audio?'':'<button title="追加到末尾">'+ico('Plus')+'</button>')+'</div>'+
-  '<div class="name">'+esc(a.name)+'</div>'+
+  '<div class="name">'+esc(a.name+suffix)+'</div>'+
   (imported?'<button class="asset-info" title="素材详情与移除">详情</button>':'');
  if(!audio)item.querySelector('img').src=a.src;
  if(imported)item.querySelector('.asset-info').onclick=e=>{e.stopPropagation();showAsset(i)};
@@ -2281,6 +2305,11 @@ function createVideoReader(){
 function videoSources(project,frame,assets){
  const {c,local}=locate(project,frame),asset=assets[c.asset],out=[];
  if(!project.hide.v&&asset.kind==='video')out.push({slot:'main',asset,frame:(c.sourceIn||0)+local});
+ const overlay=!project.hide.ov&&Tracks.active(project,'ov',frame);
+ if(overlay){
+  const source=assets[overlay.source.asset];
+  if(source.kind==='video')out.push({slot:'ov',asset:source,frame:overlay.source.sourceIn+frame-overlay.start})
+ }
  return out
 }
 function createFrameReader(){
@@ -2414,6 +2443,15 @@ function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
   ctx.drawImage(im,(w-x)/2,(h-y)*(decoded.main ? .5 : c.asset===5 ? .68 : .51),x,y);
   ctx.restore()
  }
+ const overlay=!plain&&!hide.ov&&Tracks.active(project,'ov',frame);
+ if(overlay){
+  const img=decoded.ov||assets[overlay.source.asset].img;
+  if(img?.width){
+   const ratio=Math.min(w*.32/img.width,h*.32/img.height);
+   const ow=img.width*ratio,oh=img.height*ratio;
+   ctx.drawImage(img,w*.96-ow,h*.96-oh,ow,oh)
+  }
+ }
  const title=!plain&&!hide.t&&titleAt(project,frame);
  if(title){
   ctx.font='600 '+w*60/1280+'px Arial, sans-serif';
@@ -2449,8 +2487,9 @@ const Movie=(()=>{
    throw new ExportError('当前设备无法编码这种视频，请换用'+(format==='webm'?' MP4':' WebM')+' 或降低分辨率。');
   if(volume&&!await M.canEncodeAudio(preset.audio,{sampleRate,numberOfChannels:1,quality:audioConfig.quality}))
    throw new ExportError('当前设备不支持这种音频编码，请换用 MOV 或关闭声音。');
-  if(!project.hide.v){
-   for(const id of new Set(project.clips.map(c=>c.asset))){
+  {
+   const main=project.hide.v?[]:project.clips,overlay=project.hide.ov?[]:(project.parts||[]).filter(p=>p.lane==='ov');
+   for(const id of new Set(main.concat(overlay).map(c=>c.asset))){
     signal.throwIfAborted();
     if(assets[id].kind==='video')continue;
     try{await assets[id].img.decode()}
@@ -2582,7 +2621,7 @@ function createTrackUI(){
  const matches=(el,p)=>p && el.dataset.part===p.lane && +el.dataset.id===p.id;
  const laneOf=p=>p.lane==='m'?'a':p.lane;
  function layers(total,w,pct,style){
-  const out={m:'',a:'',t:'',fx:'',v:''};
+  const out={m:'',a:'',t:'',fx:'',v:'',ov:''};
   for(const p of Tracks.items(doc).sort((a,b)=>a.start-b.start)){
    const linked=p.bind!==null;
    const attrs=' data-part="'+p.lane+'" data-id="'+p.id+'"'+(linked?' data-owner="'+p.bind+'"':'')+
@@ -2595,6 +2634,9 @@ function createTrackUI(){
     out.a='<div class="clip sound"'+attrs+' style="left:'+pct(start)+'">'+
      Music.wave(duration,w*duration/total,Math.max(0,-p.start))+
      '<span>'+chain+ico('Music2')+'Night Ride · 120 BPM'+(p.start<0?' · 提前 '+(-p.start)+' 帧':'')+'</span></div>';
+   }else if(p.lane==='ov'){
+    out.ov+='<div class="clip overlay"'+attrs+' style="'+style(p.start,p.d)+'">'+
+     stripHTML(p.source,w,total)+'<span class="vlabel">'+chain+esc(pool[p.source.asset].name)+'</span></div>';
    }else{
     const text=p.lane==='t';
     const content=text?esc(p.source.title):'<span class="fx-content">'+motionLabel(live(p.source))+'</span>';
@@ -2604,22 +2646,27 @@ function createTrackUI(){
   return out;
  }
  function select(part){
+  const wasMedia=selected&&Tracks.isMedia(selected.lane);
   selected=ref(part);
   const p=currentPart();
   if(!p)selected=null;
   $('bottom').classList.toggle('editing-part',!!p);
   toggle('partControls',!!p);
   const linked=p?.bind!=null;
-  set('partLabel',p?Tracks.labels[p.lane]+' · '+p.start+' 帧':'选中文字、运镜或音乐可绑定画面');
+  set('partLabel',p?Tracks.labels[p.lane]+' · '+p.start+' 帧':'选中元素可裁剪、移动或绑定画面');
   set('hint',p?'横拖独立移动 · 拖到画面上绑定 · Shift 拖动保留绑定':'文字、运镜、音乐和标记可横拖 · 拖到画面上即可绑定');
   $('cutDelete').disabled=!!proposal||p?.lane==='a'||(!p&&doc.clips.length===1);
   $('cutDelete').title=p?(p.lane==='a'?'练习音乐可静音（M）':'删除所选'+Tracks.labels[p.lane]):'删除选中片段并合拢（Delete）';
   $('cutDelete').setAttribute('aria-label',$('cutDelete').title);
   all('[data-part]').forEach(el=>{
    el.classList.toggle('picked',!!matches(el,p));
+   el.querySelector('.part-handles')?.remove();
+   if(matches(el,p)&&!['m','a'].includes(p.lane)&&!gesture)
+    el.insertAdjacentHTML('beforeend','<div class="part-handles">'+trimUI.handles+'</div>');
    el.classList.toggle('related',linked && +el.dataset.owner===p.bind);
   });
   all('.vid').forEach(el=>el.classList.toggle('owner',linked && +el.dataset.id===p.bind));
+  if(wasMedia&&!Tracks.isMedia(p?.lane)&&panel==='controls')inspect();
   if(!p)return;
   html('linkPart',ico(linked?'Unlink':'Link2')+(linked?'解绑':'绑定'));
   $('linkPart').title=linked?'解绑并保持当前时间':'绑定到播放头所在画面';
@@ -2692,12 +2739,7 @@ function createTrackUI(){
   let start=p.start+Math.round(dx*ratio);
   if(target)start=Tracks.starts(doc).map.get(+target.dataset.id);
   else if(snap && !e.altKey){
-   const audio=Tracks.audioStart(doc),near=audio+Math.round((start-audio)/BEAT)*BEAT;
-   const choices=[...Tracks.starts(doc).map.values(),total];
-   if(p.lane!=='a' && near>=audio)choices.push(near);
-   if(p.lane==='t'||p.lane==='fx')choices.push(...choices.map(t=>t-p.d));
-   const closest=choices.reduce((a,b)=>Math.abs(a-start)<=Math.abs(b-start)?a:b);
-   if(Math.abs(closest-start)<5*ratio)start=closest;
+   start=EditModel.snapTo(doc,start,Math.min(5*ratio,10),p,['m','a'].includes(p.lane)?0:p.d);
   }
   const delta=start-p.start,bind=target?+target.dataset.id:e.shiftKey||delta===0?p.bind:null;
   g.result=Tracks.place(doc,p,start,bind);
@@ -2731,7 +2773,7 @@ function createTrackUI(){
   }
   go(frame);
   if(p.lane==='t'){tab='text';library()}
-  if(p.lane==='fx'){panel='controls';inspect();buttons()}
+  if(p.lane==='fx'||Tracks.isMedia(p.lane)){panel='controls';inspect();buttons()}
   select(p);
  }
  function cancel(){
@@ -2789,6 +2831,240 @@ if(typeof module!=='undefined')module.exports=createHistory;
 
 </script>
 <script>
+// Non-destructive range edits. left and right are offsets from the old edges.
+const EditModel=(()=>{
+ const T=typeof module!=='undefined'?require('./tracks.js'):Tracks;
+ const model=typeof module!=='undefined'?require('./model.js'):{at,span};
+ const error=message=>({error:message});
+ function item(doc,ref){
+  if(ref?.lane!=='v')return T.find(doc,ref);
+  const c=doc.clips.find(c=>c.id===ref.id);
+  if(c)return {...ref,source:c,d:c.d,start:T.starts(doc).map.get(c.id)}
+ }
+ function curves(c,left,d){
+  const keys={};
+  for(const [k,points] of Object.entries(c.keys)){
+   if(!points.length)continue;
+   const pts=points.filter(([t])=>t>=left&&t<left+d).map(([t,v])=>[t-left,v]);
+   if(left>points[0][0]&&pts[0]?.[0]!==0)pts.unshift([0,model.at(c,k,left)]);
+   if(left+d-1<points.at(-1)[0]&&pts.at(-1)?.[0]!==d-1)pts.push([d-1,model.at(c,k,left+d-1)]);
+   keys[k]=pts
+  }
+  return keys
+ }
+ function finish(doc,ref){
+  const issue=T.conflict(doc);
+  if(issue)return error(issue);
+  return {doc,item:item(doc,ref)}
+ }
+ function trim(doc,ref,left,right,assets){
+  const p=item(doc,ref);
+  if(!p||['a','m'].includes(p.lane))return error('请重新选择片段');
+  if(T.locked(doc,p.lane))return error(T.labels[p.lane]+'轨已锁定');
+  if(!Number.isInteger(left)||!Number.isInteger(right))return error('裁剪需要整数帧');
+  if(!left&&!right)return {doc,item:p};
+  const source=p.source,d=p.d+right-left,main=p.lane==='v';
+  if(d<3||d>18000)return error('片段需保留 3 到 18000 帧');
+  if(main&&model.span(doc)+d-p.d>18000)return error('工程最长 10 分钟');
+  const next={...doc},clip={...source,d};
+  if(main||T.isMedia(p.lane)){
+   const asset=assets[source.asset];
+   if(!asset)return error('找不到素材');
+   if(asset.frames){
+    clip.sourceIn=(source.sourceIn||0)+left;
+    if(clip.sourceIn<0||clip.sourceIn+d>asset.frames)return error('已到素材边界')
+   }
+  }
+  if((main||p.lane==='fx')&&source.keys){
+   clip.keys=curves(source,left,d);
+   if(Object.values(clip.keys).some(a=>a.length>5000))return error('关键帧过多，请先减少选点')
+  }
+  if(main){
+   next.clips=doc.clips.map(c=>c===source?clip:c);
+   const before=T.starts(doc).map,after=T.starts(next).map;
+   for(const q of T.items(doc)){
+    if(q.bind!==null&&T.locked(doc,q.lane)&&((q.embedded&&q.bind===p.id)||before.get(q.bind)!==after.get(q.bind)))
+     return error('绑定的'+T.labels[q.lane]+'已锁定')
+   }
+  }else if(p.embedded){
+   if(doc.parts?.length>=480)return error('独立元素已满');
+   const id=T.nextId(doc);
+   const content=p.lane==='t'?{title:source.title}:{keys:clip.keys,ease:clip.ease,fx:clip.fx};
+   const clear=p.lane==='t'?{title:''}:{keys:{},fx:'',ease:'smooth'};
+   next.clips=doc.clips.map(c=>c===source?{...c,...clear}:c);
+   next.parts=[...(doc.parts||[]),{id,bind:p.bind,start:left,lane:p.lane,d,...content}];
+   if(doc.schema==='rift-ui/0.1')next.schema='rift-ui/0.3.1';
+   return finish(next,{id,lane:p.lane})
+  }else{
+   clip.start+=left;
+   next.parts=doc.parts.map(c=>c===source?clip:c)
+  }
+  return finish(next,ref)
+ }
+ function add(doc,assets,asset,lane,start){
+  const a=assets[asset];
+  if(!T.isMedia(lane)||!a||a.kind==='audio')return error('请选择视频或图片');
+  if(doc.lock[lane])return error(T.labels[lane]+'轨已锁定');
+  if(doc.parts?.length>=480)return error('独立元素已满');
+  let end=model.span(doc);
+  for(const p of T.items(doc,false))if(p.lane===lane&&p.start>=start)end=Math.min(end,p.start);
+  const d=Math.min(a.frames||90,end-start);
+  if(!Number.isInteger(start)||start<0||d<3)return error('请在空白处预留至少 3 帧');
+  const part={id:T.nextId(doc),asset,lane,start,d,bind:null};
+  if(a.frames)part.sourceIn=0;
+  return finish({...doc,schema:'rift-ui/0.5',parts:[...(doc.parts||[]),part]},part)
+ }
+ function splitPart(doc,ref,frame){
+  const p=item(doc,ref);
+  if(!p||!T.isMedia(p.lane))return error('请选择音视频片段');
+  if(T.locked(doc,p.lane))return error(T.labels[p.lane]+'轨已锁定');
+  if(doc.parts.length>=480)return error('独立元素已满');
+  const cut=frame-p.start;
+  if(!Number.isInteger(cut)||cut<3||p.d-cut<3)return error('切点两边各需保留至少 3 帧');
+  const left={...p.source,d:cut},right={...p.source,id:T.nextId(doc),d:p.d-cut,start:p.source.start+cut};
+  if(right.sourceIn!==undefined)right.sourceIn+=cut;
+  return finish({...doc,parts:doc.parts.flatMap(c=>c===p.source?[left,right]:[c])},right)
+ }
+ function replace(doc,id,asset,assets){
+  const c=doc.clips.find(c=>c.id===id),a=assets[asset];
+  if(!c||!a||a.kind==='audio'||doc.lock.v)return error('画面不可替换');
+  if(a.frames&&a.frames<c.d)return error('素材短于目标片段，请先缩短片段');
+  const updated={...c,asset};
+  if(a.frames)updated.sourceIn=0;else delete updated.sourceIn;
+  return finish({...doc,clips:doc.clips.map(clip=>clip===c?updated:clip)},{lane:'v',id})
+ }
+ function snapTo(doc,frame,tolerance,ref,d=0){
+  const {map,total}=T.starts(doc);
+  const points=[...map.values(),total];
+  for(const p of T.items(doc)){
+   if(p.id===ref?.id&&p.lane===ref.lane)continue;
+   if(p.lane==='m')points.push(p.start);
+   if(T.isMedia(p.lane))points.push(p.start,p.start+p.d)
+  }
+  const audio=T.audioStart(doc);
+  for(const edge of [frame,frame+d]){
+   const beat=audio+Math.round((edge-audio)/15)*15;
+   if(doc.practice!==false&&ref?.lane!=='a'&&beat>=audio&&beat<total)points.push(beat)
+  }
+  if(d)points.push(...points.map(t=>t-d));
+  const nearest=points.reduce((a,b)=>Math.abs(a-frame)<=Math.abs(b-frame)?a:b);
+  return Math.abs(nearest-frame)<tolerance?nearest:frame
+ }
+ return {item,trim,add,splitPart,replace,snapTo}
+})();
+if(typeof module!=='undefined')module.exports=EditModel;
+
+</script>
+<script>
+// Handles are delegated so re-rendering a track never retains stale selection state.
+function createTrimUI(){
+ let gesture=null;
+ const tracks=$('tracks');
+ const handles='<i class="grip in" title="拖动调整开头"></i><i class="grip out" title="拖动调整结尾"></i>';
+ function apply(result,edge){
+  if(result.error)return tell(result.error);
+  if(result.doc===doc)return;
+  const {item:p}=result;
+  mutate(()=>{
+   doc=result.doc;
+   trackUI.selection=p.lane==='v'?null:p;
+   keySelection=null;
+   f=p.start+(edge==='in'?0:p.d-1)
+  },p.lane)
+ }
+ function begin(e){
+  const grip=e.target.closest('.grip');
+  if(!grip||e.button!==0)return;
+  e.stopPropagation();e.preventDefault();
+  if(gesture||blocked()||toolPanel.pending)return;
+  const el=grip.closest('.clip');
+  const p=EditModel.item(doc,{id:+el.dataset.id,lane:el.dataset.part||'v'});
+  if(!p||blocked(p.lane))return;
+  stop();
+  gesture={el,p,id:e.pointerId,x:e.clientX,scroll:$('viewport').scrollLeft,
+   ratio:span(doc)/tracks.getBoundingClientRect().width,edge:grip.classList.contains('in')?'in':'out',
+   left:el.style.left,width:el.style.width};
+  tracks.setPointerCapture(e.pointerId)
+ }
+ function move(e){
+  if(!gesture||gesture.id!==e.pointerId)return;
+  const g=gesture,{el,p,ratio}=g,head=g.edge==='in',old=p.start+(head?0:p.d);
+  const x=e.clientX-g.x+$('viewport').scrollLeft-g.scroll;
+  let pos=old+Math.round(x*ratio);
+  if(snap&&!e.altKey)pos=EditModel.snapTo(doc,pos,Math.min(5*ratio,10),p);
+  const delta=pos-old;
+  if(g.last===delta)return;
+  g.last=delta;
+  const result=g.result=EditModel.trim(doc,p,head?delta:0,head?0:delta,pool);
+  const tip=$('partTip');
+  tip.hidden=false;
+  tip.classList.toggle('invalid',!!result.error);
+  el.classList.toggle('part-error',!!result.error);
+  set('partTip',result.error||(head?'开头':'结尾')+' '+(delta>=0?'+':'')+delta+' 帧 · 时长 '+result.item.d+' 帧');
+  tip.style.left=clamp(e.clientX-tip.offsetWidth/2,4,innerWidth-tip.offsetWidth-4)+'px';
+  tip.style.top=el.getBoundingClientRect().top-tip.offsetHeight-6+'px';
+  if(result.error)return;
+  el.style.left=100*(p.start+(head?delta:0))/span(doc)+'%';
+  el.style.width='calc('+100*result.item.d/span(doc)+'% - 2px)';
+  paint(result.doc,result.item.start+(head?0:result.item.d-1))
+ }
+ function cancel(){
+  if(!gesture)return;
+  const {el,id,left,width}=gesture;
+  gesture=null;
+  if(tracks.hasPointerCapture(id))tracks.releasePointerCapture(id);
+  el.style.left=left;el.style.width=width;el.classList.remove('part-error');
+  $('partTip').hidden=true;paint()
+ }
+ function end(e){
+  if(!gesture||gesture.id!==e.pointerId)return;
+  move(e);const {result,edge}=gesture;
+  cancel();if(result)apply(result,edge)
+ }
+ tracks.addEventListener('pointerdown',begin,true);
+ tracks.addEventListener('pointermove',move);
+ tracks.addEventListener('pointerup',end);
+ tracks.addEventListener('lostpointercapture',e=>{if(gesture?.id===e.pointerId)cancel()});
+ tracks.addEventListener('pointercancel',cancel);
+ window.addEventListener('blur',cancel);
+ return {handles,apply,cancel,get dragging(){return !!gesture}}
+}
+function selectedMedia(){
+ const ref=trackUI.selection;
+ if(ref&&Tracks.isMedia(ref.lane))return EditModel.item(doc,ref);
+ return EditModel.item(doc,{lane:'v',id:picture().c.id})
+}
+function trimBlock(p){
+ const original=pool[p.source.asset],start=p.source.sourceIn||0;
+ return '<div class="block cut-block"><div class="row bt"><h3>'+Tracks.labels[p.lane]+'裁剪</h3>'+
+  '<span class="dim">'+(original.frames?'源 '+start+' – '+(start+p.d-1)+' 帧':'时长 '+p.d+' 帧')+'</span></div>'+
+  '<div class="row split-actions"><button class="subbtn" id="trimStart">从此帧开始</button>'+
+  '<button class="subbtn" id="trimEnd">到此帧结束</button></div></div>'
+}
+function bindTrim(p){
+ function trim(edge){
+  const local=f-p.start;
+  if(local<0||local>=p.d)return tell('请将播放头移入所选片段');
+  if(blocked(p.lane))return;
+  trimUI.apply(EditModel.trim(doc,p,edge==='in'?local:0,edge==='out'?local+1-p.d:0,pool),edge)
+ }
+ click('trimStart',()=>trim('in'));click('trimEnd',()=>trim('out'))
+}
+function addLayer(asset,lane,start=f){
+ const result=EditModel.add(doc,pool,asset,lane,start);
+ if(result.error)return tell(result.error);
+ if(blocked(lane)||toolPanel.pending)return;
+ closeDlg();
+ if(mutate(()=>{
+  doc=result.doc;trackUI.selection=result.item;f=start;panel='controls';keySelection=null
+ },lane)){
+  dock('main');
+  if(result.item.d<(pool[asset].frames||90))tell('已按轨道可用长度截取 '+result.item.d+' 帧')
+ }
+}
+
+</script>
+<script>
 function addImage(name,src){
  const img=new Image(),id=pool.length;
  pool.push({name,src,img});
@@ -2840,7 +3116,7 @@ function newPicture(asset,id){
   ...(source.kind==='video'?{sourceIn:0}:{})}
 }
 function startWith(asset){
- if(blocked('v','t','fx','a')||toolPanel.pending)return tell('请先处理预览或解锁轨道');
+ if(blocked(...Object.keys(doc.lock))||toolPanel.pending)return tell('请先处理预览或解锁轨道');
  const first=newPicture(asset,1);
  closeDlg();
  if(mutate(()=>{
@@ -2860,6 +3136,11 @@ function motionLabel(c){
  const pts=c.keys[prop]||Object.values(c.keys)[0]||[];
  return '<i>fx</i>'+esc(c.fx)+pts.map(([t])=>'<em style="left:'+clamp(t/(c.d-1)*100,3,97)+'%"></em>').join('')
 }
+function stripHTML(c,w,total){
+ const count=clamp(Math.round(w*c.d/total/76),1,16);
+ return '<div class="strip" data-src="'+c.asset+'" data-start="'+(c.sourceIn||0)+'" data-duration="'+c.d+'">'+
+  '<img draggable="false">'.repeat(count)+'</div>'
+}
 function timeline(){
  const total=span(doc),w=$('viewport').clientWidth*zoom,pct=d=>d/total*100+'%',style=(s,d)=>'left:'+pct(s)+';width:calc('+pct(d)+' - 2px)';
  let lanes='<div id="timecode" class="timecode"></div>',lines='',period=15;
@@ -2875,16 +3156,20 @@ function timeline(){
    if(!c.fx&&!Object.keys(c.keys).length&&proposal?.id===c.id){
     layer.fx+='<div class="clip fx"'+piece+motionLabel(live(c))+'</div>'
    }
-   const count=clamp(Math.round(w*c.d/total/76),1,16);
-   layer.v+='<div class="clip vid" draggable="true"'+piece+'<div class="strip" data-src="'+c.asset+'" data-start="'+(c.sourceIn||0)+'" data-duration="'+c.d+'">'+'<img draggable="false">'.repeat(count)+'</div><span class="vlabel">'+esc(pool[c.asset].name)+'</span><div class="handles"></div></div>';s+=c.d
+   layer.v+='<div class="clip vid" draggable="true"'+piece+stripHTML(c,w,total)+'<span class="vlabel">'+esc(pool[c.asset].name)+'</span><div class="handles"></div></div>';s+=c.d
  }
- for(let [id,label,icon,color] of [['t','文字','Type','#c3abf2'],['fx','运镜','Spline','#a5b9ff'],['v','画面','Film','#d7dce6'],['a','音乐','AudioLines','#68dfbf']]){
+ const rows=[['t','文字','Type','#c3abf2'],['fx','运镜','Spline','#a5b9ff'],['v','画面','Film','#d7dce6'],['a','音乐','AudioLines','#68dfbf']];
+ if(doc.schema==='rift-ui/0.5')rows.splice(2,0,['ov','叠画','Layers3','#ffc281']);
+ const sizing={v:'minmax(40px,1.82fr)',fx:'minmax(29px,1.17fr)',t:'minmax(26px,1fr)'};
+ $('arrange').style.setProperty('--rows','var(--ruler) '+rows.map(([lane])=>sizing[lane]||'minmax(32px,1.4fr)').join(' '));
+ $('arrange').style.setProperty('--track-min',(40+rows.length*32)+'px');
+ for(let [id,label,icon,color] of rows){
    let h=id==='a'?doc.mute:doc.hide[id];
    lanes+='<div class="lane"><div class="row"><i style="color:'+color+'">'+ico(icon)+'</i><span>'+label+'</span></div><button data-hide="'+id+'" title="切换'+label+'">'+ico(id==='a'?(h?'VolumeX':'Volume2'):(h?'EyeOff':'Eye'))+'</button><button class="'+(doc.lock[id]?'on':'')+'" data-lock="'+id+'" title="锁定'+label+'">'+ico(doc.lock[id]?'LockKeyhole':'LockKeyholeOpen')+'</button></div>';
    shape+='<div data-lane="'+id+'" class="tr '+(h?'off':'')+'">'+layer[id]+'</div>'
  }
  const audio=Tracks.audioStart(doc);
- if(bpm&&w*BEAT/total>5)for(let t=audio;t<total;t+=BEAT)if(t>0)shape+='<i class="beat '+((t-audio)%60===0?'strong':'')+'" style="left:'+pct(t)+'"></i>';
+ if(doc.practice!==false&&bpm&&w*BEAT/total>5)for(let t=audio;t<total;t+=BEAT)if(t>0)shape+='<i class="beat '+((t-audio)%60===0?'strong':'')+'" style="left:'+pct(t)+'"></i>';
  shape+='<div class="playhead" id="ph"><b></b></div>';
  html('lanes',lanes);html('tracks',shape);$('tracks').style.width=zoom*100+'%';
  thumbnails.mount();
@@ -2897,7 +3182,7 @@ function timeline(){
  all('.vid').forEach(el=>{
    let id=Number(el.dataset.id);
    el.ondragstart=e=>{
-    if(blocked('v')||toolPanel.pending){e.preventDefault();return}
+    if(trimUI.dragging||blocked('v')||toolPanel.pending){e.preventDefault();return}
     stop();drag={id};e.dataTransfer.setData('text/plain','clip'+id);
     all('[data-owner="'+id+'"]').forEach(part=>part.classList.add('related'))
    };
@@ -2906,33 +3191,32 @@ function timeline(){
    el.ondragleave=()=>el.classList.remove('drop');
    el.ondrop=e=>{
      el.classList.remove('drop');if(!drag||drag.id===id)return;e.preventDefault();
-     const result=drag.asset!=null?null:Tracks.reorder(doc,drag.id,id);
+     const result=drag.asset!=null?EditModel.replace(doc,id,drag.asset,pool):Tracks.reorder(doc,drag.id,id);
      if(result?.error){drag=null;return tell(result.error)}
      mutate(()=>{
-      if(result)doc=result.doc;
-      else {
-       const c=doc.clips.find(c=>c.id===id);
-       c.asset=drag.asset;
-       delete c.sourceIn
-      }
-      f=result?result.start:Tracks.starts(doc).map.get(id);trackUI.selection=null;keySelection=null
+      doc=result.doc;
+      f=result.start??Tracks.starts(doc).map.get(id);trackUI.selection=null;keySelection=null
      },'v');drag=null
    }
  });
+ for(const row of all('[data-lane="ov"]')){
+  row.ondragover=e=>{if(drag?.asset!=null)e.preventDefault()};
+  row.ondrop=e=>{if(drag?.asset==null)return;e.preventDefault();addLayer(drag.asset,'ov',seekAt(e,true));drag=null}
+ }
  for(let e of all('.ruler'))pointer(e,ev=>{trackUI.select(null);stop();go(seekAt(ev,true))},ev=>go(seekAt(ev,true)));
  trackUI.mount();
  highlight();updateTime()
 }
 function filesFor(i){return pool[i].src}
 function seekAt(e,magnetic){
- const r=$('tracks').getBoundingClientRect(),a=(e.clientX-r.left)/r.width*span(doc),audio=Tracks.audioStart(doc),near=audio+Math.round((a-audio)/BEAT)*BEAT;
- return snap&&magnetic&&near>=audio&&Math.abs(a-near)*r.width/span(doc)<5?near:Math.floor(a)
+ const r=$('tracks').getBoundingClientRect(),a=(e.clientX-r.left)/r.width*span(doc);
+ return Math.floor(snap&&magnetic&&!e.altKey?EditModel.snapTo(doc,a,Math.min(5*span(doc)/r.width,10)):a)
 }
 function highlight(){
  all('.vid').forEach(el=>{
   const yes=+el.dataset.id===picture().c.id;
   el.classList.toggle('selected',yes);
-  el.querySelector('.handles').innerHTML=yes?'<i class="grip in"></i><i class="grip out"></i>':''
+  el.querySelector('.handles').innerHTML=yes?trimUI.handles:''
  })
 }
 
@@ -2984,7 +3268,15 @@ function inspect(){
   }
   return
  }
- body.innerHTML=who+(mode==='motion'?curveBlock()+transformBlock():transformBlock()+curveBlock())+(proposal?'<div class="block explain">预览提案中。请先到 AI 助手应用或放弃。</div>':'');
+ const media=selectedMedia();
+ if(media?.lane==='ov'){
+  const a=pool[media.source.asset];
+  body.innerHTML='<div class="row who"><img class="mini-img" src="'+esc(a.src)+'"><b>叠画 · '+esc(a.name)+'</b><span class="dim">'+tc(media.d)+'</span></div>'+trimBlock(media);
+  bindTrim(media);return
+ }
+ const showTrim=media&&(!trackUI.selection||Tracks.isMedia(trackUI.selection.lane))&&mode!=='motion';
+ body.innerHTML=who+(showTrim?trimBlock(media):'')+(mode==='motion'?curveBlock()+transformBlock():transformBlock()+curveBlock())+(proposal?'<div class="block explain">预览提案中。请先到 AI 助手应用或放弃。</div>':'');
+ if(showTrim)bindTrim(media);
  $('prop').onchange=e=>{prop=e.target.value;point=null;graph();syncParams();timeline()};
  click('reset',()=>mutate(()=>{sel().keys={};sel().fx='';sel().ease='smooth'},'fx'));
  for(let k of Object.keys(PARAMS)){
@@ -3128,6 +3420,7 @@ function newDoc(newProject,assets,frame){
 function entry(id,n,text){return '<button class="entry" id="'+id+'">'+ico(n)+text+'</button>'}
 function help(){
  dialog('键盘与操作','<p>示例使用照片和练习音轨，AI 由本地规则模拟。关闭前请保存工程。</p>'+
+ '<p>在预览区输入工程帧号可直接跳转。拖动画面两端修剪，选中叠画、标题或运镜后同样可以拖动两端。按 S 分割选中的音视频。</p>'+
  '<p>横拖文字、运镜、音乐或标记可以单独移动。拖到画面片段上可对齐片头并绑定。按住 Shift 拖动保留绑定，按住 Alt 暂停吸附。选中后用上方菜单改绑或解绑，左右按钮逐帧微调。</p>'+
  '<p>在「工具」中选择工具。拖动刻度框选，起止帧从 0 开始，包含两端。移动选区时松手应用。调滑杆只会预览，点「应用」写入关键帧，Esc 取消。工具旁的键盘可改键，导入按钮可添加工具或预设。</p>'+
  [['播放 / 暂停','Space'],['前后逐帧','← / →'],['分割 / 删除画面','S / Delete'],['添加当前属性关键帧','K'],['循环选段 / 静音','L / M'],['吸附 / 节拍线 / 标记','N / B / D'],['原片 / 专注预览','O / F'],['撤销 / 重做','Ctrl Z / Ctrl Shift Z'],['导出工程','Ctrl S']].map(v=>'<p class="row">'+v[0]+'<kbd>'+v[1]+'</kbd></p>').join('')+'<p>拖动曲线上的点调整时机与数值。拖素材到画面替换图片，拖动时间轴上的片段可以重排。</p>')
@@ -3187,7 +3480,7 @@ const current=()=>motionAt(doc,f),sel=()=>current().c;
 const motionSources=()=>doc.clips.concat((doc.parts||[]).filter(p=>p.lane==='fx'));
 const motionSource=id=>motionSources().find(c=>c.id===id);
 const assetFor=c=>c.asset??locate(doc,Tracks.find(doc,{lane:'fx',id:c.id}).start).c.asset;
-const trackUI=createTrackUI();
+const trackUI=createTrackUI(),trimUI=createTrimUI();
 const editorKeys={' ':'play',arrowleft:'back',arrowright:'next',s:'split',delete:'cutDelete',l:'loop',m:'mute',d:'mark',n:'snap',b:'markers',f:'expand',o:'original',k:'addKey',v:'cursor'};
 let keySelection=null, previewClip=null;
 const live=c=>previewClip?.id===c.id?previewClip:draft?patched(c,proposal):c;
@@ -3221,7 +3514,7 @@ loadExamples();
 const rangePaint=el=>el.style.setProperty('--pct',100*(el.value-el.min)/(el.max-el.min)+'%');
 const volume=()=>doc.mute?0:Number($('gain').value)/100;
 function blocked(...lanes){
- if(trackUI.dragging)return true;
+ if(trackUI.dragging||trimUI.dragging)return true;
  if(toolPanel.dragging){tell('请先松手或按 Esc 取消拖动');return true}
  if(proposal){tell('请先应用或放弃 AI 提案');return true}
  if(lanes.some(l=>doc.lock[l])){tell('相关轨道已锁定');return true}return false
@@ -3315,7 +3608,7 @@ function go(frame){
  if(sel().id!==prev){
   toolPanel.reset();
   point=null;keySelection=null;buttons();inspect();assetState();highlight()
- }else if(oldVideo!==picture().c.id){buttons();assetState();highlight()}
+ }else if(oldVideo!==picture().c.id){buttons();if(panel==='controls')inspect();assetState();highlight()}
  if($('caption') && document.activeElement!==$('caption'))$('caption').value=titleAt(doc,f);
  updateTime();paint();syncParams()
 }
@@ -3375,6 +3668,12 @@ function markFrame(){
  mutate(()=>{const mark=Tracks.active(doc,'m',f);if(mark)doc.marks.splice(mark.id,1);else doc.marks.push(f);trackUI.selection=null},'a')
 }
 function split(){
+ const ref=trackUI.selection;
+ if(ref&&Tracks.isMedia(ref.lane)){
+  const result=EditModel.splitPart(doc,ref,f);
+  if(result.error)return tell(result.error);
+  return mutate(()=>{doc=result.doc;trackUI.selection=result.item},ref.lane)
+ }
  if(doc.clips.length>=120)return tell('已达到 120 个片段的上限');
  const {c,local}=picture();if(local<3||c.d-local<3)return tell('切点两边各需保留至少 3 帧');
  mutate(()=>{cutClip(doc,f,Tracks.nextId(doc));trackUI.selection=null},'v','t','fx')
@@ -3401,7 +3700,7 @@ $('filter').oninput=library;
 click('plus',()=>$('files').click());click('help',help);
 click('undo',()=>historyStep(true));click('redo',()=>historyStep(false));
 click('cursor',()=>{chooseMode('edit');dock('main')});click('split',split);click('cutDelete',remove);
-click('snap',()=>{snap=!snap;buttons();tell(snap?'吸附到邻近节拍':'已关闭吸附')});
+click('snap',()=>{snap=!snap;buttons();tell(snap?'吸附到标记、片段边缘和节拍':'已关闭吸附')});
 click('markers',()=>{bpm=!bpm;buttons();timeline()});click('mark',markFrame);
 click('original',()=>{raw=!raw;buttons();paint()});click('safe',()=>{toggle('guides',$('guides').hidden);on($('safe'),!$('guides').hidden)});
 click('expand',()=>{main.classList.toggle('focus');icon('expand',main.classList.contains('focus')?'Minimize2':'Maximize2');fit()});
@@ -3417,6 +3716,7 @@ $('prompt').onsubmit=e=>{e.preventDefault();const q=$('ask').value.trim();$('ask
  if(!q){panel='agent';buttons();inspect();dock('agent')}else propose(q)
 };
 document.onkeydown=e=>{
+ if(trimUI.dragging){e.preventDefault();if(e.key==='Escape')trimUI.cancel();return}
  if(trackUI.dragging){e.preventDefault();if(e.key==='Escape')trackUI.cancel();return}
  if(toolPanel.dragging){
   e.preventDefault();
@@ -3441,7 +3741,7 @@ document.onkeydown=e=>{
  const id=editorKeys[e.key.toLowerCase()];
  if(id){e.preventDefault();$(id).click()}
 };
-window.onresize=()=>{trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
+window.onresize=()=>{trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
 window.addEventListener('blur',trackUI.cancel);
 window.addEventListener('blur',toolPanel.cancel);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){toolPanel.cancel();stop()}});

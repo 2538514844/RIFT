@@ -49,7 +49,7 @@ function newPicture(asset,id){
   ...(source.kind==='video'?{sourceIn:0}:{})}
 }
 function startWith(asset){
- if(blocked('v','t','fx','a')||toolPanel.pending)return tell('请先处理预览或解锁轨道');
+ if(blocked(...Object.keys(doc.lock))||toolPanel.pending)return tell('请先处理预览或解锁轨道');
  const first=newPicture(asset,1);
  closeDlg();
  if(mutate(()=>{

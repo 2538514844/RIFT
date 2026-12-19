@@ -601,3 +601,17 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 #mediaActions button { width:100%; margin-bottom:6px; height:36px }
 .frame-number { display:flex; gap:4px; align-items:center; font-size:11px; color:var(--dim) }
 #jumpFrame { padding:2px 3px; border-radius:4px; color:var(--a); width:63px; font:12px var(--mono); background:var(--surface) }
+#arrange { overflow-y:auto; grid-template-rows:minmax(var(--track-min,168px),1fr) }
+#lanes,#tracks { grid-template-rows:var(--rows); padding-bottom:6px }
+#viewport { min-height:0 }
+.clip.overlay { background:#433325; box-shadow:inset 0 0 0 1px #755337 }
+.overlay .vlabel { color:#ffe4c2; display:flex; align-items:center; gap:4px }
+.clip .grip { top:0; bottom:0; width:8px; max-width:32%; background:#63eacc88; cursor:ew-resize; touch-action:none }
+.clip .grip:after { content:''; position:absolute; width:2px; left:calc(50% - 1px); top:32%; bottom:32%; background:#f0fffa; border-radius:3px }
+.clip .grip:hover { background:#29bd98 }
+.handles,.part-handles { position:absolute; inset:0; pointer-events:none }
+.handles .grip,.part-handles .grip { pointer-events:auto }
+.cut-block .bt { margin-bottom:6px }
+.cut-block .dim { color:var(--dim); font-size:11px }
+.split-actions { gap:8px }
+.split-actions button { flex:1; font-size:12px }

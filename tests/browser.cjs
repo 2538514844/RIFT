@@ -26,6 +26,18 @@ async function editor(t,width=1366,height=768){
   return d.path()
  };
  await page.goto(pathToFileURL(resolve(__dirname,'../RIFT.html')).href);
- return {page,el,click,evaluate,key,ready,load,add,save}
+ const drag=async(selector,frames,options={})=>{
+  const box=await el(selector).boundingBox(),rect=await el('#tracks').boundingBox();
+  const x=box.x+box.width/2,y=box.y+box.height/2;
+  const duration=await evaluate(()=>span(doc));
+  for(const name of options.keys||[])await page.keyboard.down(name);
+  await page.mouse.move(x,y);await page.mouse.down();
+  await page.mouse.move(x+rect.width*frames/duration,y,{steps:8});
+  if(options.cancel)await key('Escape');
+  await page.mouse.up();
+  for(const name of options.keys||[])await page.keyboard.up(name)
+ };
+ const jump=async frame=>{await el('#jumpFrame').fill(String(frame));await key('Enter');await evaluate(()=>previewFrames.ready())};
+ return {page,el,click,evaluate,key,ready,load,add,save,drag,jump}
 }
 module.exports={editor};

@@ -19,8 +19,9 @@ const Movie=(()=>{
    throw new ExportError('当前设备无法编码这种视频，请换用'+(format==='webm'?' MP4':' WebM')+' 或降低分辨率。');
   if(volume&&!await M.canEncodeAudio(preset.audio,{sampleRate,numberOfChannels:1,quality:audioConfig.quality}))
    throw new ExportError('当前设备不支持这种音频编码，请换用 MOV 或关闭声音。');
-  if(!project.hide.v){
-   for(const id of new Set(project.clips.map(c=>c.asset))){
+  {
+   const main=project.hide.v?[]:project.clips,overlay=project.hide.ov?[]:(project.parts||[]).filter(p=>p.lane==='ov');
+   for(const id of new Set(main.concat(overlay).map(c=>c.asset))){
     signal.throwIfAborted();
     if(assets[id].kind==='video')continue;
     try{await assets[id].img.decode()}

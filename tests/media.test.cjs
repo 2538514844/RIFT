@@ -12,7 +12,7 @@ test('按显示时间检查整个视频，允许 B 帧和毫秒舍入，拒绝�
 });
 test('素材元数据必须与工程版本、时长和片段类型一致，移动不降级',()=>{
  const doc=seed(),asset={kind:'video',name:'test',type:'video/mp4',frames:120,bytes:1024};
- doc.clips[3].asset=8;
+ doc.clips[3].asset=8;doc.clips[3].sourceIn=0;
  assert.equal(validate(doc,[asset]),false);
  doc.schema='rift-ui/0.5';
  assert.ok(validate(doc,[asset]));

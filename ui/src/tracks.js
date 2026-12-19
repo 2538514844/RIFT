@@ -1,6 +1,7 @@
 // Timeline positions are either project frames (bind=null) or offsets from a stable picture ID.
 const TrackModel=(()=>{
- const labels={t:'文字',fx:'运镜',a:'音乐',m:'标记'};
+ const labels={v:'画面',t:'文字',fx:'运镜',ov:'叠画',a:'音乐',m:'标记'};
+ const isMedia=lane=>lane==='ov';
  const locked=(doc,lane)=>doc.lock[lane==='m'?'a':lane];
  function starts(doc) {
   let time=0;
@@ -45,7 +46,7 @@ const TrackModel=(()=>{
    end[p.lane]=p.start+p.d;
   }
  }
- function validate(doc,ids,validCurves) {
+ function validate(doc,ids,validCurves,validMedia) {
   const position=p=>p && typeof p==='object' && !Array.isArray(p) && Number.isSafeInteger(p.start)
    && (p.bind===null || ids.has(p.bind));
   if(doc.music!==undefined && !position(doc.music))return false;
@@ -56,7 +57,8 @@ const TrackModel=(()=>{
   for(const p of doc.parts||[]){
    if(!position(p)||!Number.isSafeInteger(p.id)||p.id<=0||p.id>1e9||seen.has(p.id)||
      !Number.isInteger(p.d)||p.d<3||p.d>18000)return false;
-   if(p.lane==='t'){if(typeof p.title!=='string'||!p.title)return false}
+   if(isMedia(p.lane)){if(doc.schema!=='rift-ui/0.5'||!validMedia(p))return false}
+   else if(p.lane==='t'){if(typeof p.title!=='string'||!p.title)return false}
    else if(p.lane!=='fx' || typeof p.fx!=='string'||!validCurves(p))return false;
    seen.add(p.id);
   }
@@ -88,6 +90,8 @@ const TrackModel=(()=>{
   else if(p.lane==='m'){
    next.marks=doc.marks.slice();
    next.marks[id]=bind===null?start:pos;
+  }else if(isMedia(p.lane)){
+   next.parts=doc.parts.map(part=>part===p.source?{...part,...pos}:part)
   }else{
    if(p.embedded && doc.parts?.length>=480)return {error:'已达到独立元素上限'};
    if(p.embedded)id=nextId(doc);
@@ -127,6 +131,6 @@ const TrackModel=(()=>{
    if(p?.bind===left && p.start>=cut){p.bind=right;p.start-=cut}
   }
  }
- return {items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
+ return {isMedia,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
 })();
 if(typeof module!=='undefined')module.exports=TrackModel;

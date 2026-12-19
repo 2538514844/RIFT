@@ -6,7 +6,7 @@ function createTrackUI(){
  const matches=(el,p)=>p && el.dataset.part===p.lane && +el.dataset.id===p.id;
  const laneOf=p=>p.lane==='m'?'a':p.lane;
  function layers(total,w,pct,style){
-  const out={m:'',a:'',t:'',fx:'',v:''};
+  const out={m:'',a:'',t:'',fx:'',v:'',ov:''};
   for(const p of Tracks.items(doc).sort((a,b)=>a.start-b.start)){
    const linked=p.bind!==null;
    const attrs=' data-part="'+p.lane+'" data-id="'+p.id+'"'+(linked?' data-owner="'+p.bind+'"':'')+
@@ -19,6 +19,9 @@ function createTrackUI(){
     out.a='<div class="clip sound"'+attrs+' style="left:'+pct(start)+'">'+
      Music.wave(duration,w*duration/total,Math.max(0,-p.start))+
      '<span>'+chain+ico('Music2')+'Night Ride · 120 BPM'+(p.start<0?' · 提前 '+(-p.start)+' 帧':'')+'</span></div>';
+   }else if(p.lane==='ov'){
+    out.ov+='<div class="clip overlay"'+attrs+' style="'+style(p.start,p.d)+'">'+
+     stripHTML(p.source,w,total)+'<span class="vlabel">'+chain+esc(pool[p.source.asset].name)+'</span></div>';
    }else{
     const text=p.lane==='t';
     const content=text?esc(p.source.title):'<span class="fx-content">'+motionLabel(live(p.source))+'</span>';
@@ -28,22 +31,27 @@ function createTrackUI(){
   return out;
  }
  function select(part){
+  const wasMedia=selected&&Tracks.isMedia(selected.lane);
   selected=ref(part);
   const p=currentPart();
   if(!p)selected=null;
   $('bottom').classList.toggle('editing-part',!!p);
   toggle('partControls',!!p);
   const linked=p?.bind!=null;
-  set('partLabel',p?Tracks.labels[p.lane]+' · '+p.start+' 帧':'选中文字、运镜或音乐可绑定画面');
+  set('partLabel',p?Tracks.labels[p.lane]+' · '+p.start+' 帧':'选中元素可裁剪、移动或绑定画面');
   set('hint',p?'横拖独立移动 · 拖到画面上绑定 · Shift 拖动保留绑定':'文字、运镜、音乐和标记可横拖 · 拖到画面上即可绑定');
   $('cutDelete').disabled=!!proposal||p?.lane==='a'||(!p&&doc.clips.length===1);
   $('cutDelete').title=p?(p.lane==='a'?'练习音乐可静音（M）':'删除所选'+Tracks.labels[p.lane]):'删除选中片段并合拢（Delete）';
   $('cutDelete').setAttribute('aria-label',$('cutDelete').title);
   all('[data-part]').forEach(el=>{
    el.classList.toggle('picked',!!matches(el,p));
+   el.querySelector('.part-handles')?.remove();
+   if(matches(el,p)&&!['m','a'].includes(p.lane)&&!gesture)
+    el.insertAdjacentHTML('beforeend','<div class="part-handles">'+trimUI.handles+'</div>');
    el.classList.toggle('related',linked && +el.dataset.owner===p.bind);
   });
   all('.vid').forEach(el=>el.classList.toggle('owner',linked && +el.dataset.id===p.bind));
+  if(wasMedia&&!Tracks.isMedia(p?.lane)&&panel==='controls')inspect();
   if(!p)return;
   html('linkPart',ico(linked?'Unlink':'Link2')+(linked?'解绑':'绑定'));
   $('linkPart').title=linked?'解绑并保持当前时间':'绑定到播放头所在画面';
@@ -116,12 +124,7 @@ function createTrackUI(){
   let start=p.start+Math.round(dx*ratio);
   if(target)start=Tracks.starts(doc).map.get(+target.dataset.id);
   else if(snap && !e.altKey){
-   const audio=Tracks.audioStart(doc),near=audio+Math.round((start-audio)/BEAT)*BEAT;
-   const choices=[...Tracks.starts(doc).map.values(),total];
-   if(p.lane!=='a' && near>=audio)choices.push(near);
-   if(p.lane==='t'||p.lane==='fx')choices.push(...choices.map(t=>t-p.d));
-   const closest=choices.reduce((a,b)=>Math.abs(a-start)<=Math.abs(b-start)?a:b);
-   if(Math.abs(closest-start)<5*ratio)start=closest;
+   start=EditModel.snapTo(doc,start,Math.min(5*ratio,10),p,['m','a'].includes(p.lane)?0:p.d);
   }
   const delta=start-p.start,bind=target?+target.dataset.id:e.shiftKey||delta===0?p.bind:null;
   g.result=Tracks.place(doc,p,start,bind);
@@ -155,7 +158,7 @@ function createTrackUI(){
   }
   go(frame);
   if(p.lane==='t'){tab='text';library()}
-  if(p.lane==='fx'){panel='controls';inspect();buttons()}
+  if(p.lane==='fx'||Tracks.isMedia(p.lane)){panel='controls';inspect();buttons()}
   select(p);
  }
  function cancel(){

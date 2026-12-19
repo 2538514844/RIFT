@@ -1,5 +1,11 @@
 # RIFT 开发进度
 
+## v0.5.3 双画面轨、裁剪与拼接
+
+新增 edit-model.js、trim-ui.js、tests/edits.*.cjs。改动模型、轨道、时间轴和素材面板、预览与导出、浏览器辅助、文档及离线入口。主轨自动合拢，叠画独立移动与绑定，文字和运镜也能单独裁剪；吸附包含手工标记。
+
+node build.mjs、node --test tests/*.test.cjs 35 项、设置 RIFT_FFMPEG 后 node --test --test-concurrency=3 tests/*.e2e.cjs 7 套 Chrome 断网通过。实拖两端、Esc、锁轨、分割、拼接、重排、绑定、恢复、重开，查看 1366×768、1040×680 和 390×844 布局。回退 v0.5.2。下一版接入音频剪辑和实时标记。
+
 ## v0.5.2 准确寻帧、上轨与视频缩略图
 
 新增 video.js、thumbnail-ui.js 和 tests/video.e2e.cjs。更新模型、素材卡片、预览与导出、工程读写、时间轴和样式。可从视频开始、追加、分割、输入工程帧号；分割保留原始入点，解码和缩略图以显示时间为准。

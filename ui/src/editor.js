@@ -22,7 +22,7 @@ const current=()=>motionAt(doc,f),sel=()=>current().c;
 const motionSources=()=>doc.clips.concat((doc.parts||[]).filter(p=>p.lane==='fx'));
 const motionSource=id=>motionSources().find(c=>c.id===id);
 const assetFor=c=>c.asset??locate(doc,Tracks.find(doc,{lane:'fx',id:c.id}).start).c.asset;
-const trackUI=createTrackUI();
+const trackUI=createTrackUI(),trimUI=createTrimUI();
 const editorKeys={' ':'play',arrowleft:'back',arrowright:'next',s:'split',delete:'cutDelete',l:'loop',m:'mute',d:'mark',n:'snap',b:'markers',f:'expand',o:'original',k:'addKey',v:'cursor'};
 let keySelection=null, previewClip=null;
 const live=c=>previewClip?.id===c.id?previewClip:draft?patched(c,proposal):c;
@@ -56,7 +56,7 @@ loadExamples();
 const rangePaint=el=>el.style.setProperty('--pct',100*(el.value-el.min)/(el.max-el.min)+'%');
 const volume=()=>doc.mute?0:Number($('gain').value)/100;
 function blocked(...lanes){
- if(trackUI.dragging)return true;
+ if(trackUI.dragging||trimUI.dragging)return true;
  if(toolPanel.dragging){tell('请先松手或按 Esc 取消拖动');return true}
  if(proposal){tell('请先应用或放弃 AI 提案');return true}
  if(lanes.some(l=>doc.lock[l])){tell('相关轨道已锁定');return true}return false
@@ -150,7 +150,7 @@ function go(frame){
  if(sel().id!==prev){
   toolPanel.reset();
   point=null;keySelection=null;buttons();inspect();assetState();highlight()
- }else if(oldVideo!==picture().c.id){buttons();assetState();highlight()}
+ }else if(oldVideo!==picture().c.id){buttons();if(panel==='controls')inspect();assetState();highlight()}
  if($('caption') && document.activeElement!==$('caption'))$('caption').value=titleAt(doc,f);
  updateTime();paint();syncParams()
 }
@@ -210,6 +210,12 @@ function markFrame(){
  mutate(()=>{const mark=Tracks.active(doc,'m',f);if(mark)doc.marks.splice(mark.id,1);else doc.marks.push(f);trackUI.selection=null},'a')
 }
 function split(){
+ const ref=trackUI.selection;
+ if(ref&&Tracks.isMedia(ref.lane)){
+  const result=EditModel.splitPart(doc,ref,f);
+  if(result.error)return tell(result.error);
+  return mutate(()=>{doc=result.doc;trackUI.selection=result.item},ref.lane)
+ }
  if(doc.clips.length>=120)return tell('已达到 120 个片段的上限');
  const {c,local}=picture();if(local<3||c.d-local<3)return tell('切点两边各需保留至少 3 帧');
  mutate(()=>{cutClip(doc,f,Tracks.nextId(doc));trackUI.selection=null},'v','t','fx')
@@ -236,7 +242,7 @@ $('filter').oninput=library;
 click('plus',()=>$('files').click());click('help',help);
 click('undo',()=>historyStep(true));click('redo',()=>historyStep(false));
 click('cursor',()=>{chooseMode('edit');dock('main')});click('split',split);click('cutDelete',remove);
-click('snap',()=>{snap=!snap;buttons();tell(snap?'吸附到邻近节拍':'已关闭吸附')});
+click('snap',()=>{snap=!snap;buttons();tell(snap?'吸附到标记、片段边缘和节拍':'已关闭吸附')});
 click('markers',()=>{bpm=!bpm;buttons();timeline()});click('mark',markFrame);
 click('original',()=>{raw=!raw;buttons();paint()});click('safe',()=>{toggle('guides',$('guides').hidden);on($('safe'),!$('guides').hidden)});
 click('expand',()=>{main.classList.toggle('focus');icon('expand',main.classList.contains('focus')?'Minimize2':'Maximize2');fit()});
@@ -252,6 +258,7 @@ $('prompt').onsubmit=e=>{e.preventDefault();const q=$('ask').value.trim();$('ask
  if(!q){panel='agent';buttons();inspect();dock('agent')}else propose(q)
 };
 document.onkeydown=e=>{
+ if(trimUI.dragging){e.preventDefault();if(e.key==='Escape')trimUI.cancel();return}
  if(trackUI.dragging){e.preventDefault();if(e.key==='Escape')trackUI.cancel();return}
  if(toolPanel.dragging){
   e.preventDefault();
@@ -276,7 +283,7 @@ document.onkeydown=e=>{
  const id=editorKeys[e.key.toLowerCase()];
  if(id){e.preventDefault();$(id).click()}
 };
-window.onresize=()=>{trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
+window.onresize=()=>{trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
 window.addEventListener('blur',trackUI.cancel);
 window.addEventListener('blur',toolPanel.cancel);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){toolPanel.cancel();stop()}});
