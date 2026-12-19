@@ -5,8 +5,11 @@ function openMovieDialog(){
   '<label><input type="radio" name="format" value="'+key+'" '+(key==='mp4'?'checked':'')+'>'+
   '<span><b>'+v.name+'</b>'+v.detail+'</span></label>').join('');
  dialog('导出视频',
-  '<p>完整时间轴 · '+Number((total/FPS).toFixed(2))+' 秒 · '+total+' 帧 · '+FPS+' fps</p>'+
+  '<p id="movieSummary"></p>'+
   '<fieldset id="movieOptions"><div class="formats" role="radiogroup" aria-label="视频格式">'+choices+'</div>'+
+  '<label class="row">导出范围<select id="movieRange"><option value="all">完整时间轴</option><option value="clip">当前画面片段</option><option value="custom">指定起止帧</option></select></label>'+
+  '<div class="row" id="movieFrames" hidden><label>起始 <input type="number" min="0" max="'+(total-1)+'" step="1" value="0" id="movieFrom"></label>'+
+  '<label>结束（含） <input type="number" min="0" max="'+(total-1)+'" step="1" value="'+(total-1)+'" id="movieThrough"></label></div>'+
   '<label class="row">分辨率<select id="movieSize"><option value="1080">1920 × 1080</option><option value="720">1280 × 720</option></select></label>'+
   '<label class="row">'+(mix.parts.length?'声音混合':mix.practice?'练习音轨':'没有音频')+'<span class="row">'+(vol?'音量 '+Math.round(vol*100)+'%':'已静音')+
   '<input type="checkbox" id="movieAudio" '+(vol?'checked':'disabled')+'></span></label>'+
@@ -18,11 +21,23 @@ function openMovieDialog(){
   '<div id="otherExports">'+entry('saveJson','FileJson','保存工程副本')+entry('png','Image','当前预览帧 · PNG  1280 × 720')+'</div>');
  const format=()=>$('movieOptions').querySelector('input[name="format"]:checked').value;
  const sound=()=>$('movieAudio').checked?vol:0;
+ function range(){
+  const mode=$('movieRange').value;
+  if(mode==='custom')return {start:$('movieFrom').valueAsNumber,end:$('movieThrough').valueAsNumber+1};
+  if(mode==='clip'){const {c,start}=picture();return {start,end:start+c.d}}
+  return {start:0,end:total}
+ }
  function describe(){
+  const {start,end}=range(),valid=Movie.validRange(start,end,total);
+  toggle('movieFrames',$('movieRange').value==='custom');
+  $('makeMovie').disabled=!valid;
+  const label=$('movieRange').value==='all'?'完整时间轴':'第 '+start+' – '+(end-1)+' 帧';
+  set('movieSummary',valid?label+' · '+Number(((end-start)/FPS).toFixed(2))+' 秒 · '+(end-start)+' 帧 · '+FPS+' fps':'请填写 0 到 '+(total-1)+' 之间的整数帧，结束帧不能早于起始帧');
+  $('movieSummary').classList.toggle('invalid',!valid);
   const info=$('movieInfo'), preset=Movie.formats[format()];
   info.classList.remove('invalid');
-  info.textContent=preset.videoName+(sound()?' + '+preset.audioName:' · 无声')+' · 本地生成，完成后自动下载';
-  if(doc.hide.v)info.append(document.createElement('br'),'画面轨已隐藏，视频将使用深色背景。')
+  info.textContent=preset.videoName+(sound()?' + '+preset.audioName+(mix.channels===2?' 立体声':''):' · 无声')+' · 本地生成，完成后自动下载';
+  if(doc.hide.v)info.append(document.createElement('br'),'主画面轨已隐藏，请确认后导出。')
  }
  function busy(value){
   $('movieOptions').disabled=value;
@@ -31,23 +46,24 @@ function openMovieDialog(){
   toggle('cancelMovie',value);
   $(value?'cancelMovie':'makeMovie').focus()
  }
- function progress(done,count){
-  $('movieBar').value=done;
+ function progress(done,count,bytes){
+  $('movieBar').max=count;$('movieBar').value=done;
   set('moviePercent',Math.min(99,Math.floor(done/count*100))+'%');
-  set('movieStage',done===count?'正在封装视频…':done?'正在编码 · '+done+' / '+count+' 帧':'正在准备素材…')
+  set('movieStage',done===count?'正在封装视频…':done?'正在编码 · '+done+' / '+count+' 帧'+(bytes?' · '+(bytes/1e6).toFixed(1)+' MB':''):'正在准备素材…')
  }
- $('movieOptions').onchange=describe;
+ $('movieOptions').oninput=$('movieOptions').onchange=describe;
  describe();
  click('cancelMovie',closeDlg);
  click('makeMovie',async()=>{
   if(movieJob)return;
   movieJob=new AbortController();
   const {signal}=movieJob, ext=format(), height=Number($('movieSize').value);
-  progress(0,total);
+  const {start,end}=range();
+  progress(0,end-start);
   busy(true);
   let blob;
   try{
-   blob=await Movie.encode(copy(doc),pool.slice(),{format:ext,height,volume:sound(),signal,progress});
+   blob=await Movie.encode(copy(doc),pool.slice(),{format:ext,height,volume:sound(),signal,progress,start,end});
   }catch(error){
    busy(false);
    if(signal.aborted){

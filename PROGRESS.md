@@ -1,5 +1,11 @@
 # RIFT 开发进度
 
+## v0.5.6 真实剪辑导出与分块封装
+
+新增 blob-store.js、tests/output.test.cjs 与 tests/real-export.e2e.cjs。更新 export.js、export-ui.js、样式、文档和离线入口。整片、当前画面片段或指定首尾帧均按工程时间取样并从零编码，视频和 PCM 对齐。分块暂存，取消和解码失败释放读取器并可重试。
+
+node build.mjs、node --test tests/*.test.cjs 41 项，RIFT_FFMPEG 下 node --test --test-concurrency=3 tests/*.e2e.cjs 10 套 Chrome 断网通过。另设置 RIFT_SAMPLES 跑真实合成 1080p。三格式均由 FFmpeg 解码并经 ffprobe 计数 353 帧、30 fps、48 kHz 双声道。MOV 每声道 564800 个采样点，MP4 565248，WebM 565128，尾部填充均小于一帧。验证所有可见编号、切点、120–164 画中画、285–288 背景闪黑和脉冲时机，指定范围 47 帧、当前片段 97 帧。回退 v0.5.5。下一版做性能和稳定性验收。
+
 ## v0.5.5 灰度蒙版、背景闪色和画中画
 
 新增 layers.js、layers-ui.js、composite.js、tests/layers.*.cjs 和 examples/flash.rift-tool.json。维护工程、锁、引用、操作界面、工具协议、预览与导出合成、离线入口和文档。保留示例的三个关键帧工具，导入素材后按上下文启用背景工具，旧示例也可从工具页直接导入蒙版。

@@ -639,6 +639,11 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .subject-tool #moveStatus { margin:9px 0; font-size:12px; white-space:normal }
 .remove-flash { margin:6px auto 0; color:var(--hot); font-size:12px }
 .flash-range { position:absolute; bottom:2px; height:8px; min-width:4px; pointer-events:none; border:1px solid var(--a); border-radius:3px }
+#movieRange { max-width:170px }
+#movieFrames { padding-block:5px; gap:7px; color:var(--mid); font-size:12px }
+#movieFrames label { display:flex; align-items:center; gap:4px; white-space:nowrap; height:30px }
+#movieFrames input { width:80px; min-width:48px; max-width:22vw; font:12px var(--mono) }
+#movieSummary.invalid { color:var(--hot) }
 </style>
 </head>
 <body>
@@ -719,7 +724,7 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
   </div>
   <div id="arrange"><div id="lanes"></div><div id="viewport"><div id="tracks"></div></div></div>
 </section>
-<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.5</span></span></footer>
+<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.6</span></span></footer>
 <nav class="mobile" id="mob"><button data-dock="left"><i data-i="Film"></i>素材</button><button data-dock="main" class="active"><i data-i="Layers3"></i>剪辑</button><button data-dock="right"><i data-i="SlidersHorizontal"></i>属性</button><button data-dock="agent"><i data-i="Sparkles"></i>AI</button></nav>
 </main>
 <div id="partTip" hidden></div>
@@ -3089,6 +3094,43 @@ function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
 
 </script>
 <script>
+// Containers can seek back to patch headers. Keep binary chunks as immutable Blob slices
+// so finalization does not allocate another movie-sized JavaScript ArrayBuffer.
+function createBlobStore(){
+ let parts=[],size=0;
+ function write({position,data}){
+  if(!Number.isSafeInteger(position)||position<0||!(data instanceof Uint8Array))throw Error('无效的封装位置');
+  if(!data.length)return;
+  const end=position+data.length,block={start:position,end,blob:new Blob([data])};
+  if(position>=size){parts.push(block);size=end;return}
+  const next=[];
+  let inserted=false;
+  for(const p of parts){
+   if(p.end<=position){next.push(p);continue}
+   if(p.start<position)next.push({start:p.start,end:position,blob:p.blob.slice(0,position-p.start)});
+   if(!inserted){next.push(block);inserted=true}
+   if(p.start>=end)next.push(p);
+   else if(p.end>end)next.push({start:end,end:p.end,blob:p.blob.slice(end-p.start)})
+  }
+  if(!inserted)next.push(block);
+  size=Math.max(size,end);parts=next
+ }
+ function finish(type){
+  let at=0;
+  const chunks=[];
+  for(const p of parts){
+   if(p.start!==at)throw Error('视频数据块不连续');
+   chunks.push(p.blob);at=p.end
+  }
+  if(!at||at!==size)throw Error('视频数据不完整');
+  return new Blob(chunks,{type})
+ }
+ return {write,finish,clear(){parts=[];size=0},get size(){return size}}
+}
+if(typeof module!=='undefined')module.exports=createBlobStore;
+
+</script>
+<script>
 // Local WebCodecs export. No downloads until the container has been finalized.
 const Movie=(()=>{
  const formats={
@@ -3099,33 +3141,53 @@ const Movie=(()=>{
  const sampleRate=48000;
  class ExportError extends Error {}
 
- async function encode(project,assets,{format,height,volume,signal,progress}){
+ function validRange(start,end,total){
+  return Number.isInteger(start)&&Number.isInteger(end)&&start>=0&&start<end&&end<=total
+ }
+ async function prepare(project,assets,start,end,signal){
+  const ids=new Set(),starts=Tracks.starts(project).map;
+  const hits=(s,d)=>s<end&&s+d>start;
+  if(!project.hide.v){
+   for(const c of project.clips)if(hits(starts.get(c.id),c.d))ids.add(c.asset);
+   if(!project.hide.fx)for(const e of Layers.resolve(project,starts)){
+    if(hits(e.start,e.d))ids.add(project.masks.find(m=>m.id===e.maskId).asset)
+   }
+  }
+  if(!project.hide.ov)for(const p of Tracks.items(project,false)){
+   if(p.lane==='ov'&&hits(p.start,p.d))ids.add(p.source.asset)
+  }
+  for(const id of ids){
+   signal.throwIfAborted();
+   const a=assets[id];
+   if(!a)throw new ExportError('有素材丢失，请检查工程');
+   if(a.kind==='video')continue;
+   try{await a.img.decode()}
+   catch{throw new ExportError('图片「'+a.name+'」无法读取，请替换后重试。')}
+  }
+ }
+ async function encode(project,assets,{format,height,volume,signal,progress,start=0,end=span(project)}){
+  if(!validRange(start,end,span(project)))throw new ExportError('请检查导出帧范围');
+  if(!Object.hasOwn(formats,format)||![720,1080].includes(height))throw new ExportError('导出格式或分辨率无效');
   if(!globalThis.VideoEncoder||!globalThis.OffscreenCanvas||!globalThis.Mediabunny)
    throw new ExportError('浏览器不支持视频编码，请用新版 Chrome 或 Edge 打开 RIFT.html。');
   const M=Mediabunny, preset=formats[format], width=height*16/9;
   const videoConfig={codec:preset.video,quality:new M.Quality({bitrate:height===1080?10000000:5000000})};
   const mix=Mixer.plan(project,assets);
-  if(!mix.hasAudio)volume=0;
+  if(project.mute||!mix.hasAudio)volume=0;
   const audioConfig={codec:preset.audio};
-  if(preset.audio!=='pcm-s16')audioConfig.quality=new M.Quality({bitrate:96000});
+  if(preset.audio!=='pcm-s16')audioConfig.quality=new M.Quality({bitrate:mix.channels*96000});
   if(!await M.canEncodeVideo(preset.video,{width,height,quality:videoConfig.quality}))
    throw new ExportError('当前设备无法编码这种视频，请换用'+(format==='webm'?' MP4':' WebM')+' 或降低分辨率。');
   if(volume&&!await M.canEncodeAudio(preset.audio,{sampleRate,numberOfChannels:mix.channels,quality:audioConfig.quality}))
    throw new ExportError('当前设备不支持这种音频编码，请换用 MOV 或关闭声音。');
-  {
-   const main=project.hide.v?[]:project.clips,overlay=project.hide.ov?[]:(project.parts||[]).filter(p=>p.lane==='ov');
-   for(const id of new Set(main.concat(overlay).map(c=>c.asset))){
-    signal.throwIfAborted();
-    if(assets[id].kind==='video')continue;
-    try{await assets[id].img.decode()}
-    catch{throw new ExportError('图片「'+assets[id].name+'」无法读取，请替换后重试。')}
-   }
-  }
+  await prepare(project,assets,start,end,signal);
   signal.throwIfAborted();
-  const total=span(project);
+  const total=end-start;
   const surface=new OffscreenCanvas(width,height), ctx=surface.getContext('2d',{alpha:false});
   const container=new M[preset.container](format==='webm'?{}:{fastStart:false});
-  const output=new M.Output({format:container,target:new M.BufferTarget()});
+  const store=createBlobStore();
+  const target=new M.StreamTarget(new WritableStream({write:store.write}),{chunked:true,chunkSize:1024*1024});
+  const output=new M.Output({format:container,target});
   const video=new M.CanvasSource(surface,videoConfig);
   const audio=volume?new M.AudioSampleSource(audioConfig):null;
   output.addVideoTrack(video,{frameRate:FPS});
@@ -3136,31 +3198,34 @@ const Movie=(()=>{
    for(let frame=0;frame<total;frame++){
     signal.throwIfAborted();
     if(audio&&frame%FPS===0){
-     const data=Mixer.interleave(Mixer.samples(mix,frame,Math.min(FPS,total-frame),volume));
+     const data=Mixer.interleave(Mixer.samples(mix,start+frame,Math.min(FPS,total-frame),volume));
      const sample=new M.AudioSample({data,format:'f32',numberOfChannels:mix.channels,sampleRate,timestamp:frame/FPS});
      try{await audio.add(sample)}finally{sample.close()}
     }
     if(ctx.isContextLost())throw new ExportError('画面渲染中断，请关闭其他占用内存的页面后重试。');
-    const decoded=await reader.read(videoSources(project,frame,assets));
+    let decoded;
+    try{decoded=await reader.read(videoSources(project,start+frame,assets))}
+    catch{throw new ExportError('无法解码工程第 '+(start+frame)+' 帧，请检查对应素材后重试。')}
     signal.throwIfAborted();
-    drawFrame(ctx,project,frame,assets,null,false,decoded);
+    drawFrame(ctx,project,start+frame,assets,null,false,decoded);
     await video.add(frame/FPS,1/FPS);
     if(frame%6===0||frame===total-1){
-     progress(frame+1,total);
+     progress(frame+1,total,store.size);
      await new Promise(resolve=>setTimeout(resolve,0))
     }
    }
    signal.throwIfAborted();
    await output.finalize();
    signal.throwIfAborted();
-   return new Blob([output.target.buffer],{type:container.mimeType})
+   return store.finish(container.mimeType)
   }finally{
-   await reader.close();
-   if(output.state!=='finalized')await output.cancel();
-   surface.width=surface.height=0
+   try{await reader.close()}finally{
+    try{if(output.state!=='finalized')await output.cancel()}
+    finally{store.clear();surface.width=surface.height=0}
+   }
   }
  }
- return {formats,encode,ExportError}
+ return {formats,validRange,encode,ExportError}
 })();
 
 </script>
@@ -3172,8 +3237,11 @@ function openMovieDialog(){
   '<label><input type="radio" name="format" value="'+key+'" '+(key==='mp4'?'checked':'')+'>'+
   '<span><b>'+v.name+'</b>'+v.detail+'</span></label>').join('');
  dialog('导出视频',
-  '<p>完整时间轴 · '+Number((total/FPS).toFixed(2))+' 秒 · '+total+' 帧 · '+FPS+' fps</p>'+
+  '<p id="movieSummary"></p>'+
   '<fieldset id="movieOptions"><div class="formats" role="radiogroup" aria-label="视频格式">'+choices+'</div>'+
+  '<label class="row">导出范围<select id="movieRange"><option value="all">完整时间轴</option><option value="clip">当前画面片段</option><option value="custom">指定起止帧</option></select></label>'+
+  '<div class="row" id="movieFrames" hidden><label>起始 <input type="number" min="0" max="'+(total-1)+'" step="1" value="0" id="movieFrom"></label>'+
+  '<label>结束（含） <input type="number" min="0" max="'+(total-1)+'" step="1" value="'+(total-1)+'" id="movieThrough"></label></div>'+
   '<label class="row">分辨率<select id="movieSize"><option value="1080">1920 × 1080</option><option value="720">1280 × 720</option></select></label>'+
   '<label class="row">'+(mix.parts.length?'声音混合':mix.practice?'练习音轨':'没有音频')+'<span class="row">'+(vol?'音量 '+Math.round(vol*100)+'%':'已静音')+
   '<input type="checkbox" id="movieAudio" '+(vol?'checked':'disabled')+'></span></label>'+
@@ -3185,11 +3253,23 @@ function openMovieDialog(){
   '<div id="otherExports">'+entry('saveJson','FileJson','保存工程副本')+entry('png','Image','当前预览帧 · PNG  1280 × 720')+'</div>');
  const format=()=>$('movieOptions').querySelector('input[name="format"]:checked').value;
  const sound=()=>$('movieAudio').checked?vol:0;
+ function range(){
+  const mode=$('movieRange').value;
+  if(mode==='custom')return {start:$('movieFrom').valueAsNumber,end:$('movieThrough').valueAsNumber+1};
+  if(mode==='clip'){const {c,start}=picture();return {start,end:start+c.d}}
+  return {start:0,end:total}
+ }
  function describe(){
+  const {start,end}=range(),valid=Movie.validRange(start,end,total);
+  toggle('movieFrames',$('movieRange').value==='custom');
+  $('makeMovie').disabled=!valid;
+  const label=$('movieRange').value==='all'?'完整时间轴':'第 '+start+' – '+(end-1)+' 帧';
+  set('movieSummary',valid?label+' · '+Number(((end-start)/FPS).toFixed(2))+' 秒 · '+(end-start)+' 帧 · '+FPS+' fps':'请填写 0 到 '+(total-1)+' 之间的整数帧，结束帧不能早于起始帧');
+  $('movieSummary').classList.toggle('invalid',!valid);
   const info=$('movieInfo'), preset=Movie.formats[format()];
   info.classList.remove('invalid');
-  info.textContent=preset.videoName+(sound()?' + '+preset.audioName:' · 无声')+' · 本地生成，完成后自动下载';
-  if(doc.hide.v)info.append(document.createElement('br'),'画面轨已隐藏，视频将使用深色背景。')
+  info.textContent=preset.videoName+(sound()?' + '+preset.audioName+(mix.channels===2?' 立体声':''):' · 无声')+' · 本地生成，完成后自动下载';
+  if(doc.hide.v)info.append(document.createElement('br'),'主画面轨已隐藏，请确认后导出。')
  }
  function busy(value){
   $('movieOptions').disabled=value;
@@ -3198,23 +3278,24 @@ function openMovieDialog(){
   toggle('cancelMovie',value);
   $(value?'cancelMovie':'makeMovie').focus()
  }
- function progress(done,count){
-  $('movieBar').value=done;
+ function progress(done,count,bytes){
+  $('movieBar').max=count;$('movieBar').value=done;
   set('moviePercent',Math.min(99,Math.floor(done/count*100))+'%');
-  set('movieStage',done===count?'正在封装视频…':done?'正在编码 · '+done+' / '+count+' 帧':'正在准备素材…')
+  set('movieStage',done===count?'正在封装视频…':done?'正在编码 · '+done+' / '+count+' 帧'+(bytes?' · '+(bytes/1e6).toFixed(1)+' MB':''):'正在准备素材…')
  }
- $('movieOptions').onchange=describe;
+ $('movieOptions').oninput=$('movieOptions').onchange=describe;
  describe();
  click('cancelMovie',closeDlg);
  click('makeMovie',async()=>{
   if(movieJob)return;
   movieJob=new AbortController();
   const {signal}=movieJob, ext=format(), height=Number($('movieSize').value);
-  progress(0,total);
+  const {start,end}=range();
+  progress(0,end-start);
   busy(true);
   let blob;
   try{
-   blob=await Movie.encode(copy(doc),pool.slice(),{format:ext,height,volume:sound(),signal,progress});
+   blob=await Movie.encode(copy(doc),pool.slice(),{format:ext,height,volume:sound(),signal,progress,start,end});
   }catch(error){
    busy(false);
    if(signal.aborted){

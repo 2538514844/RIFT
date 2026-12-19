@@ -37,6 +37,10 @@ const draft=tools.preview(doc,refs,0,tool,tools.defaults(tool));
 console.log(draft.start,draft.effect.d); // 285 4
 ```
 
+### 0.5.6 输出范围
+
+导出范围由宿主 UI 选择。Movie.encode 使用工程绝对帧区间 `[start,end)`，默认完整工程。输出从时间戳 0 开始，视频、混音、叠画和背景共同使用相同工程起点。自定义范围界面填写结束帧时自动加一，示例 253 到 299 共 47 帧。导出使用独立读取器、提交后快照和按块暂存，只有完成封装的文件才会触发下载。工具没有导出能力。
+
 ## 工具定义
 
 `.rift-tool.json` 是 UTF-8 JSON。每个文件最多 64 KB，只声明一个动作。宿主根据参数顺序生成滑杆、数值框和开关。下面是一个可直接导入的例子。

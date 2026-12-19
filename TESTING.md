@@ -15,6 +15,8 @@ node --test --test-concurrency=3 tests/*.e2e.cjs
 
 断网测试以根目录 RIFT.html 为准。浏览器可在 file 地址限制开发页图片导出。不得靠删除断言使测试通过。用 git status 和 git diff --check 检查交付文件，只有实际运行的验证写入结果。
 
+真实导出回归要求 FFmpeg 可用。运行 node --test tests/real-export.e2e.cjs 使用 720p，若设置 RIFT_SAMPLES 为本地样片输出目录，则使用 1080p 并保留三份成片和一份工程。请为保留不同轮次的样片使用独立目录。测试片由 tests/fixtures.cjs 生成，带十位二进制帧号、画面中的十进制帧号及左右不同频率的脉冲音。
+
 ## 0.5 分阶段验收
 
 | 版本 | 操作与通过条件 |

@@ -632,3 +632,8 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .subject-tool #moveStatus { margin:9px 0; font-size:12px; white-space:normal }
 .remove-flash { margin:6px auto 0; color:var(--hot); font-size:12px }
 .flash-range { position:absolute; bottom:2px; height:8px; min-width:4px; pointer-events:none; border:1px solid var(--a); border-radius:3px }
+#movieRange { max-width:170px }
+#movieFrames { padding-block:5px; gap:7px; color:var(--mid); font-size:12px }
+#movieFrames label { display:flex; align-items:center; gap:4px; white-space:nowrap; height:30px }
+#movieFrames input { width:80px; min-width:48px; max-width:22vw; font:12px var(--mono) }
+#movieSummary.invalid { color:var(--hot) }
