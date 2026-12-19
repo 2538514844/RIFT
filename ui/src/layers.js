@@ -2,6 +2,7 @@
 const Layers=(()=>{
  const lanes=typeof module!=='undefined'?require('./lanes.js'):LaneModel;
  const geometry=typeof module!=='undefined'?require('./geometry.js'):Geometry;
+ const scene=typeof module!=='undefined'?require('./scene-fx.js'):SceneFX;
  const masks=typeof module!=='undefined'?require('./mask.js'):MaskModel;
  const versions=['rift-ui/0.5','rift-ui/0.5.8','rift-ui/0.5.9','rift-ui/0.5.10','rift-ui/0.6-edit'];
  const version=versions.at(-1),supports=(doc,n)=>versions.indexOf(doc.schema)>=n;
@@ -16,6 +17,7 @@ const Layers=(()=>{
   return c.box===undefined||lanes.isOverlay(c.lane)&&geometry.valid(c.box,'ov')
  }
  function validPlacement(doc,c){
+  if(!scene.validSource(c,doc))return false;
   if(!supports(doc,4)&&[c.pose,c.titlePose,c.box].some(p=>p&&(p.anchorX!==undefined||p.anchorY!==undefined)))return false;
   if(c.pose!==undefined&&(!supports(doc,1)||c.lane&&(!supports(doc,3)||!lanes.isOverlay(c.lane)||c.box!==undefined)||!geometry.valid(c.pose,'v')))return false;
   if(c.titlePose!==undefined&&(!supports(doc,1)||!c.title||(c.lane&&!lanes.isTitle(c.lane))||!geometry.valid(c.titlePose,'t')))return false;
@@ -102,6 +104,6 @@ const Layers=(()=>{
   doc.flashes=doc.flashes.map((e,i)=>e.clipId===left&&effects[i].start>=frame?{...e,clipId:right}:e);
   return true
  }
- return {version,maxDuration,supports,masks,modern,mediaSchema,validPlacement,fields,box,validBox,validColor,markerId,register,resolve,conflict,validate,preview,removeMark,split}
+ return {scene,version,maxDuration,supports,masks,modern,mediaSchema,validPlacement,fields,box,validBox,validColor,markerId,register,resolve,conflict,validate,preview,removeMark,split}
 })();
 if(typeof module!=='undefined')module.exports=Layers;

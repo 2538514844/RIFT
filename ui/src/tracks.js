@@ -113,9 +113,12 @@ const TrackModel=(()=>{
   while(used.has(id))id++;
   return id;
  }
+ function titleContent(c){
+  return Object.fromEntries(['title','titlePose','titleMix'].filter(k=>c[k]!==undefined).map(k=>[k,c[k]]))
+ }
  function withoutTitle(c){
   const next={...c,title:''};
-  delete next.titlePose;
+  delete next.titlePose;delete next.titleMix;
   return next
  }
  function clear(doc,p) {
@@ -164,10 +167,11 @@ const TrackModel=(()=>{
    if(p.embedded)id=nextId(doc);
    clear(next,p);
    const {fx,keys,ease,title}=p.source;
-   const content=isTitle(p.lane)?{title,...(p.source.titlePose?{titlePose:p.source.titlePose}:{})}:{fx,keys,ease};
+   const content=isTitle(p.lane)?titleContent(p.source):{fx,keys,ease};
    next.parts=[...(next.parts||[]),{id,lane,d:p.d,...pos,...content}];
   }
   if(p.lane==='fx'&&p.embedded)layers.masks.relink(next,p.id,id);
+  if(next.parts?.some(q=>!layers.scene.validSource(q,next)))return {error:'请先解除与目标轨的遮罩关系'};
   const error=linkedIssue(doc,next)||conflict(next);
   return error?{error}:{doc:next,item:find(next,{id,lane})};
  }
@@ -225,6 +229,6 @@ const TrackModel=(()=>{
    if(p?.bind===left && p.start>=cut){p.bind=right;p.start-=cut}
   }
  }
- return {lanes,layout,manage,lockedMask,linkedIssue,isOverlay,isTitle,withoutTitle,visible,mirrors,splitIssue,isMedia,isAudio,grid,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
+ return {lanes,layout,manage,lockedMask,linkedIssue,isOverlay,isTitle,titleContent,withoutTitle,visible,mirrors,splitIssue,isMedia,isAudio,grid,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
 })();
 if(typeof module!=='undefined')module.exports=TrackModel;

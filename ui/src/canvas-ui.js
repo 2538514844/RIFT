@@ -23,7 +23,7 @@ function createCanvasUI(){
   if(!ref||ref.lane==='fx')return EditModel.item(doc,{lane:'v',id:picture().c.id});
   if(!Tracks.isTitle(ref.lane)&&!Tracks.isOverlay(ref.lane))return;
   const p=Tracks.active(doc,ref.lane,f);
-  if(p?.id===ref.id)return p
+  if(p?.id===ref.id&&!p.source.adjustment)return p
  }
  function fitWidth(w,h){
   if(native())return 1920/devicePixelRatio;
@@ -71,10 +71,10 @@ function createCanvasUI(){
  function hit(point){
   const focused=shown&&active();
   if(focused&&!doc.hide[focused.lane]&&!doc.lock[focused.lane]&&Geometry.contains(Placement.box(doc,focused,f),point))return focused;
-  for(const lane of [...LaneModel.list(doc,'text').slice().reverse(),...LaneModel.list(doc,'video').slice().reverse(),'v']){
+  for(const lane of SceneFX.order(doc).slice().reverse()){
    if(doc.hide[lane]||doc.lock[lane])continue;
    const p=lane==='v'?EditModel.item(doc,{lane,id:picture().c.id}):Tracks.active(doc,lane,f);
-   if(p&&Geometry.contains(Placement.box(doc,p,f),point))return p
+   if(p&&!p.source.adjustment&&Geometry.contains(Placement.box(doc,p,f),point))return p
   }
  }
  function begin(e){

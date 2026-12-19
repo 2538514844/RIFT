@@ -46,15 +46,19 @@ function inspect(){
  }
  const part=Tracks.find(doc,trackUI.selection);
  if(Tracks.isTitle(part?.lane)&&mode!=='motion'){
-  body.innerHTML='<div class="row who">'+ico('Type')+'<b>'+esc(part.source.title)+'</b><span class="dim">'+tc(part.d)+'</span></div>'+LaneUI.picker(part)+Placement.block(part);
-  Placement.bind(part);LaneUI.bindPicker(part);return
+  body.innerHTML='<div class="row who">'+ico('Type')+'<b>'+esc(part.source.title)+'</b><span class="dim">'+tc(part.d)+'</span></div>'+LaneUI.picker(part)+FXUI.block(part)+Placement.block(part);
+  Placement.bind(part);FXUI.bind(part);LaneUI.bindPicker(part);return
  }
  const media=selectedMedia();
+ if(media?.source.adjustment){
+  body.innerHTML='<div class="row who">'+ico('Layers3')+'<b>调整层</b><span class="dim">'+tc(media.d)+'</span></div>'+LaneUI.picker(media)+FXUI.block(media)+trimBlock(media);
+  LaneUI.bindPicker(media);FXUI.bind(media);bindTrim(media);return
+ }
  const visual=media&&(media.lane==='v'||Tracks.isOverlay(media.lane));
  const mask=visual&&mode==='edit'&&(!part||Tracks.isOverlay(part.lane))&&MaskUI.editing(media);
  if(!mask)MaskUI.reset();
- const composition=()=>mask?MaskUI.block(media):MaskUI.block(media)+Placement.block(media);
- const bindComposition=()=>{MaskUI.bind(media);if(!mask)Placement.bind(media)};
+ const composition=()=>mask?MaskUI.block(media):MaskUI.block(media)+FXUI.block(media)+Placement.block(media);
+ const bindComposition=()=>{MaskUI.bind(media);if(!mask){FXUI.bind(media);Placement.bind(media)}};
  if(media&&Tracks.isMedia(media.lane)){
   const a=pool[media.source.asset];
   const badge=Tracks.isAudio(media.lane)?ico('Music2'):'<img class="mini-img" src="'+esc(a.src)+'">';

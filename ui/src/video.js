@@ -43,7 +43,7 @@ function videoSources(project,frame,assets){
  if(!project.hide.v&&asset.kind==='video')out.push({slot:'main',asset,frame:TimeMap.frame(c,local,asset)});
  for(const lane of LaneModel.list(project,'video')){
   const overlay=!project.hide[lane]&&Tracks.active(project,lane,frame);
-  if(!overlay)continue;
+  if(!overlay||overlay.source.adjustment)continue;
   const source=assets[overlay.source.asset];
   if(source.kind==='video')out.push({slot:lane,asset:source,frame:TimeMap.frame(overlay.source,frame-overlay.start,source)})
  }

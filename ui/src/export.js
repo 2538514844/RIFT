@@ -15,6 +15,7 @@ const Movie=(()=>{
   const ids=new Set(),starts=Tracks.starts(project).map;
   const hits=(s,d)=>s<end&&s+d>start;
   function include(c){
+   if(c.adjustment)return;
    ids.add(c.asset);
    if(c.mask?.kind==='image')ids.add(project.masks.find(m=>m.id===c.mask.maskId).asset)
   }

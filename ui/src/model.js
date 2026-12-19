@@ -59,7 +59,7 @@ function cutClip(doc,f,id){
  const {c,local}=locate(doc,f);if(local<3||c.d-local<3)return false;
  if(doc.lock.v||doc.clips.length>=120||Tracks.splitIssue(doc,c,local))return false;
  if(!LayerModel.split(doc,c.id,id,f,Tracks.starts(doc).map))return false;
- let r=copy(c);
+ let r=LayerModel.scene.shift(copy(c),local);
  r=LayerModel.masks.offset(r,local,r.mask?.follow===c.id);
  if(r.mask?.follow===c.id)r.mask.follow=id;
  r.id=id;r.d-=local;
@@ -118,10 +118,11 @@ function validate(doc,assets){
      !Number.isSafeInteger(a.bytes)||a.bytes<1||a.bytes>1024**3||typeof a.type!=='string'||a.type.length>256)return false;
   }else if(typeof a.src!=='string'||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(a.src))return false;
  }
- if(!LayerModel.validate(doc,assets))return false;
+ if(!LayerModel.scene.validStack(doc)||!LayerModel.validate(doc,assets))return false;
  function validMedia(c){
   if(c.inheritMotion!==undefined&&(!LayerModel.supports(doc,4)||!Tracks.isOverlay(c.lane)||!c.pose||typeof c.inheritMotion!=='boolean'))return false;
   if(!LayerModel.validPlacement(doc,c))return false;
+  if(c.adjustment)return true;
   if(!Number.isInteger(c.asset)||c.asset<0||c.asset>=8+assets.length)return false;
   const source=assets[c.asset-8];
   if(c.gain!==undefined&&(!modern||!Number.isInteger(c.gain)||c.gain<0||c.gain>200))return false;

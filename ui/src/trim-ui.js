@@ -79,7 +79,7 @@ function selectedMedia(){
  return EditModel.item(doc,{lane:'v',id:picture().c.id})
 }
 function trimBlock(p){
- const original=pool[p.source.asset],start=p.source.sourceIn||0;
+ const original=pool[p.source.asset]||{},start=p.source.sourceIn||0;
  const visible=Tracks.visible(p.start,p.d,span(doc));
  return TimeUI.block(p)+'<div class="block cut-block"><div class="row bt"><h3>'+Tracks.labels[p.lane]+'裁剪</h3>'+
   '<span class="dim">'+(p.source.time?TimeUI.label(p,original):original.frames?'源 '+start+' – '+(start+p.d-1)+' 帧':'时长 '+p.d+' 帧')+'</span></div>'+

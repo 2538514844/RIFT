@@ -8,6 +8,12 @@ const LaneUI=(()=>{
  function rows(){
   const {video,audio,text}=layout();
   const line=(id,color)=>[id,label(id),icons[LaneModel.kind(id)],color];
+  if(doc.stack){
+   const rows=SceneFX.order(doc).slice().reverse().filter(id=>id==='v'||video.includes(id)||text.includes(id))
+    .map(id=>id==='v'?['v','主画面','Film','#d7dce6']:line(id,Tracks.isTitle(id)?'#c3abf2':'#ffc281'));
+   rows.splice(rows.findIndex(q=>q[0]==='v'),0,['fx','运镜','Spline','#a5b9ff']);
+   return [...rows,...(doc.practice===false?[]:[['a','练习音乐','AudioLines','#68dfbf']]),...audio.map(id=>line(id,'#68dfbf'))]
+  }
   return [...text.slice().reverse().map(id=>line(id,'#c3abf2')),['fx','运镜','Spline','#a5b9ff'],
    ...video.slice().reverse().map(id=>line(id,'#ffc281')),['v','主画面','Film','#d7dce6'],
    ...(doc.practice===false?[]:[['a','练习音乐','AudioLines','#68dfbf']]),...audio.map(id=>line(id,'#68dfbf'))]
@@ -38,7 +44,9 @@ const LaneUI=(()=>{
   dialog('添加轨道',entry('addVideoLane','Film','画面轨 · 视频和图片可叠放')+
    entry('addAudioLane','Music2','音乐轨 · 配乐、原声或音效')+
    entry('addTextLane','Type','文字轨 · 同时显示多行文字')+
+   entry('newAdjustment','Layers3','调整层 · 处理下方画面')+entry('manageStack','Layers3','画面与文字层级')+
    '<p>上方画面盖住下方画面。拖动素材到对应轨道，或点左侧轨道名调整顺序、改名或移除空轨。主画面决定工程长度。</p>');
+  click('newAdjustment',FXUI.adjustment);click('manageStack',FXUI.layerOrder);
   for(const [id,type] of [['addVideoLane','video'],['addAudioLane','audio'],['addTextLane','text']]){
    $(id).disabled=layout()[type].length>=LaneModel.ids[type].length;
    click(id,()=>apply('add',type))

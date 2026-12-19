@@ -163,7 +163,7 @@ function pointer(el,down,move,end){
 }
 pointer($('wipe'),()=>true,e=>{let r=canvas.getBoundingClientRect();wipe=clamp((e.clientX-r.left)/r.width,.03,.97);paint()});
 function updateTime(){
- toolPanel.syncTime();
+ toolPanel.syncTime();FXUI.sync();
  const jump=$('jumpFrame');
  jump.max=span(doc)-1;
  if(document.activeElement!==jump)jump.value=f;

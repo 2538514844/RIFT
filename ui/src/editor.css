@@ -801,3 +801,28 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .mask-block .pen-row button { padding:0 6px; white-space:nowrap; font-size:11px }
 .shape-keys { justify-content:space-between }
 .shape-keys select { min-width:85px; max-width:110px }
+
+.fx-block { font-size:12px; padding-top:11px; padding-bottom:11px }
+.fx-block summary { cursor:pointer; font-weight:600; color:var(--font); line-height:22px }
+.fx-block summary span { color:var(--a); margin-left:5px; font:11px var(--mono) }
+.fx-block .subbtn,.fx-block select,.fx-time select,.order-entry button { height:26px; font-size:11px; padding:0 7px; background:var(--surface); border-radius:5px }
+.fx-pick,.fx-time,.fx-only { margin-top:8px; gap:5px; color:var(--mid) }
+.fx-pick select,.fx-pick input,.fx-time select { min-width:0; flex:1; width:0 }
+.fx-only { font-size:11px }
+.fx-pick output { min-width:38px; text-align:right; font:11px var(--mono) }
+.fx-pick input[type=number] { padding:5px 8px; background:var(--surface); border-radius:5px }
+.fx-row { margin-top:8px; gap:1px; border-radius:6px; background:#252830 }
+.fx-row button { padding:0 4px; min-width:22px; height:26px; font-size:12px }
+.fx-row button .ic { width:13px }
+.fx-row [data-op=open] { flex:1; min-width:0; justify-content:flex-start; font-size:11px; overflow:hidden; white-space:nowrap }
+.fx-row.current { background:#204039 }
+.fx-row.current [data-op=open] { color:var(--a) }
+.fx-row.muted { opacity:.62 }
+.fx-param { margin:6px 0; gap:5px }
+.fx-param input[type=color] { flex:1; min-width:0; height:22px; border:0; background:transparent }
+.fx-param .field input { width:46px }
+.fx-time .dim { font-size:11px }
+#dialog .order-entry { margin:9px 0; gap:6px; color:var(--mid); font-size:13px }
+.order-entry span { flex:1 }
+#orderDone { padding:6px 18px; margin-top:9px }
+.clip.overlay:has(.adjustment) { background:linear-gradient(115deg,#524189,#3f4372); border-color:#9984d5 }

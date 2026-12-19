@@ -269,3 +269,10 @@ console.log(result.count, result.selection.frames);
 - frames 可含至多 512 个按 t 递增的 {t,shape}。MaskModel.sample(mask,local) 使用片内帧加 phase，插值几何和等点数的轮廓。笔触和本地分割结果在两帧间保持前值。MaskModel.key(mask,local,remove) 记录或移除形状。分割与裁剪保留局部时间，独立于关联运镜的 offset。
 - EditModel.isolate(doc,ref,layout,pair) 用新画面轨生成静音主体副本。pair 为真时原图层改用反选，其他情况恢复未遮罩画面。主画面创建的主体使用 inheritMotion 共用运镜。复用是独立副本。
 - LocalCut.fit(rgba,w,h,seeds) 输入本机像素和 [u,v,前景布尔值]，最多 96 个点。在当前画面拟合颜色分布，按相邻像素色差建图，使用二元最小割并保留带前景标记的连通域。返回 region 的 w、h、runs，按行展开的起点和长度成对记录。交互模型长边至多 512 像素。工程保存最终区域，可与手工笔触合用。
+
+## 混剪 4 · 合成层级与特效栈
+
+- doc.stack 可选，从下到上列出 v、所有画面和文字轨 ID 各一次。无此字段时兼容历史顺序。SceneFX.reorder(doc,id,dir) 移动一层，拒绝锁定相邻轨。EditModel.adjustment(doc,layout,start,d) 生成不引用素材的画面轨元素，adjustment 为 true，仅处理下方的合成结果，支持裁剪、分割、移动和复制。
+- 画面、调整层使用 mix，文字用 titleMix。EditModel.compose(doc,ref,mix) 校验目标和锁后返回草稿。mix 包含 effects，可选 blend、opacity、matte。blend 使用 SceneFX.blends 枚举。轨道遮罩 matte 包含 lane、mode（alpha、alphaInv、luma、lumaInv）和 only（来源仅作遮罩）。使用来源图层自身蒙版和特效后的画面，独立取样，不递归使用来源的轨道遮罩。无可见来源时按透明处理。
+- 每层最多 24 个特效。SceneFX.create(kind) 生成普通数据 {kind, enabled, params, keys}。SceneFX.specs 是参数名称、范围、默认值、步长和单位的唯一来源。grade 调整亮度、对比度、饱和度、色相、染色及混合量，fill 纯色覆盖，bars 四边框，outline 描边，inner、outer 内外发光。
+- SceneFX.put(effect,key,local,value,operation,mode) 返回副本。operation 为 key 时切换帧，其他操作在已有动画时写点，否则改默认值。颜色按 RGB 三通道插值。SceneFX.values(effect,local) 使用片内时间加可选 offset 读参数。切割和裁剪移动偏移，已应用的特效无需原定义。

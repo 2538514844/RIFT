@@ -64,6 +64,17 @@ const LaneModel=(()=>{
    if(name.trim()===label(doc,id))return {doc,id};
    lanes.names[id]=name.trim()
   }else return {error:'无法进行这项轨道操作'};
+  if([...doc.clips,...(doc.parts||[])].some(c=>[c.mix,c.titleMix].some(m=>m?.matte&&m.matte.lane!=='v'&&!exists(next,m.matte.lane))))return {error:'请先解除该轨的遮罩引用'};
+  if(doc.stack){
+   const all=['v',...lanes.video,...lanes.text];
+   const stack=doc.stack.filter(k=>all.includes(k));
+   for(const k of all)if(!stack.includes(k))stack.push(k);
+   if(type!=='audio'&&(action==='up'||action==='down')){
+    const peer=layout[type][group.indexOf(id)],a=stack.indexOf(id),b=stack.indexOf(peer);
+    [stack[a],stack[b]]=[stack[b],stack[a]]
+   }
+   next.stack=stack
+  }
   return {doc:next,id}
  }
  return {kind,labels,titles,ids,list,label,compatible,isAudio,isOverlay,isTitle,valid,visible,exists,change}

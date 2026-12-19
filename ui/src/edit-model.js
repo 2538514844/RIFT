@@ -24,8 +24,8 @@ const EditModel=(()=>{
   const source=p.source,d=p.d+right-left,main=p.lane==='v';
   if(d<(time.frozen(source)?1:3)||d>18000)return error('普通片段至少 3 帧，定格至少 1 帧，最多 18000 帧');
   if(main&&model.span(doc)+d-p.d>18000)return error('工程最长 10 分钟');
-  const next={...doc},clip=p.lane==='fx'||p.lane==='t'?{...source,d}:layers.masks.offset({...source,d},left,source.mask?.follow===p.id);
-  if(main||T.isMedia(p.lane)){
+  const next={...doc},clip=layers.scene.shift(p.lane==='fx'||T.isTitle(p.lane)?{...source,d}:layers.masks.offset({...source,d},left,source.mask?.follow===p.id),left);
+  if((main||T.isMedia(p.lane))&&!source.adjustment){
    const asset=assets[source.asset];
    if(!asset)return error('找不到素材');
    if(override!==undefined){
@@ -63,7 +63,7 @@ const EditModel=(()=>{
    if(p.lane==='fx'&&T.lockedMask(doc,p.id))return error('关联蒙版的轨道已锁定');
    if(doc.parts?.length>=480)return error('独立元素已满');
    const id=T.nextId(doc);
-   const content=p.lane==='t'?{title:source.title,...(source.titlePose?{titlePose:source.titlePose}:{})}:{keys:clip.keys,ease:clip.ease,fx:clip.fx};
+   const content=p.lane==='t'?T.titleContent(clip):{keys:clip.keys,ease:clip.ease,fx:clip.fx};
    const clear=p.lane==='t'?T.withoutTitle(source):{...source,keys:{},fx:'',ease:'smooth'};
    next.clips=doc.clips.map(c=>c===source?clear:c);
    next.parts=[...(doc.parts||[]),{id,bind:p.bind,start:left,lane:p.lane,d,...content}];
@@ -101,13 +101,13 @@ const EditModel=(()=>{
   if(p.embedded){
    const next={...doc,schema:layers.version,clips:doc.clips.map(c=>c.id===p.id?T.withoutTitle(c):c)};
    const left={id:T.nextId(doc),lane:p.lane,title:p.source.title,start:0,bind:p.id,d:cut};
-   if(p.source.titlePose)left.titlePose=p.source.titlePose;
+   Object.assign(left,T.titleContent(p.source));
    next.parts=[...(doc.parts||[]),left];
-   const right={...left,id:T.nextId(next),start:cut,d:p.d-cut};
+   const right=layers.scene.shift({...left,id:T.nextId(next),start:cut,d:p.d-cut},cut);
    next.parts.push(right);
    return finish(next,right)
   }
-  const left={...p.source,d:cut},right={...p.source,id:T.nextId(doc),d:p.d-cut,start:p.source.start+cut};
+  const left={...p.source,d:cut},right=layers.scene.shift({...p.source,id:T.nextId(doc),d:p.d-cut,start:p.source.start+cut},cut);
   if(right.sourceIn!==undefined)Object.assign(right,time.offset(p.source,cut,right.d));
   if(left.time)left.time=time.trim(p.source,0,cut);
   return finish({...doc,parts:doc.parts.flatMap(c=>c===p.source?[left,layers.masks.offset(right,cut)]:[c])},right)
@@ -176,7 +176,7 @@ const EditModel=(()=>{
   const {source}=p;
   const part={id:T.nextId(doc),lane:added.id,bind:p.lane==='v'?p.id:p.bind,
    start:p.embedded||p.lane==='v'?0:source.start,d:p.d};
-  const fields=kind==='text'?['title','titlePose']:['asset','sourceIn','gain','mask','pose','box','time','inheritMotion'];
+  const fields=kind==='text'?['title','titlePose','titleMix']:['asset','sourceIn','gain','mask','pose','box','time','inheritMotion','mix','adjustment'];
   for(const key of fields)if(source[key]!==undefined)part[key]=structuredClone(source[key]);
   if(p.lane==='v'){part.pose??={};delete part.gain}
   const next={...added.doc,parts:[...(doc.parts||[]),part]};
@@ -227,6 +227,28 @@ const EditModel=(()=>{
   }
   return finish(next,part)
  }
- return {item,trim,remap,freeze,isolate,add,addText,splitPart,replace,extract,snapTo,duplicate}
+ function adjustment(doc,layout,start,d){
+  if(doc.parts?.length>=480)return error('独立元素已满');
+  if(!Number.isInteger(start)||start<0||!Number.isInteger(d)||d<3||start+d>model.span(doc))return error('请在画面范围内保留至少 3 帧');
+  const added=T.manage(doc,layout,'add','video');
+  if(added.error)return added;
+  const part={id:T.nextId(doc),lane:added.id,adjustment:true,bind:null,start,d,mix:{effects:[]}};
+  const next=added.doc;
+  next.lanes.names[part.lane]='调整层';
+  next.parts=[...(doc.parts||[]),part];
+  next.stack=layers.scene.order(next).filter(l=>l!==part.lane).concat(part.lane);
+  return finish(next,part)
+ }
+ function compose(doc,ref,mix){
+  const p=item(doc,ref);
+  if(!p||!T.isOverlay(p.lane)&&p.lane!=='v'&&!T.isTitle(p.lane))return error('请选择画面或文字');
+  if(T.locked(doc,p.lane))return error('所选轨道已锁定');
+  if(!layers.scene.validMix(mix,p.lane,doc))return error('请检查遮罩轨道、参数和特效数量（最多 24 个）');
+  const list=p.lane==='v'||p.embedded?'clips':'parts',key=layers.scene.field(p.lane);
+  const updated={...p.source,[key]:structuredClone(mix)};
+  if(!mix.matte)delete updated[key].matte;
+  return finish({...doc,schema:layers.version,[list]:doc[list].map(q=>q===p.source?updated:q)},p)
+ }
+ return {item,trim,remap,freeze,isolate,adjustment,compose,add,addText,splitPart,replace,extract,snapTo,duplicate}
 })();
 if(typeof module!=='undefined')module.exports=EditModel;

@@ -80,7 +80,7 @@ function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
  const rotated=!plain&&(
   !project.hide.v&&((mainBox(project,frame,assets,override).rot%90)||main.mask||
     project.flashes?.some(e=>e.mask&&e.clipId===main.id))||
-  overlays.some(p=>p.source.mask||overlayBox(project,frame,assets,p,override).rot%90)||
+  overlays.some(p=>!p.source.adjustment&&(p.source.mask||overlayBox(project,frame,assets,p,override).rot%90))||
   titles.some(p=>p.source.titlePose?.rot%90)
  );
  const factor=rotated?2:1;
@@ -91,7 +91,9 @@ function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
  }
  const scene=surface.getContext('2d',{alpha:false});
  scene.imageSmoothingEnabled=true;scene.imageSmoothingQuality='high';
- drawScene(scene,project,frame,assets,override,plain,decoded,overlays,titles);
+ if(!plain&&StackRender.needed(project,main,overlays,titles))
+  StackRender.compose(scene,project,frame,assets,override,decoded,overlays,titles);
+ else drawScene(scene,project,frame,assets,override,plain,decoded,overlays,titles);
  ctx.save();
  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
  ctx.drawImage(surface,0,0,ctx.canvas.width,ctx.canvas.height);

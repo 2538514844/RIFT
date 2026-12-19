@@ -808,6 +808,31 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .mask-block .pen-row button { padding:0 6px; white-space:nowrap; font-size:11px }
 .shape-keys { justify-content:space-between }
 .shape-keys select { min-width:85px; max-width:110px }
+
+.fx-block { font-size:12px; padding-top:11px; padding-bottom:11px }
+.fx-block summary { cursor:pointer; font-weight:600; color:var(--font); line-height:22px }
+.fx-block summary span { color:var(--a); margin-left:5px; font:11px var(--mono) }
+.fx-block .subbtn,.fx-block select,.fx-time select,.order-entry button { height:26px; font-size:11px; padding:0 7px; background:var(--surface); border-radius:5px }
+.fx-pick,.fx-time,.fx-only { margin-top:8px; gap:5px; color:var(--mid) }
+.fx-pick select,.fx-pick input,.fx-time select { min-width:0; flex:1; width:0 }
+.fx-only { font-size:11px }
+.fx-pick output { min-width:38px; text-align:right; font:11px var(--mono) }
+.fx-pick input[type=number] { padding:5px 8px; background:var(--surface); border-radius:5px }
+.fx-row { margin-top:8px; gap:1px; border-radius:6px; background:#252830 }
+.fx-row button { padding:0 4px; min-width:22px; height:26px; font-size:12px }
+.fx-row button .ic { width:13px }
+.fx-row [data-op=open] { flex:1; min-width:0; justify-content:flex-start; font-size:11px; overflow:hidden; white-space:nowrap }
+.fx-row.current { background:#204039 }
+.fx-row.current [data-op=open] { color:var(--a) }
+.fx-row.muted { opacity:.62 }
+.fx-param { margin:6px 0; gap:5px }
+.fx-param input[type=color] { flex:1; min-width:0; height:22px; border:0; background:transparent }
+.fx-param .field input { width:46px }
+.fx-time .dim { font-size:11px }
+#dialog .order-entry { margin:9px 0; gap:6px; color:var(--mid); font-size:13px }
+.order-entry span { flex:1 }
+#orderDone { padding:6px 18px; margin-top:9px }
+.clip.overlay:has(.adjustment) { background:linear-gradient(115deg,#524189,#3f4372); border-color:#9984d5 }
 </style>
 </head>
 <body>
@@ -1120,6 +1145,17 @@ const LaneModel=(()=>{
    if(name.trim()===label(doc,id))return {doc,id};
    lanes.names[id]=name.trim()
   }else return {error:'无法进行这项轨道操作'};
+  if([...doc.clips,...(doc.parts||[])].some(c=>[c.mix,c.titleMix].some(m=>m?.matte&&m.matte.lane!=='v'&&!exists(next,m.matte.lane))))return {error:'请先解除该轨的遮罩引用'};
+  if(doc.stack){
+   const all=['v',...lanes.video,...lanes.text];
+   const stack=doc.stack.filter(k=>all.includes(k));
+   for(const k of all)if(!stack.includes(k))stack.push(k);
+   if(type!=='audio'&&(action==='up'||action==='down')){
+    const peer=layout[type][group.indexOf(id)],a=stack.indexOf(id),b=stack.indexOf(peer);
+    [stack[a],stack[b]]=[stack[b],stack[a]]
+   }
+   next.stack=stack
+  }
   return {doc:next,id}
  }
  return {kind,labels,titles,ids,list,label,compatible,isAudio,isOverlay,isTitle,valid,visible,exists,change}
@@ -1360,116 +1396,6 @@ if(typeof module!=='undefined')module.exports=MaskModel;
 
 </script>
 <script>
-// Stable source and marker IDs keep effects independent of array order.
-const Layers=(()=>{
- const lanes=typeof module!=='undefined'?require('./lanes.js'):LaneModel;
- const geometry=typeof module!=='undefined'?require('./geometry.js'):Geometry;
- const masks=typeof module!=='undefined'?require('./mask.js'):MaskModel;
- const versions=['rift-ui/0.5','rift-ui/0.5.8','rift-ui/0.5.9','rift-ui/0.5.10','rift-ui/0.6-edit'];
- const version=versions.at(-1),supports=(doc,n)=>versions.indexOf(doc.schema)>=n;
- const modern=doc=>supports(doc,0);
- const mediaSchema=doc=>modern(doc)?doc.schema:'rift-ui/0.5';
- const fields=geometry.pipLimits;
- const box=c=>geometry.pose(c,'ov');
- const id=n=>Number.isSafeInteger(n)&&n>0&&n<=1e9;
- const maxDuration=300;
- const validColor=s=>typeof s==='string'&&/^#[a-f0-9]{6}$/i.test(s);
- function validBox(c){
-  return c.box===undefined||lanes.isOverlay(c.lane)&&geometry.valid(c.box,'ov')
- }
- function validPlacement(doc,c){
-  if(!supports(doc,4)&&[c.pose,c.titlePose,c.box].some(p=>p&&(p.anchorX!==undefined||p.anchorY!==undefined)))return false;
-  if(c.pose!==undefined&&(!supports(doc,1)||c.lane&&(!supports(doc,3)||!lanes.isOverlay(c.lane)||c.box!==undefined)||!geometry.valid(c.pose,'v')))return false;
-  if(c.titlePose!==undefined&&(!supports(doc,1)||!c.title||(c.lane&&!lanes.isTitle(c.lane))||!geometry.valid(c.titlePose,'t')))return false;
-  if(c.box!==undefined&&(!validBox(c)||!supports(doc,1)&&
-    Object.keys(c.box).some(k=>!Object.hasOwn(geometry.pip,k)||!Number.isInteger(c.box[k]))))return false;
-  return true
- }
- function markerId(doc){
-  const used=new Set(doc.marks.map(m=>m?.uid));
-  let n=1;
-  while(used.has(n))n++;
-  return n
- }
- function register(doc,asset){
-  const masks=doc.masks||[];
-  if(masks.some(m=>m.asset===asset))return {error:'这张图片已在蒙版列表中'};
-  let n=1;
-  while(masks.some(m=>m.id===n))n++;
-  const used=new Set(doc.marks.map(m=>m?.uid));
-  let k=1;
-  const marks=doc.marks.map(m=>{
-   if(m?.uid)return m;
-   while(used.has(k))k++;
-   return {...(typeof m==='number'?{bind:null,start:m}:m),uid:k++}
-  });
-  return {doc:{...doc,schema:mediaSchema(doc),masks:[...masks,{id:n,asset}],marks}}
- }
- function resolve(doc,starts){
-  if(!doc.flashes?.length)return [];
-  const times=new Map(doc.marks.map(m=>[m.uid,m.bind===null?m.start:starts.get(m.bind)+m.start]));
-  return doc.flashes.map(effect=>({...effect,start:times.get(effect.markId)}))
- }
- function conflict(doc,starts){
-  if(!doc.flashes?.length)return;
-  const groups=resolve(doc,starts).sort((a,b)=>a.start-b.start);
-  let end=-1;
-  for(const p of groups){
-   const clip=doc.clips.find(c=>c.id===p.clipId),offset=p.start-starts.get(p.clipId);
-   if(!clip||!Number.isInteger(offset)||offset<0||offset+p.d>clip.d)return '闪色将超出目标片段，请移动标记或缩短闪色';
-   if(!doc.masks?.some(m=>m.id===p.maskId))return '找不到对应的灰度蒙版';
-   if(p.start<end)return '闪色会与已有闪色重叠';
-   end=p.start+p.d
-  }
- }
- function validate(doc,assets){
-  if(doc.masks===undefined&&doc.flashes===undefined)return true;
-  if(!modern(doc)||!Array.isArray(doc.masks)||doc.masks.length>24)return false;
-  const ids=new Set(),sources=new Set();
-  for(const m of doc.masks){
-   if(!id(m?.id)||ids.has(m.id)||!Number.isInteger(m.asset)||sources.has(m.asset)||
-    !assets[m.asset-8]||assets[m.asset-8].kind!==undefined)return false;
-   ids.add(m.id);sources.add(m.asset)
-  }
-  if(doc.flashes===undefined)return true;
-  return Array.isArray(doc.flashes)&&doc.flashes.length<=480&&
-   doc.flashes.every(e=>id(e?.clipId)&&id(e.markId)&&ids.has(e.maskId)&&validColor(e.color)&&Number.isInteger(e.d)&&e.d>=1&&e.d<=maxDuration)
- }
- function preview(doc,refs,d,color,starts){
-  if(doc.lock.v||doc.lock.fx)return {error:'请解锁画面和运镜轨'};
-  const {clipId,markId,maskId}=refs||{};
-  if(!doc.clips.some(c=>c.id===clipId))return {error:'请选择目标画面'};
-  if(!id(markId)||!doc.marks.some(m=>m.uid===markId))return {error:'请先按 D 标记一帧'};
-  if(!id(maskId)||!doc.masks?.some(m=>m.id===maskId))return {error:'请先选择灰度蒙版'};
-  if(!validColor(color)||!Number.isInteger(d)||d<1||d>maxDuration)return {error:'请检查闪色参数'};
-  const effect={clipId,markId,maskId,d,color};
-  const old=doc.flashes?.find(e=>e.markId===markId);
-  if(old?.mask)effect.mask=old.maskId===maskId?old.mask:{...old.mask,maskId};
-  const flashes=(doc.flashes||[]).filter(e=>e.markId!==markId).concat(effect);
-  if(flashes.length>480)return {error:'已达到 480 组闪色上限'};
-  const next={...doc,flashes},error=conflict(next,starts);
-  if(error)return {error};
-  const start=resolve(next,starts).at(-1).start;
-  return {doc:next,effect,start,count:d,changed:!old||Object.keys(effect).some(k=>old[k]!==effect[k])}
- }
- function removeMark(doc,index){
-  const uid=doc.marks[index]?.uid;
-  if(uid&&doc.flashes)doc.flashes=doc.flashes.filter(p=>p.markId!==uid);
-  doc.marks.splice(index,1)
- }
- function split(doc,left,right,frame,starts){
-  if(!doc.flashes?.length)return true;
-  const effects=resolve(doc,starts);
-  if(effects.some(e=>e.clipId===left&&e.start<frame&&e.start+e.d>frame))return false;
-  doc.flashes=doc.flashes.map((e,i)=>e.clipId===left&&effects[i].start>=frame?{...e,clipId:right}:e);
-  return true
- }
- return {version,maxDuration,supports,masks,modern,mediaSchema,validPlacement,fields,box,validBox,validColor,markerId,register,resolve,conflict,validate,preview,removeMark,split}
-})();
-if(typeof module!=='undefined')module.exports=Layers;
-
-</script>
-<script>
 // A point may carry [frame, value, {mode, in, out, linked}]. Time handles are
 // fractions of their adjacent span. Value handles are offsets in property units.
 const Curves=(()=>{
@@ -1610,6 +1536,231 @@ const Curves=(()=>{
  return {move,modes,controls,sample,valid,set,assign,handle,slice}
 })();
 if(typeof module!=='undefined')module.exports=Curves;
+
+</script>
+<script>
+// Declarative layer settings. No frame buffers or host objects in the project.
+const SceneFX=(()=>{
+ const lanes=typeof module!=='undefined'?require('./lanes.js'):LaneModel;
+ const curves=typeof module!=='undefined'?require('./curves.js'):Curves;
+ const num=(label,min,max,value,unit='',step=.1)=>({label,min,max,value,unit,step});
+ const color=(label,value)=>({label,value,color:true});
+ const amount=(value=100)=>num('强度',0,100,value,'%');
+ const specs={
+  grade:{name:'基础调色',params:{
+   brightness:num('亮度',0,300,100,'%'),contrast:num('对比度',0,300,100,'%'),
+   saturation:num('饱和度',0,400,100,'%'),hue:num('色相',-180,180,0,'°'),
+   tint:color('染色','#ffc384'),mix:num('染色量',0,100,0,'%')}},
+  fill:{name:'纯色覆盖',params:{color:color('颜色','#000000'),amount:amount()}},
+  bars:{name:'上下左右黑框',params:{top:num('上边',0,100,12,'%'),bottom:num('下边',0,100,12,'%'),
+   left:num('左边',0,100,0,'%'),right:num('右边',0,100,0,'%'),color:color('框色','#000000'),amount:amount()}},
+  outline:{name:'主体描边',params:{width:num('宽度',0,96,6,'px'),color:color('颜色','#ffffff'),amount:amount()}},
+  outer:{name:'外发光',params:{radius:num('半径',0,180,24,'px'),color:color('光色','#54ffd0'),amount:amount(90)}},
+  inner:{name:'内发光',params:{radius:num('半径',0,180,15,'px'),color:color('光色','#ffe6ab'),amount:amount(85)}}
+ };
+ const blends={'source-over':'正常',overlay:'叠加',screen:'滤色',multiply:'正片叠底',lighter:'相加',difference:'差值','soft-light':'柔光','hard-light':'强光',darken:'变暗',lighten:'变亮'};
+ const mattes={alpha:'透明度',alphaInv:'反向透明度',luma:'亮度',lumaInv:'反向亮度'};
+ const order=doc=>doc.stack||['v',...lanes.list(doc,'video'),...lanes.list(doc,'text')];
+ const field=lane=>lanes.isTitle(lane)?'titleMix':'mix';
+ const read=p=>p.source[field(p.lane)]||{effects:[]};
+ const record=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
+ const only=(o,keys)=>record(o)&&Object.keys(o).every(k=>keys.includes(k));
+ const good=(spec,v)=>spec.color?typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v):Number.isFinite(v)&&v>=spec.min&&v<=spec.max;
+ const defaults=kind=>Object.fromEntries(Object.entries(specs[kind].params).map(([k,p])=>[k,p.value]));
+ const create=kind=>({kind,enabled:true,params:defaults(kind),keys:{}});
+ function validEffect(e){
+  if(!only(e,['kind','enabled','params','keys','offset'])||typeof e.kind!=='string'||!Object.hasOwn(specs,e.kind)||
+   typeof e.enabled!=='boolean'||e.offset!==undefined&&(!Number.isInteger(e.offset)||Math.abs(e.offset)>54000))return false;
+  const schema=specs[e.kind].params,fields=Object.keys(schema);
+  if(!only(e.params,fields)||!only(e.keys,fields)||!fields.every(k=>good(schema[k],e.params[k])))return false;
+  return Object.entries(e.keys).every(([k,points])=>{
+   const s=schema[k];
+   return Array.isArray(points)&&points.length<=5000&&points.every((p,i)=>Array.isArray(p)&&Number.isInteger(p[0])&&
+    Math.abs(p[0])<=72000&&(!i||p[0]>points[i-1][0])&&good(s,p[1])&&curves.valid(p,s.color?255:s.max-s.min))
+  })
+ }
+ function validMix(m,lane,doc){
+  if(!only(m,['effects','blend','matte','opacity'])||!Array.isArray(m.effects)||m.effects.length>24||!m.effects.every(validEffect))return false;
+  if(m.blend!==undefined&&(typeof m.blend!=='string'||!Object.hasOwn(blends,m.blend)))return false;
+  if(m.opacity!==undefined&&(!Number.isFinite(m.opacity)||m.opacity<0||m.opacity>100))return false;
+  const a=m.matte;
+  return a===undefined||only(a,['lane','mode','only'])&&typeof a.only==='boolean'&&order(doc).includes(a.lane)&&a.lane!==lane&&
+   typeof a.mode==='string'&&Object.hasOwn(mattes,a.mode)
+ }
+ function validSource(c,doc){
+  if(c.mix===undefined&&c.titleMix===undefined&&c.adjustment===undefined)return true;
+  if(doc.schema!=='rift-ui/0.6-edit')return false;
+  if(c.adjustment!==undefined&&(c.adjustment!==true||!c.mix||!lanes.isOverlay(c.lane)||
+   ['asset','mask','box','pose','sourceIn','gain','time','title','inheritMotion'].some(k=>c[k]!==undefined)))return false;
+  if(c.mix!==undefined&&((c.lane&&!lanes.isOverlay(c.lane))||!validMix(c.mix,c.lane||'v',doc)))return false;
+  if(c.titleMix!==undefined&&(!c.title||c.lane&&!lanes.isTitle(c.lane)||!validMix(c.titleMix,c.lane||'t',doc)))return false;
+  return true
+ }
+ function validStack(doc){
+  if(doc.stack===undefined)return true;
+  const expected=['v',...lanes.list(doc,'video'),...lanes.list(doc,'text')];
+  return doc.schema==='rift-ui/0.6-edit'&&Array.isArray(doc.stack)&&doc.stack.length===expected.length&&
+   expected.every(id=>doc.stack.includes(id))
+ }
+ function shift(c,left){
+  if(!left)return c;
+  const out={...c};
+  for(const name of ['mix','titleMix']){
+   const m=c[name];
+   if(m)out[name]={...m,effects:m.effects.map(e=>({...e,offset:Math.max(-54000,Math.min(54000,(e.offset||0)+left))}))}
+  }
+  return out
+ }
+ function at(e,k,local){
+  const s=specs[e.kind].params[k],points=e.keys[k],t=local+(e.offset||0);
+  if(!points?.length)return e.params[k];
+  if(!s.color){
+   const v=curves.sample(points,t,'linear',e.params[k],s.min,s.max);
+   return s.step===1?Math.round(v):v
+  }
+  return '#'+[1,3,5].map(i=>{
+   const data=points.map(([t,v,...m])=>[t,parseInt(v.slice(i,i+2),16),...m]);
+   return Math.round(curves.sample(data,t,'linear',0,0,255)).toString(16).padStart(2,'0')
+  }).join('')
+ }
+ function values(e,frame){return Object.fromEntries(Object.keys(e.params).map(k=>[k,at(e,k,frame)]))}
+ function put(e,k,local,value,operation='value',mode){
+  const spec=specs[e.kind]?.params[k];
+  if(!spec||!good(spec,value)||!Number.isInteger(local))throw Error('特效参数超出范围');
+  const next=structuredClone(e),t=local+(e.offset||0),points=next.keys[k]||[];
+  const p=points.find(p=>p[0]===t);
+  if(operation==='key'&&p)next.keys[k]=points.filter(q=>q!==p);
+  else if(operation==='key'||points.length){
+   if(!p&&points.length>=5000)throw Error('单一参数不能超过 5000 个关键帧');
+   const point=p||[t,value];point[1]=value;
+   if(mode)(point[2]??={}).mode=mode;
+   if(!p)points.push(point);
+   next.keys[k]=points.sort((a,b)=>a[0]-b[0])
+  }else next.params[k]=value;
+  if(!next.keys[k]?.length){delete next.keys[k];next.params[k]=value}
+  return next
+ }
+ function reorder(doc,id,dir){
+  const stack=order(doc).slice(),i=stack.indexOf(id),j=i+dir;
+  if(i<0||!stack[j]||Math.abs(dir)!==1||doc.lock[id]||doc.lock[stack[j]])return {error:'相邻图层已锁定或已到边界'};
+  [stack[i],stack[j]]=[stack[j],stack[i]];
+  return {doc:{...doc,schema:'rift-ui/0.6-edit',stack}}
+ }
+ return {specs,blends,mattes,order,field,read,validEffect,validMix,validSource,validStack,good,create,shift,at,values,put,reorder}
+})();
+if(typeof module!=='undefined')module.exports=SceneFX;
+
+</script>
+<script>
+// Stable source and marker IDs keep effects independent of array order.
+const Layers=(()=>{
+ const lanes=typeof module!=='undefined'?require('./lanes.js'):LaneModel;
+ const geometry=typeof module!=='undefined'?require('./geometry.js'):Geometry;
+ const scene=typeof module!=='undefined'?require('./scene-fx.js'):SceneFX;
+ const masks=typeof module!=='undefined'?require('./mask.js'):MaskModel;
+ const versions=['rift-ui/0.5','rift-ui/0.5.8','rift-ui/0.5.9','rift-ui/0.5.10','rift-ui/0.6-edit'];
+ const version=versions.at(-1),supports=(doc,n)=>versions.indexOf(doc.schema)>=n;
+ const modern=doc=>supports(doc,0);
+ const mediaSchema=doc=>modern(doc)?doc.schema:'rift-ui/0.5';
+ const fields=geometry.pipLimits;
+ const box=c=>geometry.pose(c,'ov');
+ const id=n=>Number.isSafeInteger(n)&&n>0&&n<=1e9;
+ const maxDuration=300;
+ const validColor=s=>typeof s==='string'&&/^#[a-f0-9]{6}$/i.test(s);
+ function validBox(c){
+  return c.box===undefined||lanes.isOverlay(c.lane)&&geometry.valid(c.box,'ov')
+ }
+ function validPlacement(doc,c){
+  if(!scene.validSource(c,doc))return false;
+  if(!supports(doc,4)&&[c.pose,c.titlePose,c.box].some(p=>p&&(p.anchorX!==undefined||p.anchorY!==undefined)))return false;
+  if(c.pose!==undefined&&(!supports(doc,1)||c.lane&&(!supports(doc,3)||!lanes.isOverlay(c.lane)||c.box!==undefined)||!geometry.valid(c.pose,'v')))return false;
+  if(c.titlePose!==undefined&&(!supports(doc,1)||!c.title||(c.lane&&!lanes.isTitle(c.lane))||!geometry.valid(c.titlePose,'t')))return false;
+  if(c.box!==undefined&&(!validBox(c)||!supports(doc,1)&&
+    Object.keys(c.box).some(k=>!Object.hasOwn(geometry.pip,k)||!Number.isInteger(c.box[k]))))return false;
+  return true
+ }
+ function markerId(doc){
+  const used=new Set(doc.marks.map(m=>m?.uid));
+  let n=1;
+  while(used.has(n))n++;
+  return n
+ }
+ function register(doc,asset){
+  const masks=doc.masks||[];
+  if(masks.some(m=>m.asset===asset))return {error:'这张图片已在蒙版列表中'};
+  let n=1;
+  while(masks.some(m=>m.id===n))n++;
+  const used=new Set(doc.marks.map(m=>m?.uid));
+  let k=1;
+  const marks=doc.marks.map(m=>{
+   if(m?.uid)return m;
+   while(used.has(k))k++;
+   return {...(typeof m==='number'?{bind:null,start:m}:m),uid:k++}
+  });
+  return {doc:{...doc,schema:mediaSchema(doc),masks:[...masks,{id:n,asset}],marks}}
+ }
+ function resolve(doc,starts){
+  if(!doc.flashes?.length)return [];
+  const times=new Map(doc.marks.map(m=>[m.uid,m.bind===null?m.start:starts.get(m.bind)+m.start]));
+  return doc.flashes.map(effect=>({...effect,start:times.get(effect.markId)}))
+ }
+ function conflict(doc,starts){
+  if(!doc.flashes?.length)return;
+  const groups=resolve(doc,starts).sort((a,b)=>a.start-b.start);
+  let end=-1;
+  for(const p of groups){
+   const clip=doc.clips.find(c=>c.id===p.clipId),offset=p.start-starts.get(p.clipId);
+   if(!clip||!Number.isInteger(offset)||offset<0||offset+p.d>clip.d)return '闪色将超出目标片段，请移动标记或缩短闪色';
+   if(!doc.masks?.some(m=>m.id===p.maskId))return '找不到对应的灰度蒙版';
+   if(p.start<end)return '闪色会与已有闪色重叠';
+   end=p.start+p.d
+  }
+ }
+ function validate(doc,assets){
+  if(doc.masks===undefined&&doc.flashes===undefined)return true;
+  if(!modern(doc)||!Array.isArray(doc.masks)||doc.masks.length>24)return false;
+  const ids=new Set(),sources=new Set();
+  for(const m of doc.masks){
+   if(!id(m?.id)||ids.has(m.id)||!Number.isInteger(m.asset)||sources.has(m.asset)||
+    !assets[m.asset-8]||assets[m.asset-8].kind!==undefined)return false;
+   ids.add(m.id);sources.add(m.asset)
+  }
+  if(doc.flashes===undefined)return true;
+  return Array.isArray(doc.flashes)&&doc.flashes.length<=480&&
+   doc.flashes.every(e=>id(e?.clipId)&&id(e.markId)&&ids.has(e.maskId)&&validColor(e.color)&&Number.isInteger(e.d)&&e.d>=1&&e.d<=maxDuration)
+ }
+ function preview(doc,refs,d,color,starts){
+  if(doc.lock.v||doc.lock.fx)return {error:'请解锁画面和运镜轨'};
+  const {clipId,markId,maskId}=refs||{};
+  if(!doc.clips.some(c=>c.id===clipId))return {error:'请选择目标画面'};
+  if(!id(markId)||!doc.marks.some(m=>m.uid===markId))return {error:'请先按 D 标记一帧'};
+  if(!id(maskId)||!doc.masks?.some(m=>m.id===maskId))return {error:'请先选择灰度蒙版'};
+  if(!validColor(color)||!Number.isInteger(d)||d<1||d>maxDuration)return {error:'请检查闪色参数'};
+  const effect={clipId,markId,maskId,d,color};
+  const old=doc.flashes?.find(e=>e.markId===markId);
+  if(old?.mask)effect.mask=old.maskId===maskId?old.mask:{...old.mask,maskId};
+  const flashes=(doc.flashes||[]).filter(e=>e.markId!==markId).concat(effect);
+  if(flashes.length>480)return {error:'已达到 480 组闪色上限'};
+  const next={...doc,flashes},error=conflict(next,starts);
+  if(error)return {error};
+  const start=resolve(next,starts).at(-1).start;
+  return {doc:next,effect,start,count:d,changed:!old||Object.keys(effect).some(k=>old[k]!==effect[k])}
+ }
+ function removeMark(doc,index){
+  const uid=doc.marks[index]?.uid;
+  if(uid&&doc.flashes)doc.flashes=doc.flashes.filter(p=>p.markId!==uid);
+  doc.marks.splice(index,1)
+ }
+ function split(doc,left,right,frame,starts){
+  if(!doc.flashes?.length)return true;
+  const effects=resolve(doc,starts);
+  if(effects.some(e=>e.clipId===left&&e.start<frame&&e.start+e.d>frame))return false;
+  doc.flashes=doc.flashes.map((e,i)=>e.clipId===left&&effects[i].start>=frame?{...e,clipId:right}:e);
+  return true
+ }
+ return {scene,version,maxDuration,supports,masks,modern,mediaSchema,validPlacement,fields,box,validBox,validColor,markerId,register,resolve,conflict,validate,preview,removeMark,split}
+})();
+if(typeof module!=='undefined')module.exports=Layers;
 
 </script>
 <script>
@@ -1810,9 +1961,12 @@ const TrackModel=(()=>{
   while(used.has(id))id++;
   return id;
  }
+ function titleContent(c){
+  return Object.fromEntries(['title','titlePose','titleMix'].filter(k=>c[k]!==undefined).map(k=>[k,c[k]]))
+ }
  function withoutTitle(c){
   const next={...c,title:''};
-  delete next.titlePose;
+  delete next.titlePose;delete next.titleMix;
   return next
  }
  function clear(doc,p) {
@@ -1861,10 +2015,11 @@ const TrackModel=(()=>{
    if(p.embedded)id=nextId(doc);
    clear(next,p);
    const {fx,keys,ease,title}=p.source;
-   const content=isTitle(p.lane)?{title,...(p.source.titlePose?{titlePose:p.source.titlePose}:{})}:{fx,keys,ease};
+   const content=isTitle(p.lane)?titleContent(p.source):{fx,keys,ease};
    next.parts=[...(next.parts||[]),{id,lane,d:p.d,...pos,...content}];
   }
   if(p.lane==='fx'&&p.embedded)layers.masks.relink(next,p.id,id);
+  if(next.parts?.some(q=>!layers.scene.validSource(q,next)))return {error:'请先解除与目标轨的遮罩关系'};
   const error=linkedIssue(doc,next)||conflict(next);
   return error?{error}:{doc:next,item:find(next,{id,lane})};
  }
@@ -1922,7 +2077,7 @@ const TrackModel=(()=>{
    if(p?.bind===left && p.start>=cut){p.bind=right;p.start-=cut}
   }
  }
- return {lanes,layout,manage,lockedMask,linkedIssue,isOverlay,isTitle,withoutTitle,visible,mirrors,splitIssue,isMedia,isAudio,grid,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
+ return {lanes,layout,manage,lockedMask,linkedIssue,isOverlay,isTitle,titleContent,withoutTitle,visible,mirrors,splitIssue,isMedia,isAudio,grid,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
 })();
 if(typeof module!=='undefined')module.exports=TrackModel;
 
@@ -1989,7 +2144,7 @@ function cutClip(doc,f,id){
  const {c,local}=locate(doc,f);if(local<3||c.d-local<3)return false;
  if(doc.lock.v||doc.clips.length>=120||Tracks.splitIssue(doc,c,local))return false;
  if(!LayerModel.split(doc,c.id,id,f,Tracks.starts(doc).map))return false;
- let r=copy(c);
+ let r=LayerModel.scene.shift(copy(c),local);
  r=LayerModel.masks.offset(r,local,r.mask?.follow===c.id);
  if(r.mask?.follow===c.id)r.mask.follow=id;
  r.id=id;r.d-=local;
@@ -2048,10 +2203,11 @@ function validate(doc,assets){
      !Number.isSafeInteger(a.bytes)||a.bytes<1||a.bytes>1024**3||typeof a.type!=='string'||a.type.length>256)return false;
   }else if(typeof a.src!=='string'||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(a.src))return false;
  }
- if(!LayerModel.validate(doc,assets))return false;
+ if(!LayerModel.scene.validStack(doc)||!LayerModel.validate(doc,assets))return false;
  function validMedia(c){
   if(c.inheritMotion!==undefined&&(!LayerModel.supports(doc,4)||!Tracks.isOverlay(c.lane)||!c.pose||typeof c.inheritMotion!=='boolean'))return false;
   if(!LayerModel.validPlacement(doc,c))return false;
+  if(c.adjustment)return true;
   if(!Number.isInteger(c.asset)||c.asset<0||c.asset>=8+assets.length)return false;
   const source=assets[c.asset-8];
   if(c.gain!==undefined&&(!modern||!Number.isInteger(c.gain)||c.gain<0||c.gain>200))return false;
@@ -4041,7 +4197,7 @@ function videoSources(project,frame,assets){
  if(!project.hide.v&&asset.kind==='video')out.push({slot:'main',asset,frame:TimeMap.frame(c,local,asset)});
  for(const lane of LaneModel.list(project,'video')){
   const overlay=!project.hide[lane]&&Tracks.active(project,lane,frame);
-  if(!overlay)continue;
+  if(!overlay||overlay.source.adjustment)continue;
   const source=assets[overlay.source.asset];
   if(source.kind==='video')out.push({slot:lane,asset:source,frame:TimeMap.frame(overlay.source,frame-overlay.start,source)})
  }
@@ -4321,7 +4477,7 @@ const Composite=(()=>{
   const asset=project.masks.find(m=>m.id===fx.maskId).asset;
   return masked(ctx,img,assets[asset].img,fx.color)
  }
- return {paint,picture,stencil,alpha,get builds(){return builds}}
+ return {paint,picture,stencil,morphology,alpha,get builds(){return builds}}
 })();
 
 </script>
@@ -4468,6 +4624,130 @@ function createSubjectPanel(host,body,header,tool,settings){
 
 </script>
 <script>
+// Isolate a layer after masking. All buffers are bounded by simultaneous use,
+// not by the number of clips or effects in the project.
+const StackRender=(()=>{
+ const pools=new WeakMap();
+ function pool(scene){
+  if(pools.has(scene))return pools.get(scene);
+  const {width:w,height:h}=scene.canvas,free=[];
+  const scratch={
+   take(){
+    const ctx=free.pop()||new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true});
+    ctx.resetTransform();ctx.globalAlpha=1;ctx.filter='none';ctx.globalCompositeOperation='source-over';
+    ctx.clearRect(0,0,w,h);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+    return ctx
+   },
+   release(ctx){if(free.length<7)free.push(ctx)}
+  };
+  pools.set(scene,scratch);return scratch
+ }
+ function needed(project,main,overlays,titles){
+  return !!(project.stack||main.mix||overlays.some(p=>p.source.mix||p.source.adjustment)||titles.some(p=>p.source.titleMix))
+ }
+ function replace(ctx,img){
+  ctx.save();ctx.globalCompositeOperation='copy';ctx.drawImage(img,0,0);ctx.restore()
+ }
+ function paint(ctx,mode,img,opacity=1){
+  ctx.save();ctx.globalCompositeOperation=mode;ctx.globalAlpha=opacity;ctx.drawImage(img,0,0);ctx.restore()
+ }
+ function tint(ctx,color,amount=1){
+  ctx.save();ctx.globalCompositeOperation='source-atop';ctx.globalAlpha=amount;
+  ctx.fillStyle=color;ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);ctx.restore()
+ }
+ function effect(ctx,kind,v,scratch){
+  const {width:w,height:h}=ctx.canvas,k=w/1920;
+  if(kind==='fill')return tint(ctx,v.color,v.amount/100);
+  if(kind==='bars'){
+   ctx.save();ctx.fillStyle=v.color;ctx.globalAlpha=v.amount/100;
+   ctx.beginPath();
+   ctx.rect(0,0,w,h*v.top/100);ctx.rect(0,h*(1-v.bottom/100),w,h*v.bottom/100);
+   ctx.rect(0,0,w*v.left/100,h);ctx.rect(w*(1-v.right/100),0,w*v.right/100,h);
+   ctx.fill();ctx.restore();return
+  }
+  const tmp=scratch.take();
+  try{
+   if(kind==='grade'){
+    tmp.filter='brightness('+v.brightness+'%) contrast('+v.contrast+'%) saturate('+v.saturation+'%) hue-rotate('+v.hue+'deg)';
+    tmp.drawImage(ctx.canvas,0,0);tmp.filter='none';
+    if(v.mix)tint(tmp,v.tint,v.mix/100);
+    return replace(ctx,tmp.canvas)
+   }
+   if(kind==='outline'&&v.width>0){
+    tmp.drawImage(ctx.canvas,0,0);
+    Composite.morphology(tmp,v.width*k);
+    tint(tmp,v.color);
+    paint(ctx,'destination-over',tmp.canvas,v.amount/100)
+   }else if((kind==='inner'||kind==='outer')&&v.radius>0){
+    tmp.filter='blur('+v.radius*k+'px)';
+    tmp.drawImage(ctx.canvas,0,0);tmp.filter='none';
+    if(kind==='inner'){
+     tmp.globalCompositeOperation='source-out';tmp.fillStyle=v.color;tmp.fillRect(0,0,w,h);
+     paint(ctx,'source-atop',tmp.canvas,v.amount/100)
+    }else{
+     tint(tmp,v.color);paint(ctx,'destination-over',tmp.canvas,v.amount/100)
+    }
+   }
+  }finally{scratch.release(tmp)}
+ }
+ function luma(ctx){
+  const {width,height}=ctx.canvas,img=ctx.getImageData(0,0,width,height),a=img.data;
+  for(let i=0;i<a.length;i+=4)a[i+3]=Math.round(a[i+3]*(54*a[i]+183*a[i+1]+19*a[i+2])/65280);
+  ctx.putImageData(img,0,0)
+ }
+ function compose(scene,project,frame,assets,override,decoded,overlays,titles){
+  const scratch=pool(scene),{width:w,height:h}=scene.canvas;
+  const {c,start}=locate(project,frame);
+  const entries=[{lane:'v',source:c,id:c.id,start,d:c.d},...overlays,...titles].filter(q=>!project.hide[q.lane]);
+  const items=new Map(entries.map(q=>[q.lane,q])),hidden=new Set();
+  for(const p of entries){
+   const matte=SceneFX.read(p).matte;
+   if(matte?.only)hidden.add(matte.lane)
+  }
+  function base(ctx,p,t=frame,images=decoded){
+   if(p.source.adjustment){ctx.drawImage(scene.canvas,0,0);return}
+   if(Tracks.isTitle(p.lane))return drawTitles(ctx,[p]);
+   const main=p.lane==='v',a=assets[p.source.asset],img=images[main?'main':p.lane]||a.img;
+   if(!img?.width)return;
+   const rect=main?mainBox(project,t,assets,override):overlayBox(project,t,assets,p,override);
+   ctx.save();ctx.setTransform(w/1920,0,0,h/1080,w/2,h/2);
+   paintLayer(ctx,project,t,assets,override,p,img,rect);ctx.restore()
+  }
+  function isolated(ctx,p){
+   base(ctx,p);
+   const mix=SceneFX.read(p);
+   for(const e of mix.effects){
+    if(!e.enabled)continue;
+    const values=SceneFX.values(e,frame-p.start);
+    effect(ctx,e.kind,values,scratch)
+   }
+  }
+  scene.save();scene.resetTransform();scene.fillStyle='#090b0d';scene.fillRect(0,0,w,h);
+  const layer=scratch.take();
+  try{
+   for(const lane of SceneFX.order(project)){
+    const p=items.get(lane);
+    if(!p||hidden.has(lane))continue;
+    layer.clearRect(0,0,w,h);isolated(layer,p);
+    const mix=SceneFX.read(p),m=mix.matte;
+    if(m){
+     const matte=scratch.take(),source=items.get(m.lane);
+     try{
+      // Sample the other layer before its own track matte. No recursion.
+      if(source&&!source.source.adjustment)isolated(matte,source);
+      if(m.mode.startsWith('luma'))luma(matte);
+      paint(layer,m.mode.endsWith('Inv')?'destination-out':'destination-in',matte.canvas)
+     }finally{scratch.release(matte)}
+    }
+    paint(scene,mix.blend||'source-over',layer.canvas,(mix.opacity??100)/100)
+   }
+  }finally{scratch.release(layer);scene.restore()}
+ }
+ return {compose,needed,paint,replace,pool}
+})();
+
+</script>
+<script>
 function motionAt(project,frame){
  const fx=project.parts?.length && Tracks.active(project,'fx',frame);
  return fx?{c:fx.source,start:fx.start,local:frame-fx.start}:locate(project,frame)
@@ -4550,7 +4830,7 @@ function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
  const rotated=!plain&&(
   !project.hide.v&&((mainBox(project,frame,assets,override).rot%90)||main.mask||
     project.flashes?.some(e=>e.mask&&e.clipId===main.id))||
-  overlays.some(p=>p.source.mask||overlayBox(project,frame,assets,p,override).rot%90)||
+  overlays.some(p=>!p.source.adjustment&&(p.source.mask||overlayBox(project,frame,assets,p,override).rot%90))||
   titles.some(p=>p.source.titlePose?.rot%90)
  );
  const factor=rotated?2:1;
@@ -4561,7 +4841,9 @@ function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
  }
  const scene=surface.getContext('2d',{alpha:false});
  scene.imageSmoothingEnabled=true;scene.imageSmoothingQuality='high';
- drawScene(scene,project,frame,assets,override,plain,decoded,overlays,titles);
+ if(!plain&&StackRender.needed(project,main,overlays,titles))
+  StackRender.compose(scene,project,frame,assets,override,decoded,overlays,titles);
+ else drawScene(scene,project,frame,assets,override,plain,decoded,overlays,titles);
  ctx.save();
  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
  ctx.drawImage(surface,0,0,ctx.canvas.width,ctx.canvas.height);
@@ -4740,6 +5022,7 @@ const Movie=(()=>{
   const ids=new Set(),starts=Tracks.starts(project).map;
   const hits=(s,d)=>s<end&&s+d>start;
   function include(c){
+   if(c.adjustment)return;
    ids.add(c.asset);
    if(c.mask?.kind==='image')ids.add(project.masks.find(m=>m.id===c.mask.maskId).asset)
   }
@@ -4975,7 +5258,7 @@ function createTrackUI(){
      waveHTML(p.source,w*view.d/total,view.skip,view.d)+'<span>'+chain+ico('Music2')+esc(pool[p.source.asset].name)+'</span></div>'
    }else if(Tracks.isOverlay(p.lane)){
     out[p.lane]+='<div class="clip overlay"'+attrs+' style="'+style(p.start,p.d)+'">'+
-     stripHTML(p.source,w,total)+'<span class="vlabel">'+chain+(TimeMap.frozen(p.source)?'定格 · ':p.source.time?'变速 · ':'')+esc(pool[p.source.asset].name)+'</span></div>';
+     (p.source.adjustment?'<span class="vlabel adjustment">'+chain+'调整层 · '+p.source.mix.effects.length+' 个特效</span>':stripHTML(p.source,w,total)+'<span class="vlabel">'+chain+(TimeMap.frozen(p.source)?'定格 · ':p.source.time?'变速 · ':'')+esc(pool[p.source.asset].name)+'</span>')+'</div>';
    }else{
     const text=Tracks.isTitle(p.lane);
     const content=text?esc(p.source.title):'<span class="fx-content">'+motionLabel(live(p.source))+'</span>';
@@ -5047,7 +5330,7 @@ function createTrackUI(){
   mutate(()=>{
    if(p.lane==='m')Layers.removeMark(doc,p.id);
    else if(!p.embedded)doc.parts=doc.parts.filter(q=>q.id!==p.id);
-   else if(p.lane==='t'){p.source.title='';delete p.source.titlePose}
+   else if(p.lane==='t'){p.source.title='';delete p.source.titlePose;delete p.source.titleMix}
    else {p.source.keys={};p.source.fx='';p.source.ease='smooth'}
    selected=null
   },laneOf(p));
@@ -5231,8 +5514,8 @@ const EditModel=(()=>{
   const source=p.source,d=p.d+right-left,main=p.lane==='v';
   if(d<(time.frozen(source)?1:3)||d>18000)return error('普通片段至少 3 帧，定格至少 1 帧，最多 18000 帧');
   if(main&&model.span(doc)+d-p.d>18000)return error('工程最长 10 分钟');
-  const next={...doc},clip=p.lane==='fx'||p.lane==='t'?{...source,d}:layers.masks.offset({...source,d},left,source.mask?.follow===p.id);
-  if(main||T.isMedia(p.lane)){
+  const next={...doc},clip=layers.scene.shift(p.lane==='fx'||T.isTitle(p.lane)?{...source,d}:layers.masks.offset({...source,d},left,source.mask?.follow===p.id),left);
+  if((main||T.isMedia(p.lane))&&!source.adjustment){
    const asset=assets[source.asset];
    if(!asset)return error('找不到素材');
    if(override!==undefined){
@@ -5270,7 +5553,7 @@ const EditModel=(()=>{
    if(p.lane==='fx'&&T.lockedMask(doc,p.id))return error('关联蒙版的轨道已锁定');
    if(doc.parts?.length>=480)return error('独立元素已满');
    const id=T.nextId(doc);
-   const content=p.lane==='t'?{title:source.title,...(source.titlePose?{titlePose:source.titlePose}:{})}:{keys:clip.keys,ease:clip.ease,fx:clip.fx};
+   const content=p.lane==='t'?T.titleContent(clip):{keys:clip.keys,ease:clip.ease,fx:clip.fx};
    const clear=p.lane==='t'?T.withoutTitle(source):{...source,keys:{},fx:'',ease:'smooth'};
    next.clips=doc.clips.map(c=>c===source?clear:c);
    next.parts=[...(doc.parts||[]),{id,bind:p.bind,start:left,lane:p.lane,d,...content}];
@@ -5308,13 +5591,13 @@ const EditModel=(()=>{
   if(p.embedded){
    const next={...doc,schema:layers.version,clips:doc.clips.map(c=>c.id===p.id?T.withoutTitle(c):c)};
    const left={id:T.nextId(doc),lane:p.lane,title:p.source.title,start:0,bind:p.id,d:cut};
-   if(p.source.titlePose)left.titlePose=p.source.titlePose;
+   Object.assign(left,T.titleContent(p.source));
    next.parts=[...(doc.parts||[]),left];
-   const right={...left,id:T.nextId(next),start:cut,d:p.d-cut};
+   const right=layers.scene.shift({...left,id:T.nextId(next),start:cut,d:p.d-cut},cut);
    next.parts.push(right);
    return finish(next,right)
   }
-  const left={...p.source,d:cut},right={...p.source,id:T.nextId(doc),d:p.d-cut,start:p.source.start+cut};
+  const left={...p.source,d:cut},right=layers.scene.shift({...p.source,id:T.nextId(doc),d:p.d-cut,start:p.source.start+cut},cut);
   if(right.sourceIn!==undefined)Object.assign(right,time.offset(p.source,cut,right.d));
   if(left.time)left.time=time.trim(p.source,0,cut);
   return finish({...doc,parts:doc.parts.flatMap(c=>c===p.source?[left,layers.masks.offset(right,cut)]:[c])},right)
@@ -5383,7 +5666,7 @@ const EditModel=(()=>{
   const {source}=p;
   const part={id:T.nextId(doc),lane:added.id,bind:p.lane==='v'?p.id:p.bind,
    start:p.embedded||p.lane==='v'?0:source.start,d:p.d};
-  const fields=kind==='text'?['title','titlePose']:['asset','sourceIn','gain','mask','pose','box','time','inheritMotion'];
+  const fields=kind==='text'?['title','titlePose','titleMix']:['asset','sourceIn','gain','mask','pose','box','time','inheritMotion','mix','adjustment'];
   for(const key of fields)if(source[key]!==undefined)part[key]=structuredClone(source[key]);
   if(p.lane==='v'){part.pose??={};delete part.gain}
   const next={...added.doc,parts:[...(doc.parts||[]),part]};
@@ -5434,7 +5717,29 @@ const EditModel=(()=>{
   }
   return finish(next,part)
  }
- return {item,trim,remap,freeze,isolate,add,addText,splitPart,replace,extract,snapTo,duplicate}
+ function adjustment(doc,layout,start,d){
+  if(doc.parts?.length>=480)return error('独立元素已满');
+  if(!Number.isInteger(start)||start<0||!Number.isInteger(d)||d<3||start+d>model.span(doc))return error('请在画面范围内保留至少 3 帧');
+  const added=T.manage(doc,layout,'add','video');
+  if(added.error)return added;
+  const part={id:T.nextId(doc),lane:added.id,adjustment:true,bind:null,start,d,mix:{effects:[]}};
+  const next=added.doc;
+  next.lanes.names[part.lane]='调整层';
+  next.parts=[...(doc.parts||[]),part];
+  next.stack=layers.scene.order(next).filter(l=>l!==part.lane).concat(part.lane);
+  return finish(next,part)
+ }
+ function compose(doc,ref,mix){
+  const p=item(doc,ref);
+  if(!p||!T.isOverlay(p.lane)&&p.lane!=='v'&&!T.isTitle(p.lane))return error('请选择画面或文字');
+  if(T.locked(doc,p.lane))return error('所选轨道已锁定');
+  if(!layers.scene.validMix(mix,p.lane,doc))return error('请检查遮罩轨道、参数和特效数量（最多 24 个）');
+  const list=p.lane==='v'||p.embedded?'clips':'parts',key=layers.scene.field(p.lane);
+  const updated={...p.source,[key]:structuredClone(mix)};
+  if(!mix.matte)delete updated[key].matte;
+  return finish({...doc,schema:layers.version,[list]:doc[list].map(q=>q===p.source?updated:q)},p)
+ }
+ return {item,trim,remap,freeze,isolate,adjustment,compose,add,addText,splitPart,replace,extract,snapTo,duplicate}
 })();
 if(typeof module!=='undefined')module.exports=EditModel;
 
@@ -5448,7 +5753,7 @@ const TimeUI=(()=>{
   '源帧 '+TimeMap.frame(p.source,0,a)+' → '+TimeMap.frame(p.source,p.d-1,a);
  function block(p){
   const c=p.source,a=pool[c.asset];
-  if(a.kind!=='video'||Tracks.isAudio(p.lane))return '';
+  if(a?.kind!=='video'||Tracks.isAudio(p.lane))return '';
   if(TimeMap.frozen(c))return '<div class="block"><div class="row bt"><h3>定格时长</h3><div class="row time-small">'+
    num('freezeDuration',p.d,1,span(doc)-p.start)+' 帧<button class="subbtn" id="resizeFreeze">应用</button></div></div></div>';
   return '<div class="block time-controls"><div class="row bt"><h3>时间</h3><span class="dim">'+(a.fps||30)+' fps · '+(c.time?c.time.spans.length+' 段映射':'原速')+'</span></div>'+
@@ -5683,7 +5988,7 @@ function selectedMedia(){
  return EditModel.item(doc,{lane:'v',id:picture().c.id})
 }
 function trimBlock(p){
- const original=pool[p.source.asset],start=p.source.sourceIn||0;
+ const original=pool[p.source.asset]||{},start=p.source.sourceIn||0;
  const visible=Tracks.visible(p.start,p.d,span(doc));
  return TimeUI.block(p)+'<div class="block cut-block"><div class="row bt"><h3>'+Tracks.labels[p.lane]+'裁剪</h3>'+
   '<span class="dim">'+(p.source.time?TimeUI.label(p,original):original.frames?'源 '+start+' – '+(start+p.d-1)+' 帧':'时长 '+p.d+' 帧')+'</span></div>'+
@@ -5774,7 +6079,7 @@ function setTitle(s){
   if(active && !active.embedded && !s)doc.parts=doc.parts.filter(p=>p.id!==active.id);
   else {
    const source=active?.source||picture().c;
-   source.title=s;if(!s)delete source.titlePose
+   source.title=s;if(!s){delete source.titlePose;delete source.titleMix}
   }
  },lane))dock('main')
 }
@@ -5810,6 +6115,12 @@ const LaneUI=(()=>{
  function rows(){
   const {video,audio,text}=layout();
   const line=(id,color)=>[id,label(id),icons[LaneModel.kind(id)],color];
+  if(doc.stack){
+   const rows=SceneFX.order(doc).slice().reverse().filter(id=>id==='v'||video.includes(id)||text.includes(id))
+    .map(id=>id==='v'?['v','主画面','Film','#d7dce6']:line(id,Tracks.isTitle(id)?'#c3abf2':'#ffc281'));
+   rows.splice(rows.findIndex(q=>q[0]==='v'),0,['fx','运镜','Spline','#a5b9ff']);
+   return [...rows,...(doc.practice===false?[]:[['a','练习音乐','AudioLines','#68dfbf']]),...audio.map(id=>line(id,'#68dfbf'))]
+  }
   return [...text.slice().reverse().map(id=>line(id,'#c3abf2')),['fx','运镜','Spline','#a5b9ff'],
    ...video.slice().reverse().map(id=>line(id,'#ffc281')),['v','主画面','Film','#d7dce6'],
    ...(doc.practice===false?[]:[['a','练习音乐','AudioLines','#68dfbf']]),...audio.map(id=>line(id,'#68dfbf'))]
@@ -5840,7 +6151,9 @@ const LaneUI=(()=>{
   dialog('添加轨道',entry('addVideoLane','Film','画面轨 · 视频和图片可叠放')+
    entry('addAudioLane','Music2','音乐轨 · 配乐、原声或音效')+
    entry('addTextLane','Type','文字轨 · 同时显示多行文字')+
+   entry('newAdjustment','Layers3','调整层 · 处理下方画面')+entry('manageStack','Layers3','画面与文字层级')+
    '<p>上方画面盖住下方画面。拖动素材到对应轨道，或点左侧轨道名调整顺序、改名或移除空轨。主画面决定工程长度。</p>');
+  click('newAdjustment',FXUI.adjustment);click('manageStack',FXUI.layerOrder);
   for(const [id,type] of [['addVideoLane','video'],['addAudioLane','audio'],['addTextLane','text']]){
    $(id).disabled=layout()[type].length>=LaneModel.ids[type].length;
    click(id,()=>apply('add',type))
@@ -7019,7 +7332,7 @@ function createCanvasUI(){
   if(!ref||ref.lane==='fx')return EditModel.item(doc,{lane:'v',id:picture().c.id});
   if(!Tracks.isTitle(ref.lane)&&!Tracks.isOverlay(ref.lane))return;
   const p=Tracks.active(doc,ref.lane,f);
-  if(p?.id===ref.id)return p
+  if(p?.id===ref.id&&!p.source.adjustment)return p
  }
  function fitWidth(w,h){
   if(native())return 1920/devicePixelRatio;
@@ -7067,10 +7380,10 @@ function createCanvasUI(){
  function hit(point){
   const focused=shown&&active();
   if(focused&&!doc.hide[focused.lane]&&!doc.lock[focused.lane]&&Geometry.contains(Placement.box(doc,focused,f),point))return focused;
-  for(const lane of [...LaneModel.list(doc,'text').slice().reverse(),...LaneModel.list(doc,'video').slice().reverse(),'v']){
+  for(const lane of SceneFX.order(doc).slice().reverse()){
    if(doc.hide[lane]||doc.lock[lane])continue;
    const p=lane==='v'?EditModel.item(doc,{lane,id:picture().c.id}):Tracks.active(doc,lane,f);
-   if(p&&Geometry.contains(Placement.box(doc,p,f),point))return p
+   if(p&&!p.source.adjustment&&Geometry.contains(Placement.box(doc,p,f),point))return p
   }
  }
  function begin(e){
@@ -7448,6 +7761,189 @@ const CurveUI=(()=>{
 
 </script>
 <script>
+// Host-owned inspector for a visual layer. The same parameter descriptions
+// drive controls, validation and the data-only tool interface.
+const FXUI=(()=>{
+ const FX=SceneFX;
+ let expanded=false,activeIndex=0,clipboard=null,selection=null;
+ const options=(values,current)=>Object.entries(values).map(([v,s])=>'<option value="'+esc(v)+'" '+(current===v?'selected':'')+'>'+esc(s)+'</option>').join('');
+ const name=id=>id==='v'?'主画面':LaneUI.label(id);
+ const stamp=p=>p.lane+':'+p.id;
+ function layerOrder(){
+  if(blocked()||toolPanel.pending)return;
+  const stack=FX.order(doc);
+  dialog('合成层级','<p>上层遮挡下层。将主体移到文字或黑框上面，即可越过它们。调整层只处理它下面的画面。</p>'+
+   stack.slice().reverse().map((id,i)=>'<div class="row order-entry"><span>'+esc(name(id))+
+    (doc.lock[id]?' · 已锁':'')+(doc.hide[id]?' · 已隐藏':'')+'</span>'+
+    [1,-1].map(dir=>{
+     const target=stack[stack.length-1-i+dir];
+     return '<button class="subbtn" data-stack="'+id+'" data-dir="'+dir+'" '+(!target||doc.lock[id]||doc.lock[target]?'disabled':'')+'>'+(dir>0?'上移':'下移')+'</button>'
+    }).join('')+'</div>').join('')+'<button class="accent" id="orderDone">完成</button>');
+  click('orderDone',closeDlg);
+  all('[data-stack]').forEach(el=>el.onclick=()=>{
+   const result=FX.reorder(doc,el.dataset.stack,+el.dataset.dir);
+   if(result.error)return tell(result.error);
+   closeDlg();if(mutate(()=>{doc=result.doc}))layerOrder()
+  })
+ }
+ function adjustment(){
+  if(blocked()||toolPanel.pending)return;
+  const result=EditModel.adjustment(doc,LaneUI.layout(),f,Math.min(90,span(doc)-f));
+  if(result.error)return tell(result.error);
+  closeDlg();MaskUI.reset();expanded=true;activeIndex=0;
+  if(mutate(()=>{doc=result.doc;trackUI.selection=result.item;mode='edit';panel='controls';raw=false})){
+   LaneUI.reveal(result.item.lane);$('inspector').scrollTop=0;canvasUI.show(false)
+  }
+ }
+ function row(e,i){
+  const btn=(action,title,content)=>'<button data-op="'+action+'" title="'+title+'" aria-label="'+title+'">'+content+'</button>';
+  return '<div class="row fx-row '+(activeIndex===i?'current':'')+(e.enabled?'':' muted')+'" data-effect="'+i+'">'+
+   btn('toggle',e.enabled?'停用':'启用',ico(e.enabled?'Eye':'EyeOff'))+btn('open','编辑参数',esc(FX.specs[e.kind].name))+
+   btn('up','提前处理','↑')+btn('down','延后处理','↓')+btn('copy','复制特效及关键帧',ico('Copy'))+btn('delete','删除特效',ico('Trash2'))+'</div>'
+ }
+ function fields(e){
+  const spec=FX.specs[e.kind];
+  return '<div class="fx-params">'+Object.entries(spec.params).map(([k,s])=>{
+   const args=' min="'+s.min+'" max="'+s.max+'" step="'+s.step+'"';
+   return '<div class="param fx-param" data-attr="'+k+'"><label for="fxValue-'+k+'" title="'+esc(s.label+(s.unit?' · '+s.unit:''))+'">'+esc(s.label)+'</label>'+
+    (s.color?'<input id="fxValue-'+k+'" type="color">':'<input id="fxRange-'+k+'" class="fill" type="range"'+args+'><div class="field"><input id="fxValue-'+k+'" type="number"'+args+'></div>')+
+    '<button class="key" data-fxkey="'+k+'" title="切换'+esc(s.label)+'关键帧">'+ico('Diamond')+'</button></div>'
+  }).join('')+'<div class="row fx-time"><span id="fxLocal" class="dim"></span><select id="fxJump" aria-label="特效关键帧"></select>'+
+   '<select id="fxInterpolation" aria-label="当前帧各参数的插值">'+options({linear:'线性',hold:'保持',smooth:'缓入缓出',in:'缓入',out:'缓出',over:'过冲',back:'回弹'})+'</select></div></div>'
+ }
+ function block(p){
+  const mix=FX.read(p),m=mix.matte;
+  if(selection!==stamp(p)){selection=stamp(p);activeIndex=0}
+  activeIndex=clamp(activeIndex,0,Math.max(0,mix.effects.length-1));
+  const layout=LaneUI.layout();
+  const sources=FX.order(doc).filter(id=>(id==='v'||layout.video.includes(id)||layout.text.includes(id))&&id!==p.lane&&!doc.parts?.some(q=>q.lane===id&&q.adjustment));
+  const matteSources={'':'无轨道遮罩',...Object.fromEntries(sources.map(id=>[id,name(id)]))};
+  const groups=Object.fromEntries(Object.entries(FX.specs).map(([id,s])=>[id,s.name]));
+  return '<details class="block fx-block" id="fxBlock" '+(expanded||p.source.adjustment?'open':'')+'><summary>合成与特效 <span>'+mix.effects.length+'</span></summary>'+
+    '<div class="row fx-pick"><button class="subbtn" id="layerOrder">层级</button><button class="subbtn" id="addAdjustment">＋调整层</button>'+
+    '<select id="fxBlend" aria-label="混合模式">'+options(FX.blends,mix.blend)+'</select></div>'+
+    (p.source.adjustment?'<div class="row fx-pick"><label>时长 · 帧</label><input id="adjustDuration" type="number" min="3" max="18000" value="'+p.d+'"><button id="resizeAdjustment" class="subbtn">应用</button></div>':'')+
+    '<div class="row fx-pick"><label>层透明度</label><input type="range" class="fill" id="mixOpacity" min="0" max="100" value="'+(mix.opacity??100)+'"><output id="mixVal">'+(mix.opacity??100)+'%</output></div>'+
+    '<div class="row fx-pick"><select id="fxMatte" aria-label="遮罩来源轨道">'+options(matteSources,m?.lane)+'</select>'+
+    '<select id="fxMatteMode" aria-label="轨道遮罩模式" '+(!m?'disabled':'')+'>'+options(FX.mattes,m?.mode)+'</select></div>'+
+    (m?'<label class="row fx-only"><input type="checkbox" id="matteOnly" '+(m.only?'checked':'')+'>来源仅作遮罩</label>':'')+
+    '<div class="row fx-pick"><select id="effectType" aria-label="选择特效">'+options(groups)+'</select>'+
+    '<button id="addEffect" class="subbtn">添加</button><button id="pasteEffect" class="subbtn" '+(!clipboard?'disabled':'')+'>粘贴</button></div>'+
+    mix.effects.map((e,i)=>row(e,i)+(activeIndex===i?fields(e):'')).join('')+'</details>'
+ }
+ function sync(){
+  const root=$('fxBlock'),handle=root?.handle;
+  if(!handle||!root.open)return;
+  const {p,e}=handle;if(!e)return;
+  const local=f-p.start,t=local+(e.offset||0),times=new Set();
+  let mode;
+  for(const [k,s] of Object.entries(FX.specs[e.kind].params)){
+   const value=FX.at(e,k,local),number=$('fxValue-'+k),range=$('fxRange-'+k);
+   if(number!==document.activeElement)number.value=s.color?value:+value.toFixed(3);
+   if(range){range.value=value;rangePaint(range)}
+   const pts=e.keys[k]||[],point=pts.find(q=>q[0]===t);
+   if(point)mode??=point[2]?.mode||'linear';
+   for(const q of pts)times.add(q[0]-(e.offset||0));
+   const btn=root.querySelector('[data-fxkey="'+k+'"]');
+   btn.classList.toggle('has',!!point);btn.disabled=doc.lock[p.lane]||local<0||local>=p.d
+  }
+  set('fxLocal',local>=0&&local<p.d?local+' 帧':'片外');
+  const choices=[...times].filter(v=>v>=0&&v<p.d).sort((a,b)=>a-b);
+  if($('fxJump').dataset.count!==String(choices.length)){
+   $('fxJump').dataset.count=choices.length;
+   html('fxJump','<option value="">'+choices.length+' 帧</option>'+choices.map(t=>'<option value="'+t+'">第 '+t+' 帧</option>').join(''))
+  }
+  $('fxJump').value=choices.includes(local)?local:'';
+  $('fxInterpolation').disabled=!mode||doc.lock[p.lane];
+  $('fxInterpolation').value=mode||'linear'
+ }
+ function bind(p){
+  const root=$('fxBlock');if(!root)return;
+  const mix=FX.read(p),list=mix.effects,e=list[activeIndex];
+  root.handle={p,e};root.ontoggle=()=>{if(root.isConnected){expanded=root.open;sync()}};
+  click('layerOrder',layerOrder);click('addAdjustment',adjustment);
+  if(doc.lock[p.lane]||proposal||toolPanel.pending){
+   root.querySelectorAll('input,button,select').forEach(el=>el.disabled=true);sync();return
+  }
+  const apply=(patch,preview=false)=>{
+   if(blocked(p.lane)||toolPanel.pending||EditModel.item(doc,p)?.source!==p.source)return;
+   const next={...mix,...patch};
+   if(JSON.stringify(next)===JSON.stringify(mix)){paint();return}
+   const result=EditModel.compose(doc,p,next);
+   if(result.error)return tell(result.error);
+   if(preview){stop();paint(result.doc);return}
+   expanded=true;
+   mutate(()=>{doc=result.doc},p.lane)
+  };
+  if($('resizeAdjustment'))click('resizeAdjustment',()=>trimUI.apply(EditModel.trim(doc,p,0,$('adjustDuration').valueAsNumber-p.d,pool),'in'));
+  $('fxBlend').onchange=ev=>apply({blend:ev.target.value});
+  $('mixOpacity').oninput=ev=>{set('mixVal',ev.target.value+'%');rangePaint(ev.target);apply({opacity:+ev.target.value},true)};
+  $('mixOpacity').onchange=ev=>apply({opacity:+ev.target.value});rangePaint($('mixOpacity'));
+  function setMatte(){
+   const lane=$('fxMatte').value;
+   apply({matte:lane?{lane,mode:$('fxMatteMode').value,only:$('matteOnly')?.checked??true}:undefined})
+  }
+  for(const id of ['fxMatte','fxMatteMode','matteOnly'])if($(id))$(id).onchange=setMatte;
+  function add(item){
+   activeIndex=list.length;apply({effects:[...list,item]})
+  }
+  click('addEffect',()=>add(FX.create($('effectType').value)));
+  click('pasteEffect',()=>{if(clipboard)add(structuredClone(clipboard))});
+  all('.fx-row button').forEach(btn=>btn.onclick=()=>{
+   const op=btn.dataset.op,i=+btn.closest('[data-effect]').dataset.effect,a=list.slice();
+   if(op==='copy'){clipboard=structuredClone(a[i]);$('pasteEffect').disabled=false;return tell('已复制，可粘贴到其他图层')}
+   if(op==='open'){activeIndex=i;expanded=true;inspect();return}
+   if(op==='delete')a.splice(i,1);
+   if(op==='toggle')a[i]={...a[i],enabled:!a[i].enabled};
+   if(op==='up'||op==='down'){
+    const j=i+(op==='up'?-1:1);if(!a[j])return;
+    [a[i],a[j]]=[a[j],a[i]];activeIndex=j
+   }
+   apply({effects:a})
+  });
+  if(!e)return;
+  const replace=(next,preview)=>apply({effects:list.map((q,i)=>i===activeIndex?next:q)},preview);
+  const local=()=>clamp(f-p.start,0,p.d-1);
+  function put(k,v,key,preview){
+   if((key||e.keys[k]?.length)&&(f<p.start||f>=p.start+p.d))return tell('请将播放头移入所选图层');
+   try{replace(FX.put(e,k,local(),v,key?'key':'value'),preview)}catch(err){tell(err.message);sync()}
+  }
+  for(const [k,s] of Object.entries(FX.specs[e.kind].params)){
+   const num=$('fxValue-'+k),range=$('fxRange-'+k);
+   root.querySelector('[data-fxkey="'+k+'"]').onclick=()=>put(k,FX.at(e,k,local()),true);
+   for(const field of [num,range].filter(Boolean)){
+    const value=()=>s.color?field.value:field.valueAsNumber;
+    field.onfocus=()=>stop();
+    field.oninput=()=>{
+     if(!FX.good(s,value()))return;
+     if(field===range){num.value=value();rangePaint(range)}
+     put(k,value(),false,true)
+    };
+    field.onchange=()=>{
+     if(!field.validity.valid||!FX.good(s,value())){sync();paint();return tell('请检查参数范围和步长')}
+     put(k,value())
+    };
+    field.onkeydown=ev=>{
+     if(ev.key==='Enter')field.blur();
+     if(ev.key==='Escape'){ev.stopPropagation();field.value=FX.at(e,k,local());field.blur();sync();paint()}
+    }
+   }
+  }
+  $('fxJump').onchange=ev=>{if(ev.target.value!=='')go(p.start+Number(ev.target.value))};
+  $('fxInterpolation').onchange=ev=>{
+   const t=local()+(e.offset||0),next=structuredClone(e);
+   for(const points of Object.values(next.keys)){
+    const q=points.find(p=>p[0]===t);if(q)(q[2]??={}).mode=ev.target.value
+   }
+   replace(next)
+  };
+  sync()
+ }
+ return {block,bind,sync,adjustment,layerOrder}
+})();
+
+</script>
+<script>
 // Inspector. Each change starts from the same document used by the renderer.
 const field=k=>'<div class="field">'+(k==='x'||k==='y'?k.toUpperCase():'')+'<input id="num'+k+'" type="number" step="0.1" aria-label="'+PARAMS[k][0]+'" min="'+PARAMS[k][1]+'" max="'+PARAMS[k][2]+'">'+(k==='x'||k==='y'?'':PARAMS[k][4])+'</div>';
 const diamond=k=>'<button class="key" data-key="'+k+'" title="切换'+(k==='x'?'位置':PARAMS[k][0])+'关键帧">'+ico('Diamond')+'</button>';
@@ -7496,15 +7992,19 @@ function inspect(){
  }
  const part=Tracks.find(doc,trackUI.selection);
  if(Tracks.isTitle(part?.lane)&&mode!=='motion'){
-  body.innerHTML='<div class="row who">'+ico('Type')+'<b>'+esc(part.source.title)+'</b><span class="dim">'+tc(part.d)+'</span></div>'+LaneUI.picker(part)+Placement.block(part);
-  Placement.bind(part);LaneUI.bindPicker(part);return
+  body.innerHTML='<div class="row who">'+ico('Type')+'<b>'+esc(part.source.title)+'</b><span class="dim">'+tc(part.d)+'</span></div>'+LaneUI.picker(part)+FXUI.block(part)+Placement.block(part);
+  Placement.bind(part);FXUI.bind(part);LaneUI.bindPicker(part);return
  }
  const media=selectedMedia();
+ if(media?.source.adjustment){
+  body.innerHTML='<div class="row who">'+ico('Layers3')+'<b>调整层</b><span class="dim">'+tc(media.d)+'</span></div>'+LaneUI.picker(media)+FXUI.block(media)+trimBlock(media);
+  LaneUI.bindPicker(media);FXUI.bind(media);bindTrim(media);return
+ }
  const visual=media&&(media.lane==='v'||Tracks.isOverlay(media.lane));
  const mask=visual&&mode==='edit'&&(!part||Tracks.isOverlay(part.lane))&&MaskUI.editing(media);
  if(!mask)MaskUI.reset();
- const composition=()=>mask?MaskUI.block(media):MaskUI.block(media)+Placement.block(media);
- const bindComposition=()=>{MaskUI.bind(media);if(!mask)Placement.bind(media)};
+ const composition=()=>mask?MaskUI.block(media):MaskUI.block(media)+FXUI.block(media)+Placement.block(media);
+ const bindComposition=()=>{MaskUI.bind(media);if(!mask){FXUI.bind(media);Placement.bind(media)}};
  if(media&&Tracks.isMedia(media.lane)){
   const a=pool[media.source.asset];
   const badge=Tracks.isAudio(media.lane)?ico('Music2'):'<img class="mini-img" src="'+esc(a.src)+'">';
@@ -7882,7 +8382,7 @@ function pointer(el,down,move,end){
 }
 pointer($('wipe'),()=>true,e=>{let r=canvas.getBoundingClientRect();wipe=clamp((e.clientX-r.left)/r.width,.03,.97);paint()});
 function updateTime(){
- toolPanel.syncTime();
+ toolPanel.syncTime();FXUI.sync();
  const jump=$('jumpFrame');
  jump.max=span(doc)-1;
  if(document.activeElement!==jump)jump.value=f;

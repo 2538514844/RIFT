@@ -6,7 +6,7 @@ const TimeUI=(()=>{
   '源帧 '+TimeMap.frame(p.source,0,a)+' → '+TimeMap.frame(p.source,p.d-1,a);
  function block(p){
   const c=p.source,a=pool[c.asset];
-  if(a.kind!=='video'||Tracks.isAudio(p.lane))return '';
+  if(a?.kind!=='video'||Tracks.isAudio(p.lane))return '';
   if(TimeMap.frozen(c))return '<div class="block"><div class="row bt"><h3>定格时长</h3><div class="row time-small">'+
    num('freezeDuration',p.d,1,span(doc)-p.start)+' 帧<button class="subbtn" id="resizeFreeze">应用</button></div></div></div>';
   return '<div class="block time-controls"><div class="row bt"><h3>时间</h3><span class="dim">'+(a.fps||30)+' fps · '+(c.time?c.time.spans.length+' 段映射':'原速')+'</span></div>'+

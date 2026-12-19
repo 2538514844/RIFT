@@ -165,5 +165,5 @@ const Composite=(()=>{
   const asset=project.masks.find(m=>m.id===fx.maskId).asset;
   return masked(ctx,img,assets[asset].img,fx.color)
  }
- return {paint,picture,stencil,alpha,get builds(){return builds}}
+ return {paint,picture,stencil,morphology,alpha,get builds(){return builds}}
 })();
