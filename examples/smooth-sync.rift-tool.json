@@ -1,0 +1,103 @@
+{
+  "schema": "rift-group/1",
+  "id": "smooth-sync",
+  "name": "柔和卡点",
+  "selection": "keys",
+  "capabilities": [
+    "write.x",
+    "write.scale"
+  ],
+  "steps": [
+    {
+      "schema": "rift-group/1",
+      "id": "soft-pair",
+      "name": "双轴收柔",
+      "selection": "keys",
+      "capabilities": [
+        "write.x",
+        "write.scale"
+      ],
+      "steps": [
+        {
+          "schema": "rift-tool/1",
+          "id": "soft-pan",
+          "name": "柔和摇摆",
+          "selection": "keys",
+          "capabilities": [
+            "write.x"
+          ],
+          "parameters": [
+            {
+              "id": "strength",
+              "type": "number",
+              "label": "横移幅度",
+              "min": 0,
+              "max": 100,
+              "step": 5,
+              "default": 50
+            }
+          ],
+          "action": {
+            "type": "scale",
+            "axis": "x",
+            "amount": "strength"
+          }
+        },
+        {
+          "schema": "rift-tool/1",
+          "id": "soft-zoom",
+          "name": "柔和推近",
+          "selection": "keys",
+          "capabilities": [
+            "write.scale"
+          ],
+          "parameters": [
+            {
+              "id": "strength",
+              "type": "number",
+              "label": "推近幅度",
+              "min": 0,
+              "max": 100,
+              "step": 5,
+              "default": 50
+            }
+          ],
+          "action": {
+            "type": "scale",
+            "axis": "scale",
+            "amount": "strength"
+          }
+        }
+      ]
+    },
+    {
+      "schema": "rift-tool/1",
+      "id": "move-keys",
+      "name": "整组挪动关键帧",
+      "selection": "keys",
+      "capabilities": [
+        "write.x",
+        "write.scale"
+      ],
+      "parameters": [
+        {
+          "id": "offset",
+          "label": "偏移",
+          "type": "number",
+          "min": -15,
+          "max": 15,
+          "step": 1,
+          "default": -2
+        }
+      ],
+      "action": {
+        "type": "move",
+        "axes": [
+          "x",
+          "scale"
+        ],
+        "offset": "offset"
+      }
+    }
+  ]
+}

@@ -5,7 +5,15 @@ const RiftTools = (() => {
  const spec=node?require('./tool-spec.js'):ToolSpec;
  const layers=node?require('./layers.js'):Layers;
  const tracks=node?require('./tracks.js'):Tracks;
- const {schema,fail,check,defaults,checkValues,axesOf,validPoint}=spec;
+ const groups=node?require('./tool-group.js'):ToolGroup;
+ const {schema,fail,validPoint}=spec;
+ const check=t=>groups.is(t)?groups.check(t):spec.check(t);
+ const controls=t=>groups.is(t)?groups.controls(t):spec.controls(t);
+ const axesOf=t=>groups.is(t)?groups.axesOf(t):spec.axesOf(t);
+ const parameters=t=>groups.is(t)?{id:t.id,parameters:controls(t)}:t;
+ const defaults=t=>spec.defaults(parameters(t));
+ const checkValues=(t,v)=>spec.checkValues(parameters(t),v);
+ const checkPreset=(t,p)=>spec.checkPreset(parameters(t),p);
  const builtins=[
   {schema,id:'move-keys',name:'整组挪动关键帧',selection:'keys',capabilities:['write.x','write.scale'],
    parameters:[{id:'offset',label:'偏移',type:'number',min:spec.actions.move.slots.offset.min,max:spec.actions.move.slots.offset.max,step:1,default:0}],
@@ -27,10 +35,30 @@ const RiftTools = (() => {
     {id:'color',label:'背景颜色',type:'color',default:'#000000'}
    ],action:{type:'background',duration:'duration',color:'color'}}
  ];
+ function sample(){
+  const soften=(axis,id,name,label)=>({schema,id,name,selection:'keys',capabilities:[spec.axes[axis].capability],
+   parameters:[{id:'strength',type:'number',label,min:0,max:100,step:5,default:50}],
+   action:{type:'scale',axis,amount:'strength'}});
+  const pair=groups.create('soft-pair','双轴收柔',[
+   soften('x','soft-pan','柔和摇摆','横移幅度'),soften('scale','soft-zoom','柔和推近','推近幅度')]);
+  const move=structuredClone(builtins[0]);
+  Object.assign(move.parameters[0],{min:-15,max:15,default:-2});
+  return groups.create('smooth-sync','柔和卡点',[pair,move])
+ }
  function preview(doc,selection,anchor,t,values) {
   try {
    check(t);
    checkValues(t,values);
+   if(!groups.is(t))return single(doc,selection,anchor,t,values);
+   const source=doc.clips.find(c=>c.id===selection?.clipId)||
+    doc.parts?.find(p=>p.lane==='fx'&&p.id===selection?.clipId);
+   if(!source)fail('请重新选择片段');
+   if(doc.lock.fx)fail('请先解锁运镜轨');
+   return groups.run(doc,selection,anchor,t,values,source,single)
+  } catch(e){return {error:e.message||'工具预览失败'}}
+ }
+ function single(doc,selection,anchor,t,values) {
+  try {
    const a=t.action, axis=a.axis, source=doc.clips.find(c=>c.id===selection?.clipId)||
     (a.type!=='background'&&doc.parts?.find(p=>p.lane==='fx'&&p.id===selection?.clipId));
    if (!source) fail('请重新选择片段');
@@ -82,6 +110,6 @@ const RiftTools = (() => {
     selection:{clipId:source.id,start:times[0],end:times[times.length-1]+1,axes:[axis],frames:{[axis]:times}}};
   } catch (e) {return {error:e.message}}
  }
- return {builtins,check,defaults,checkValues,checkPreset:spec.checkPreset,controls:spec.controls,axesOf,preview};
+ return {builtins,sample,check,defaults,checkValues,checkPreset,controls,axesOf,preview};
 })();
 if(typeof module!=='undefined') module.exports=RiftTools;

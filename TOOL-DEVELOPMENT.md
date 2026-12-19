@@ -16,6 +16,10 @@ node --test tests/tool-guide.test.cjs
 4. 再试 `node tests/check-tool.cjs examples/invalid.rift-tool.json`。这是故意保留的错误示例，应返回退出码 1，原因是写入能力不一致。把真实文件路径替换进第一条命令即可检查自己的工具。检查器只读该文件，无需浏览器、网络或项目素材。
 5. 通过后另存一份预设、保存并重开工程。删除或禁用工具后，已应用的结果仍应正常显示。工具和预设文件单独备份。
 
+## 先试组合现有动作
+
+用「工具 → ＋组合」选取已有单工具、预设或组合，保存后可从管理页导出。嵌套示例 [柔和卡点](./examples/smooth-sync.rift-tool.json) 能由 `node tests/check-tool.cjs examples/smooth-sync.rift-tool.json` 检查。运行 `node --test tests/tool-group.test.cjs` 比较分步和整组结果。调整顺序会改变参数编号，请给变更后的组合分配新 ID。
+
 ## 选择最小改动
 
 | 需求 | 落点 | 需要验证 |

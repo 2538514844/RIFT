@@ -6,6 +6,12 @@
 
 用户确认本轮验收到 v0.6.4。已将原 0.6.x 八项计划补入 [路线图](./RIFT-Next.md)，可复现条件见 [验收清单](./TESTING.md)。先完成画质与变换、蒙版连线、多轨与时间轴缩放，再做 0.6.0 至 0.6.4 的基座与工具验收。AI 工具生成从 0.6.5 单独开始。下方各版记录以实测为准。
 
+## v0.6.3 关键帧工具组合、嵌套和逐步预览
+
+新增 tool-group、group-ui、嵌套示例 smooth-sync 和 tool-group 测试。调整 tool-spec、tool-engine、toolbox、tools、样式、离线入口和使用与接口文档。可以在面板里组合现有工具与预设，另存完整定义，按步骤看累计效果或整组应用。仅合并关键帧工具，标记与蒙版工具仍独立。内嵌定义最多 3 层、8 个单工具、24 个参数、64 KiB。
+
+手动检查发现未预览时选区框已偏移、应用后额外显示一次偏移，已按实际选区显示并补测试。390 × 844 下时间轴拖条会压住面板，调整层级后实测点击位置。另看过 1040 × 680、1190 × 720、1366 × 768 和 1760 × 1020。运行 node build.mjs、node tests/check-tool.cjs examples/smooth-sync.rift-tool.json、node --test tests/*.test.cjs 共 70 项通过。启用 RIFT_FFMPEG 执行 node --test --test-concurrency=3 tests/tool*.e2e.cjs tests/editor.e2e.cjs tests/lanes.e2e.cjs tests/layers.e2e.cjs，Chrome、Edge 各 10 项断网通过。含中间预览、取消、整组撤销、嵌套后移除源工具、清空测试工具箱重导。回退 v0.6.2，下一版做隔离、兼容与全量回归。
+
 ## v0.6.2 统一工具能力、参数、控件与预设校验
 
 新增 tool-spec.js 和 tests/tool-spec 两组测试，调整 tool-engine、keyframes、layers、tools、layers-ui、toolbox、检查器与离线版。属性范围沿用工程定义，时长沿用背景模型。按动作匹配参数 ID，控件显示相应单位和开关。预设和执行复用同一数值检查。更新 README、ARCHITECTURE、TOOL-API、TOOL-DEVELOPMENT 与 TESTING。

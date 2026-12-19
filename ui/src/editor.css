@@ -737,7 +737,7 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 @media (max-width:880px){#addLane { padding:2px } .tools .row { gap:0 }}
 
 #bottom { position:relative }
-#resizeTimeline { position:absolute; inset:-1px 0 auto; height:6px; z-index:12; cursor:ns-resize; touch-action:none }
+#resizeTimeline { position:absolute; inset:-1px 0 auto; height:6px; z-index:7; cursor:ns-resize; touch-action:none }
 #resizeTimeline:before { content:""; position:absolute; height:3px; width:45px; left:calc(50% - 23px); top:1px; border-radius:3px; background:#494d58 }
 #resizeTimeline:hover:before,#resizeTimeline:focus-visible:before { background:var(--a) }
 #tickList { pointer-events:none }
@@ -745,3 +745,20 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 #zoomLabel:hover { color:var(--a) }
 @media (max-width:1180px) { #linkBar #partLabel { display:none } #zoom { width:68px } }
 @media (max-width:880px) { #zoom { width:clamp(36px,12vw,80px) } #zoomLabel { display:none } }
+
+/* Composing and reviewing keyframe tools */
+#composeTool { font-size:12px; color:var(--a); padding:0 3px }
+#dialog .group-demo { margin-top:14px; color:var(--a); background:#203832; border-color:#35544e }
+.group-row,.group-name { font-size:13px; margin:9px 0 }
+.group-name input,.group-row select { flex:1; min-width:0; height:32px }
+.group-row span { color:var(--dim); font:12px var(--mono); width:15px; text-align:center }
+#dialog #groupInfo.warning { color:#ffc18c }
+.group-step { display:grid; gap:4px; padding:5px 0; border-top:1px solid var(--line) }
+.group-step button { justify-content:flex-start; font-size:12px; height:24px; padding:0 5px 0 0; min-width:0 }
+.group-step button[aria-pressed=true] { color:var(--a); background:#203832 }
+.group-step b { color:var(--a); width:20px; font:12px var(--mono) }
+.group-step span { overflow:hidden; text-overflow:ellipsis }
+.group-step small { font-size:11px; color:var(--a); margin-left:auto }
+.move-summary #moveStatus { white-space:normal; overflow-wrap:anywhere }
+.move-summary #localFrame { flex:none }
+.group-review+.tool-actions { margin:4px 0 9px }

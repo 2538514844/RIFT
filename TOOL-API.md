@@ -2,6 +2,16 @@
 
 自定义工具的制作、示例验收、离线检查命令与变更规则见 [工具开发规范](./TOOL-DEVELOPMENT.md)。
 
+## 0.6.3 组合与复用
+
+[柔和卡点](./examples/smooth-sync.rift-tool.json) 是可直接导入的 `rift-group/1`。同样使用 .rift-tool.json。顶层字段严格为 schema、id、name、selection、capabilities、steps。steps 依次嵌入完整的单工具或组合定义，不从浏览器工具箱按名称查找。保存时将选用的预设值写进副本的默认值，后续修改、禁用或移除原工具不影响副本。
+
+- 每层 2 到 8 个直接步骤，最多 3 层组合、合计 8 个单工具、24 个参数，文件上限仍为 64 KiB。祖先的 ID 不能再次出现在自己的分支上。不同位置可重复使用同一个工具。每层能力必须与其所有子步骤的写入能力并集完全一致。
+- keys 组合从同一片段的指定关键帧开始。所有涉及的曲线都参与，按轴记录选中点的准确帧号，每次移动只更新对应轴。playhead 组合以插入开始，后续调整只能使用先前插入的轴和点，锚点固定。嵌套按书写顺序展开。背景闪色每个标记只有一个结果且依赖蒙版，不混入关键帧组合。
+- 组合参数直接来自单工具。按展开顺序从 1 编号，每项 ID 为 `s序号-原参数ID`。例如示例默认值为 `{"s1-strength":50,"s2-strength":50,"s3-offset":-2}`。每次复用的参数与开关各自独立，控件的 stepIndex 从 0 起。只有内嵌单工具声明 parameters。
+- 在 Node 可用 `require('./ui/src/tool-group.js').create(id,name,steps)` 生成副本，继续用 RiftTools.check、controls、defaults、checkPreset、ToolRuntime 的 stage、commit、discard。成功草稿的 steps 数组保存每一步执行后的累计 clip 和 selection。中间画面只能查看，任一步失败不返回可提交的部分结果。全部效果相互抵消时 changed 为假。
+- 最终只写入普通关键帧。工程无需保留工具 ID、预设或组合定义。
+
 ## 0.6.2 共用能力与参数
 
 `ui/src/tool-spec.js` 在浏览器中为 ToolSpec，在 Node 中直接 require。axes 给出每项能力的名称、单位、上下限和曲线中心。actions 列出允许的动作、必选字段和成组出现的可选参数。数字步长以参数下限为起点。属性范围来自工程，具体工具可进一步收窄范围。调整幅度后还要检查输出是否仍在属性范围内。片长、锁和冲突由执行时另行检查。
@@ -98,7 +108,7 @@ console.log(draft.start,draft.effect.d); // 285 4
 
 ## 工具定义
 
-`.rift-tool.json` 是 UTF-8 JSON。每个文件最多 64 KB，只声明一个动作。宿主根据参数顺序生成滑杆、数值框和开关。下面是一个可直接导入的例子。
+`.rift-tool.json` 是 UTF-8 JSON。每个文件最多 64 KiB。单工具只声明一个动作，多步使用上面的组合格式。宿主根据参数顺序生成滑杆、数值框和开关。下面是一个可直接导入的例子。
 
 ```json
 {

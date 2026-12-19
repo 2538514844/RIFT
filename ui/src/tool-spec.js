@@ -30,7 +30,7 @@ const ToolSpec=(()=>{
   background:{selection:'subject',fields:[],slots:{duration:axes.background,color:{type:'color'}}}
  };
  function checkHeader(t,version,fields){
-  exact(t,['schema','id','name','selection','parameters','capabilities',...fields]);
+  exact(t,['schema','id','name','selection','capabilities',...fields]);
   if(t.schema!==version||!validId(t.id)||!label(t.name))fail('工具版本、ID 或名称无效')
  }
  function checkCapabilities(t,keys){
@@ -77,7 +77,7 @@ const ToolSpec=(()=>{
   return optional?{...rule.slots,...rule.optional}:rule.slots
  }
  function check(t){
-  checkHeader(t,schema,['action']);
+  checkHeader(t,schema,['parameters','action']);
   const a=t.action;
   if(typeof a?.type!=='string'||!Object.hasOwn(actions,a.type))fail('未知工具动作');
   const rule=actions[a.type],slots=slotsOf(a,rule);

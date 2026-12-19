@@ -31,7 +31,7 @@ function createToolbox({choose,readValues,loadValues,available}) {
   }
  } catch {} // Local files may have no persistent storage.
  function saveFile(data,name) {
-  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
   download(url,name);
   setTimeout(()=>URL.revokeObjectURL(url),10000);
  }
@@ -105,7 +105,19 @@ function createToolbox({choose,readValues,loadValues,available}) {
    persist();presetList(t);presetDialog(t);
   });
  }
+ function saveGroup(group){
+  const existing=catalog.get(group.id);
+  if(existing&&JSON.stringify(existing)===JSON.stringify(group)){
+   if(disabled.has(group.id))return tell('请先在管理工具里启用「'+existing.name+'」');
+   closeDlg();choose(existing);return
+  }
+  if(existing)group={...group,id:'group-'+Date.now().toString(36)};
+  addTool(group);
+  closeDlg();choose(group);
+  if(persist())tell('已保存「'+group.name+'」 · 点预览试一试')
+ }
  function mount(t) {
+  click('composeTool',()=>composeTools(t,enabled(),presets,saveGroup));
   click('importTool',()=>$('toolFile').click());
   $('toolFile').onchange=importFile;
   click('manageTools',()=>manage(t));
