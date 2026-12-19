@@ -42,6 +42,7 @@ const FXUI=(()=>{
   const spec=FX.specs[e.kind];
   return '<div class="fx-params">'+Object.entries(spec.params).map(([k,s])=>{
    const args=' min="'+s.min+'" max="'+s.max+'" step="'+s.step+'"';
+   if(k==='mirror')return '<div class="param fx-param" data-attr="'+k+'"><label for="fxValue-'+k+'">'+esc(s.label)+'</label><select id="fxValue-'+k+'"><option value="1">开启</option><option value="0">关闭</option></select><button class="key" data-fxkey="'+k+'" title="切换补边关键帧">'+ico('Diamond')+'</button></div>';
    return '<div class="param fx-param" data-attr="'+k+'"><label for="fxValue-'+k+'" title="'+esc(s.label+(s.unit?' · '+s.unit:''))+'">'+esc(s.label)+'</label>'+
     (s.color?'<input id="fxValue-'+k+'" type="color">':'<input id="fxRange-'+k+'" class="fill" type="range"'+args+'><div class="field"><input id="fxValue-'+k+'" type="number"'+args+'></div>')+
     '<button class="key" data-fxkey="'+k+'" title="切换'+esc(s.label)+'关键帧">'+ico('Diamond')+'</button></div>'
@@ -66,7 +67,8 @@ const FXUI=(()=>{
     (m?'<label class="row fx-only"><input type="checkbox" id="matteOnly" '+(m.only?'checked':'')+'>来源仅作遮罩</label>':'')+
     '<div class="row fx-pick"><select id="effectType" aria-label="选择特效">'+options(groups)+'</select>'+
     '<button id="addEffect" class="subbtn">添加</button><button id="pasteEffect" class="subbtn" '+(!clipboard?'disabled':'')+'>粘贴</button></div>'+
-    mix.effects.map((e,i)=>row(e,i)+(activeIndex===i?fields(e):'')).join('')+'</details>'
+    mix.effects.map((e,i)=>row(e,i)+(activeIndex===i?fields(e):'')).join('')+
+    (mix.effects.some(e=>e.kind==='motion')?'<p class="fx-help">先放镜头运动或震动，再放轨迹运动模糊。整组运动请在调整层添加。</p>':'')+'</details>'
  }
  function sync(){
   const root=$('fxBlock'),handle=root?.handle;
@@ -149,7 +151,7 @@ const FXUI=(()=>{
    const num=$('fxValue-'+k),range=$('fxRange-'+k);
    root.querySelector('[data-fxkey="'+k+'"]').onclick=()=>put(k,FX.at(e,k,local()),true);
    for(const field of [num,range].filter(Boolean)){
-    const value=()=>s.color?field.value:field.valueAsNumber;
+    const value=()=>s.color?field.value:k==='mirror'?+field.value:field.valueAsNumber;
     field.onfocus=()=>stop();
     field.oninput=()=>{
      if(!FX.good(s,value()))return;

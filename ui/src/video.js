@@ -38,7 +38,7 @@ function createVideoReader(reduced){
  }
  return {read,close}
 }
-function videoSources(project,frame,assets){
+function currentSources(project,frame,assets){
  const {c,local}=locate(project,frame),asset=assets[c.asset],out=[];
  if(!project.hide.v&&asset.kind==='video')out.push({slot:'main',asset,frame:TimeMap.frame(c,local,asset)});
  for(const lane of LaneModel.list(project,'video')){
@@ -46,6 +46,30 @@ function videoSources(project,frame,assets){
   if(!overlay||overlay.source.adjustment)continue;
   const source=assets[overlay.source.asset];
   if(source.kind==='video')out.push({slot:lane,asset:source,frame:TimeMap.frame(overlay.source,frame-overlay.start,source)})
+ }
+ return out
+}
+// Random access and range export use the same explicit historical requests.
+// Reuse each video slot for a given lag across all consumers in the stack.
+function videoSources(project,frame,assets){
+ const out=currentSources(project,frame,assets);
+ const {c,start}=locate(project,frame);
+ const entries=[{lane:'v',source:c,start},...LaneModel.list(project,'video').map(l=>Tracks.active(project,l,frame))];
+ const added=new Set();
+ for(const p of entries){
+  if(!p||project.hide[p.lane]||!p.source.mix)continue;
+  for(const e of p.source.mix.effects){
+   if(!e.enabled||e.kind!=='echo')continue;
+   for(const {lag} of SceneFX.taps(e,p,frame)){
+    for(const src of currentSources(project,frame-lag,assets)){
+     // An upper layer may be used as a matte by a lower one. Include it
+     // in adjustment-layer history even when it is hidden from the stack.
+     if(!p.source.adjustment&&src.slot!==(p.lane==='v'?'main':p.lane))continue;
+     const slot='echo-'+lag+'-'+src.slot;
+     if(!added.has(slot)){out.push({...src,slot});added.add(slot)}
+    }
+   }
+  }
  }
  return out
 }
@@ -60,9 +84,25 @@ function createFrameReader(reduced=false){
    try{await reader.close()}catch(e){problem??=e}
   }
   if(problem)throw problem;
+  // Bound simultaneous decoder surfaces for multi-track echoes. Never
+  // substitute a stale frame if the project exceeds the runtime budget.
+  const seen=new Map();
+  if(sources.some(s=>s.slot.startsWith('echo-'))){
+   const frames=new Map();let pixels=0;
+   for(const {asset,frame} of sources){
+    if(!frames.has(asset))frames.set(asset,new Set());
+    if(frames.get(asset).has(frame))continue;
+    frames.get(asset).add(frame);
+    pixels+=asset.width*asset.height
+   }
+   if(pixels>96000000)throw Error('同时取样超过 9600 万像素，请减少残影数或视频图层')
+  }
   for(const {slot,asset,frame} of sources){
+   if(seen.get(asset)?.has(frame)){decoded[slot]=seen.get(asset).get(frame);continue}
+   if(!seen.has(asset))seen.set(asset,new Map());
    if(!readers.has(slot))readers.set(slot,createVideoReader(reduced));
-   decoded[slot]=await readers.get(slot).read(asset,frame)
+   decoded[slot]=await readers.get(slot).read(asset,frame);
+   seen.get(asset).set(frame,decoded[slot])
   }
   return decoded
  }

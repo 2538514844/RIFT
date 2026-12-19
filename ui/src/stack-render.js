@@ -69,8 +69,8 @@ const StackRender=(()=>{
   for(let i=0;i<a.length;i+=4)a[i+3]=Math.round(a[i+3]*(54*a[i]+183*a[i+1]+19*a[i+2])/65280);
   ctx.putImageData(img,0,0)
  }
- function compose(scene,project,frame,assets,override,decoded,overlays,titles){
-  const scratch=pool(scene),{width:w,height:h}=scene.canvas;
+ function compose(scene,project,frame,assets,override,decoded,overlays,titles,until=null,shared=null){
+  const scratch=shared||pool(scene),{width:w,height:h}=scene.canvas;
   const {c,start}=locate(project,frame);
   const entries=[{lane:'v',source:c,id:c.id,start,d:c.d},...overlays,...titles].filter(q=>!project.hide[q.lane]);
   const items=new Map(entries.map(q=>[q.lane,q])),hidden=new Set();
@@ -78,28 +78,44 @@ const StackRender=(()=>{
    const matte=SceneFX.read(p).matte;
    if(matte?.only)hidden.add(matte.lane)
   }
-  function base(ctx,p,t=frame,images=decoded){
+  function base(ctx,p,t,images,liveMotion){
    if(p.source.adjustment){ctx.drawImage(scene.canvas,0,0);return}
    if(Tracks.isTitle(p.lane))return drawTitles(ctx,[p]);
    const main=p.lane==='v',a=assets[p.source.asset],img=images[main?'main':p.lane]||a.img;
    if(!img?.width)return;
-   const rect=main?mainBox(project,t,assets,override):overlayBox(project,t,assets,p,override);
+   const rect=main?mainBox(project,t,assets,liveMotion):overlayBox(project,t,assets,p,liveMotion);
    ctx.save();ctx.setTransform(w/1920,0,0,h/1080,w/2,h/2);
-   paintLayer(ctx,project,t,assets,override,p,img,rect);ctx.restore()
+   paintLayer(ctx,project,t,assets,liveMotion,p,img,rect);ctx.restore()
   }
-  function isolated(ctx,p){
-   base(ctx,p);
-   const mix=SceneFX.read(p);
-   for(const e of mix.effects){
-    if(!e.enabled)continue;
-    const values=SceneFX.values(e,frame-p.start);
-    effect(ctx,e.kind,values,scratch)
+  function frameEntries(type,t){
+   return LaneModel.list(project,type).filter(lane=>!project.hide[lane]).map(l=>Tracks.active(project,l,t)).filter(Boolean)
+  }
+  function isolated(ctx,p,t=frame,limit=Infinity,history=false){
+   const earlier=t!==frame;
+   let images=decoded;
+   if(earlier){
+    images={};
+    const prefix='echo-'+(frame-t)+'-';
+    for(const [key,value] of Object.entries(decoded))if(key.startsWith(prefix))images[key.slice(prefix.length)]=value
    }
+   const current=earlier?null:override;
+   if(earlier&&p.source.adjustment){
+    compose(ctx,project,t,assets,null,images,frameEntries('video',t),frameEntries('text',t),p.lane,scratch)
+   }else base(ctx,p,t,images,current);
+   const mix=SceneFX.read(p);
+   if(!mix.effects.length)return;
+   const matrix=time=>{
+    if(p.source.adjustment||Tracks.isTitle(p.lane))return Trajectory.identity;
+    const rect=p.lane==='v'?mainBox(project,time,assets,current):overlayBox(project,time,assets,p,current);
+    return Trajectory.matrix(rect.x,rect.y,rect.w/1920,rect.rot)
+   };
+   MotionRender.run(ctx,p,t,scratch,matrix,effect,(past,when,i)=>isolated(past,p,when,i,true),limit,history||!!until)
   }
   scene.save();scene.resetTransform();scene.fillStyle='#090b0d';scene.fillRect(0,0,w,h);
   const layer=scratch.take();
   try{
    for(const lane of SceneFX.order(project)){
+    if(lane===until)break;
     const p=items.get(lane);
     if(!p||hidden.has(lane))continue;
     layer.clearRect(0,0,w,h);isolated(layer,p);

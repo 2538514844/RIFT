@@ -276,3 +276,11 @@ console.log(result.count, result.selection.frames);
 - 画面、调整层使用 mix，文字用 titleMix。EditModel.compose(doc,ref,mix) 校验目标和锁后返回草稿。mix 包含 effects，可选 blend、opacity、matte。blend 使用 SceneFX.blends 枚举。轨道遮罩 matte 包含 lane、mode（alpha、alphaInv、luma、lumaInv）和 only（来源仅作遮罩）。使用来源图层自身蒙版和特效后的画面，独立取样，不递归使用来源的轨道遮罩。无可见来源时按透明处理。
 - 每层最多 24 个特效。SceneFX.create(kind) 生成普通数据 {kind, enabled, params, keys}。SceneFX.specs 是参数名称、范围、默认值、步长和单位的唯一来源。grade 调整亮度、对比度、饱和度、色相、染色及混合量，fill 纯色覆盖，bars 四边框，outline 描边，inner、outer 内外发光。
 - SceneFX.put(effect,key,local,value,operation,mode) 返回副本。operation 为 key 时切换帧，其他操作在已有动画时写点，否则改默认值。颜色按 RGB 三通道插值。SceneFX.values(effect,local) 使用片内时间加可选 offset 读参数。切割和裁剪移动偏移，已应用的特效无需原定义。
+
+## 混剪 5 · 镜头与运动
+
+SceneFX.specs 新增 camera、shake、impact、motion、direction、radial、zoomBlur、echo、rgb、fisheye、warp。所有数值含种子、时长、采样、镜像开关均可打点。单位为工程像素、角度、帧、百分数或 Hz，详见参数描述。调整层的镜头作用于其下方已合成画面。
+
+- motion 的时间跨度为 shutter / 360 × strength / 100 帧，按快门中点等距采样 2～32 次，片段边界钳制。合成时包含本层运镜与它前面的镜头变换，未使用画面高斯模糊。静止和 0 强度保持当前姿态清晰。镜像开关以 0 和 1 表示。
+- shake 支持 x、y、rot、frequency、seed、decay、duration。impact 支持 zoom、x、y、rot、attack、bounce、duration。随机值由种子和局部时间决定，不依赖播放方向。
+- echo 的 count 为 1～6，step 为 1～90 帧，amount、decay、x、y 控制残影强度、衰减与拖尾位移。遇到片段起点停止。历史图像不递归产生新残影，同时解码的去重视频帧限制为 9600 万像素。

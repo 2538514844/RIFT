@@ -5,6 +5,10 @@ const SceneFX=(()=>{
  const num=(label,min,max,value,unit='',step=.1)=>({label,min,max,value,unit,step});
  const color=(label,value)=>({label,value,color:true});
  const amount=(value=100)=>num('强度',0,100,value,'%');
+ const samples=(value=9)=>num('采样数',2,32,value,'次',1);
+ const centre=()=>({cx:num('中心 X',-1920,1920,0,'px'),cy:num('中心 Y',-1080,1080,0,'px')});
+ const mirror=()=>num('镜像补边',0,1,1,'开关',1);
+ const duration=value=>num('持续帧',1,18000,value,'帧',1);
  const specs={
   grade:{name:'基础调色',params:{
    brightness:num('亮度',0,300,100,'%'),contrast:num('对比度',0,300,100,'%'),
@@ -15,7 +19,25 @@ const SceneFX=(()=>{
    left:num('左边',0,100,0,'%'),right:num('右边',0,100,0,'%'),color:color('框色','#000000'),amount:amount()}},
   outline:{name:'主体描边',params:{width:num('宽度',0,96,6,'px'),color:color('颜色','#ffffff'),amount:amount()}},
   outer:{name:'外发光',params:{radius:num('半径',0,180,24,'px'),color:color('光色','#54ffd0'),amount:amount(90)}},
-  inner:{name:'内发光',params:{radius:num('半径',0,180,15,'px'),color:color('光色','#ffe6ab'),amount:amount(85)}}
+  inner:{name:'内发光',params:{radius:num('半径',0,180,15,'px'),color:color('光色','#ffe6ab'),amount:amount(85)}},
+  camera:{name:'镜头运动',params:{x:num('横移',-2400,2400,0,'px'),y:num('纵移',-1350,1350,0,'px'),
+   scale:num('推拉',25,500,100,'%'),rot:num('旋转',-360,360,0,'°'),...centre(),mirror:mirror()}},
+  shake:{name:'镜头震动',params:{x:num('水平幅度',0,500,34,'px'),y:num('垂直幅度',0,500,22,'px'),
+   rot:num('旋转幅度',0,90,3,'°'),frequency:num('频率',.1,30,9,'Hz'),
+   seed:num('随机种子',0,99999,17,'',1),decay:num('衰减',0,10,2),duration:duration(24),mirror:mirror()}},
+  impact:{name:'冲击与回弹',params:{zoom:num('推拉量',-70,300,28,'%'),x:num('横移',-1200,1200,0,'px'),
+   y:num('纵移',-800,800,0,'px'),rot:num('旋转',-90,90,0,'°'),
+   attack:num('冲击帧',0,300,2,'帧',1),bounce:num('回弹',0,100,38,'%'),duration:duration(19),mirror:mirror()}},
+  motion:{name:'轨迹运动模糊',params:{shutter:num('快门角度',0,720,180,'°'),samples:samples(),strength:num('强度',0,400,100,'%'),mirror:mirror()}},
+  direction:{name:'方向模糊',params:{angle:num('方向',-180,180,0,'°'),distance:num('距离',0,500,45,'px'),samples:samples(13),mirror:mirror()}},
+  radial:{name:'径向模糊',params:{angle:num('弧角',-120,120,7,'°'),...centre(),samples:samples(15),mirror:mirror()}},
+  zoomBlur:{name:'缩放模糊',params:{distance:num('距离',-75,150,12,'%'),...centre(),samples:samples(12),mirror:mirror()}},
+  echo:{name:'时间残影与拖尾',params:{count:num('残影数',1,6,3,'帧',1),step:num('间隔',1,90,2,'帧',1),
+   amount:amount(48),decay:num('逐次衰减',0,100,34,'%'),x:num('横向拖尾',-300,300,0,'px'),y:num('纵向拖尾',-300,300,0,'px')}},
+  rgb:{name:'RGB 色差',params:{distance:num('通道位移',-160,160,12,'px'),angle:num('方向',-180,180,0,'°'),mirror:mirror()}},
+  fisheye:{name:'鱼眼',params:{power:num('弯曲度',-100,100,46,'%'),radius:num('半径',1,2400,980,'px'),...centre(),mirror:mirror()}},
+  warp:{name:'局部扭曲',params:{twist:num('扭转',-360,360,36,'°'),x:num('水平拉伸',-640,640,0,'px'),
+   y:num('垂直拉伸',-540,540,0,'px'),radius:num('半径',1,2000,380,'px'),...centre(),mirror:mirror()}}
  };
  const blends={'source-over':'正常',overlay:'叠加',screen:'滤色',multiply:'正片叠底',lighter:'相加',difference:'差值','soft-light':'柔光','hard-light':'强光',darken:'变暗',lighten:'变亮'};
  const mattes={alpha:'透明度',alphaInv:'反向透明度',luma:'亮度',lumaInv:'反向亮度'};
@@ -24,7 +46,7 @@ const SceneFX=(()=>{
  const read=p=>p.source[field(p.lane)]||{effects:[]};
  const record=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
  const only=(o,keys)=>record(o)&&Object.keys(o).every(k=>keys.includes(k));
- const good=(spec,v)=>spec.color?typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v):Number.isFinite(v)&&v>=spec.min&&v<=spec.max;
+ const good=(spec,v)=>spec.color?typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v):Number.isFinite(v)&&v>=spec.min&&v<=spec.max&&(spec.step!==1||Number.isInteger(v));
  const defaults=kind=>Object.fromEntries(Object.entries(specs[kind].params).map(([k,p])=>[k,p.value]));
  const create=kind=>({kind,enabled:true,params:defaults(kind),keys:{}});
  function validEffect(e){
@@ -99,12 +121,20 @@ const SceneFX=(()=>{
   if(!next.keys[k]?.length){delete next.keys[k];next.params[k]=value}
   return next
  }
+ function taps(effect,p,frame){
+  const local=frame-p.start,valuesAt=values(effect,local),out=[];
+  for(let n=1;n<=valuesAt.count&&n*valuesAt.step<=local;n++){
+   const weight=valuesAt.amount/100*(1-valuesAt.decay/100)**(n-1);
+   if(weight>0)out.push({lag:n*valuesAt.step,x:n*valuesAt.x,y:n*valuesAt.y,weight})
+  }
+  return out
+ }
  function reorder(doc,id,dir){
   const stack=order(doc).slice(),i=stack.indexOf(id),j=i+dir;
   if(i<0||!stack[j]||Math.abs(dir)!==1||doc.lock[id]||doc.lock[stack[j]])return {error:'相邻图层已锁定或已到边界'};
   [stack[i],stack[j]]=[stack[j],stack[i]];
   return {doc:{...doc,schema:'rift-ui/0.6-edit',stack}}
  }
- return {specs,blends,mattes,order,field,read,validEffect,validMix,validSource,validStack,good,create,shift,at,values,put,reorder}
+ return {taps,specs,blends,mattes,order,field,read,validEffect,validMix,validSource,validStack,good,create,shift,at,values,put,reorder}
 })();
 if(typeof module!=='undefined')module.exports=SceneFX;

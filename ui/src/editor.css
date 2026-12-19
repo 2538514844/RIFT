@@ -826,3 +826,6 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .order-entry span { flex:1 }
 #orderDone { padding:6px 18px; margin-top:9px }
 .clip.overlay:has(.adjustment) { background:linear-gradient(115deg,#524189,#3f4372); border-color:#9984d5 }
+
+.fx-param select { flex:1; font-size:11px; height:23px }
+.fx-help { font-size:11px; line-height:1.55; margin:9px 0 0; color:var(--dim) }

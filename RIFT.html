@@ -833,6 +833,9 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .order-entry span { flex:1 }
 #orderDone { padding:6px 18px; margin-top:9px }
 .clip.overlay:has(.adjustment) { background:linear-gradient(115deg,#524189,#3f4372); border-color:#9984d5 }
+
+.fx-param select { flex:1; font-size:11px; height:23px }
+.fx-help { font-size:11px; line-height:1.55; margin:9px 0 0; color:var(--dim) }
 </style>
 </head>
 <body>
@@ -1546,6 +1549,10 @@ const SceneFX=(()=>{
  const num=(label,min,max,value,unit='',step=.1)=>({label,min,max,value,unit,step});
  const color=(label,value)=>({label,value,color:true});
  const amount=(value=100)=>num('强度',0,100,value,'%');
+ const samples=(value=9)=>num('采样数',2,32,value,'次',1);
+ const centre=()=>({cx:num('中心 X',-1920,1920,0,'px'),cy:num('中心 Y',-1080,1080,0,'px')});
+ const mirror=()=>num('镜像补边',0,1,1,'开关',1);
+ const duration=value=>num('持续帧',1,18000,value,'帧',1);
  const specs={
   grade:{name:'基础调色',params:{
    brightness:num('亮度',0,300,100,'%'),contrast:num('对比度',0,300,100,'%'),
@@ -1556,7 +1563,25 @@ const SceneFX=(()=>{
    left:num('左边',0,100,0,'%'),right:num('右边',0,100,0,'%'),color:color('框色','#000000'),amount:amount()}},
   outline:{name:'主体描边',params:{width:num('宽度',0,96,6,'px'),color:color('颜色','#ffffff'),amount:amount()}},
   outer:{name:'外发光',params:{radius:num('半径',0,180,24,'px'),color:color('光色','#54ffd0'),amount:amount(90)}},
-  inner:{name:'内发光',params:{radius:num('半径',0,180,15,'px'),color:color('光色','#ffe6ab'),amount:amount(85)}}
+  inner:{name:'内发光',params:{radius:num('半径',0,180,15,'px'),color:color('光色','#ffe6ab'),amount:amount(85)}},
+  camera:{name:'镜头运动',params:{x:num('横移',-2400,2400,0,'px'),y:num('纵移',-1350,1350,0,'px'),
+   scale:num('推拉',25,500,100,'%'),rot:num('旋转',-360,360,0,'°'),...centre(),mirror:mirror()}},
+  shake:{name:'镜头震动',params:{x:num('水平幅度',0,500,34,'px'),y:num('垂直幅度',0,500,22,'px'),
+   rot:num('旋转幅度',0,90,3,'°'),frequency:num('频率',.1,30,9,'Hz'),
+   seed:num('随机种子',0,99999,17,'',1),decay:num('衰减',0,10,2),duration:duration(24),mirror:mirror()}},
+  impact:{name:'冲击与回弹',params:{zoom:num('推拉量',-70,300,28,'%'),x:num('横移',-1200,1200,0,'px'),
+   y:num('纵移',-800,800,0,'px'),rot:num('旋转',-90,90,0,'°'),
+   attack:num('冲击帧',0,300,2,'帧',1),bounce:num('回弹',0,100,38,'%'),duration:duration(19),mirror:mirror()}},
+  motion:{name:'轨迹运动模糊',params:{shutter:num('快门角度',0,720,180,'°'),samples:samples(),strength:num('强度',0,400,100,'%'),mirror:mirror()}},
+  direction:{name:'方向模糊',params:{angle:num('方向',-180,180,0,'°'),distance:num('距离',0,500,45,'px'),samples:samples(13),mirror:mirror()}},
+  radial:{name:'径向模糊',params:{angle:num('弧角',-120,120,7,'°'),...centre(),samples:samples(15),mirror:mirror()}},
+  zoomBlur:{name:'缩放模糊',params:{distance:num('距离',-75,150,12,'%'),...centre(),samples:samples(12),mirror:mirror()}},
+  echo:{name:'时间残影与拖尾',params:{count:num('残影数',1,6,3,'帧',1),step:num('间隔',1,90,2,'帧',1),
+   amount:amount(48),decay:num('逐次衰减',0,100,34,'%'),x:num('横向拖尾',-300,300,0,'px'),y:num('纵向拖尾',-300,300,0,'px')}},
+  rgb:{name:'RGB 色差',params:{distance:num('通道位移',-160,160,12,'px'),angle:num('方向',-180,180,0,'°'),mirror:mirror()}},
+  fisheye:{name:'鱼眼',params:{power:num('弯曲度',-100,100,46,'%'),radius:num('半径',1,2400,980,'px'),...centre(),mirror:mirror()}},
+  warp:{name:'局部扭曲',params:{twist:num('扭转',-360,360,36,'°'),x:num('水平拉伸',-640,640,0,'px'),
+   y:num('垂直拉伸',-540,540,0,'px'),radius:num('半径',1,2000,380,'px'),...centre(),mirror:mirror()}}
  };
  const blends={'source-over':'正常',overlay:'叠加',screen:'滤色',multiply:'正片叠底',lighter:'相加',difference:'差值','soft-light':'柔光','hard-light':'强光',darken:'变暗',lighten:'变亮'};
  const mattes={alpha:'透明度',alphaInv:'反向透明度',luma:'亮度',lumaInv:'反向亮度'};
@@ -1565,7 +1590,7 @@ const SceneFX=(()=>{
  const read=p=>p.source[field(p.lane)]||{effects:[]};
  const record=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
  const only=(o,keys)=>record(o)&&Object.keys(o).every(k=>keys.includes(k));
- const good=(spec,v)=>spec.color?typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v):Number.isFinite(v)&&v>=spec.min&&v<=spec.max;
+ const good=(spec,v)=>spec.color?typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v):Number.isFinite(v)&&v>=spec.min&&v<=spec.max&&(spec.step!==1||Number.isInteger(v));
  const defaults=kind=>Object.fromEntries(Object.entries(specs[kind].params).map(([k,p])=>[k,p.value]));
  const create=kind=>({kind,enabled:true,params:defaults(kind),keys:{}});
  function validEffect(e){
@@ -1640,13 +1665,21 @@ const SceneFX=(()=>{
   if(!next.keys[k]?.length){delete next.keys[k];next.params[k]=value}
   return next
  }
+ function taps(effect,p,frame){
+  const local=frame-p.start,valuesAt=values(effect,local),out=[];
+  for(let n=1;n<=valuesAt.count&&n*valuesAt.step<=local;n++){
+   const weight=valuesAt.amount/100*(1-valuesAt.decay/100)**(n-1);
+   if(weight>0)out.push({lag:n*valuesAt.step,x:n*valuesAt.x,y:n*valuesAt.y,weight})
+  }
+  return out
+ }
  function reorder(doc,id,dir){
   const stack=order(doc).slice(),i=stack.indexOf(id),j=i+dir;
   if(i<0||!stack[j]||Math.abs(dir)!==1||doc.lock[id]||doc.lock[stack[j]])return {error:'相邻图层已锁定或已到边界'};
   [stack[i],stack[j]]=[stack[j],stack[i]];
   return {doc:{...doc,schema:'rift-ui/0.6-edit',stack}}
  }
- return {specs,blends,mattes,order,field,read,validEffect,validMix,validSource,validStack,good,create,shift,at,values,put,reorder}
+ return {taps,specs,blends,mattes,order,field,read,validEffect,validMix,validSource,validStack,good,create,shift,at,values,put,reorder}
 })();
 if(typeof module!=='undefined')module.exports=SceneFX;
 
@@ -4192,7 +4225,7 @@ function createVideoReader(reduced){
  }
  return {read,close}
 }
-function videoSources(project,frame,assets){
+function currentSources(project,frame,assets){
  const {c,local}=locate(project,frame),asset=assets[c.asset],out=[];
  if(!project.hide.v&&asset.kind==='video')out.push({slot:'main',asset,frame:TimeMap.frame(c,local,asset)});
  for(const lane of LaneModel.list(project,'video')){
@@ -4200,6 +4233,30 @@ function videoSources(project,frame,assets){
   if(!overlay||overlay.source.adjustment)continue;
   const source=assets[overlay.source.asset];
   if(source.kind==='video')out.push({slot:lane,asset:source,frame:TimeMap.frame(overlay.source,frame-overlay.start,source)})
+ }
+ return out
+}
+// Random access and range export use the same explicit historical requests.
+// Reuse each video slot for a given lag across all consumers in the stack.
+function videoSources(project,frame,assets){
+ const out=currentSources(project,frame,assets);
+ const {c,start}=locate(project,frame);
+ const entries=[{lane:'v',source:c,start},...LaneModel.list(project,'video').map(l=>Tracks.active(project,l,frame))];
+ const added=new Set();
+ for(const p of entries){
+  if(!p||project.hide[p.lane]||!p.source.mix)continue;
+  for(const e of p.source.mix.effects){
+   if(!e.enabled||e.kind!=='echo')continue;
+   for(const {lag} of SceneFX.taps(e,p,frame)){
+    for(const src of currentSources(project,frame-lag,assets)){
+     // An upper layer may be used as a matte by a lower one. Include it
+     // in adjustment-layer history even when it is hidden from the stack.
+     if(!p.source.adjustment&&src.slot!==(p.lane==='v'?'main':p.lane))continue;
+     const slot='echo-'+lag+'-'+src.slot;
+     if(!added.has(slot)){out.push({...src,slot});added.add(slot)}
+    }
+   }
+  }
  }
  return out
 }
@@ -4214,9 +4271,25 @@ function createFrameReader(reduced=false){
    try{await reader.close()}catch(e){problem??=e}
   }
   if(problem)throw problem;
+  // Bound simultaneous decoder surfaces for multi-track echoes. Never
+  // substitute a stale frame if the project exceeds the runtime budget.
+  const seen=new Map();
+  if(sources.some(s=>s.slot.startsWith('echo-'))){
+   const frames=new Map();let pixels=0;
+   for(const {asset,frame} of sources){
+    if(!frames.has(asset))frames.set(asset,new Set());
+    if(frames.get(asset).has(frame))continue;
+    frames.get(asset).add(frame);
+    pixels+=asset.width*asset.height
+   }
+   if(pixels>96000000)throw Error('同时取样超过 9600 万像素，请减少残影数或视频图层')
+  }
   for(const {slot,asset,frame} of sources){
+   if(seen.get(asset)?.has(frame)){decoded[slot]=seen.get(asset).get(frame);continue}
+   if(!seen.has(asset))seen.set(asset,new Map());
    if(!readers.has(slot))readers.set(slot,createVideoReader(reduced));
-   decoded[slot]=await readers.get(slot).read(asset,frame)
+   decoded[slot]=await readers.get(slot).read(asset,frame);
+   seen.get(asset).set(frame,decoded[slot])
   }
   return decoded
  }
@@ -4624,6 +4697,230 @@ function createSubjectPanel(host,body,header,tool,settings){
 
 </script>
 <script>
+// Similarity transforms in centred project pixels. [a,b,x,y] maps z to
+// (a+ib)z + (x+iy). A trajectory may be evaluated at fractional frame times.
+const Trajectory=(()=>{
+ const identity=[1,0,0,0];
+ const rad=d=>d*Math.PI/180;
+ const equal=(a,b)=>a.every((v,i)=>Math.abs(v-b[i])<1e-8);
+ function matrix(x=0,y=0,scale=1,angle=0,cx=0,cy=0){
+  const a=scale*Math.cos(rad(angle)),b=scale*Math.sin(rad(angle));
+  return [a,b,x+cx-cx*a+cy*b,y+cy-cx*b-cy*a]
+ }
+ const multiply=([a,b,x,y],[c,d,u,v])=>[a*c-b*d,a*d+b*c,a*u-b*v+x,b*u+a*v+y];
+ function inverse([a,b,x,y]){
+  const k=1/(a*a+b*b);
+  return [a*k,-b*k,(-a*x-b*y)*k,(b*x-a*y)*k]
+ }
+ function noise(t,seed,channel){
+  function value(i){
+   let n=(Math.imul(i+17,1597334677)^Math.imul(seed+31,3812015801)^Math.imul(channel+79,1103515245))>>>0;
+   n=Math.imul(n^(n>>>16),2246822507);n=Math.imul(n^(n>>>13),3266489909);
+   return ((n^(n>>>16))>>>0)/2147483648-1
+  }
+  const i=Math.floor(t),u=t-i;
+  return value(i)+(value(i+1)-value(i))*u*u*(3-2*u)
+ }
+ function motion(kind,v,time){
+  if(kind==='camera')return matrix(v.x,v.y,v.scale/100,v.rot,v.cx,v.cy);
+  if(time<0||time>=v.duration)return identity;
+  if(kind==='shake'){
+   const gain=(1-time/v.duration)**v.decay;
+   const channel=i=>gain*noise(time*v.frequency/30,v.seed,i);
+   return matrix(v.x*channel(0),v.y*channel(1),1,v.rot*channel(2))
+  }
+  const rise=Math.min(v.attack,v.duration-1);
+  const t=(time-rise)/(v.duration-rise);
+  // A fast approach followed by a decaying, damped return.
+  const k=t<0?1-(1-time/rise)**3:(1-t)**2*((1-v.bounce/100)*Math.exp(-5*t)+v.bounce/100*Math.cos(3*Math.PI*t));
+  return matrix(v.x*k,v.y*k,Math.max(.15,1+v.zoom*k/100),v.rot*k)
+ }
+ function shutter(frame,start,end,v){
+  const span=v.shutter/360*v.strength/100;
+  const times=[];
+  for(let i=0;i<v.samples;i++)times.push(Math.max(start,Math.min(end-1,frame+((i+.5)/v.samples-.5)*span)));
+  return times
+ }
+ function blur(kind,v){
+  const list=[];
+  for(let i=0;i<v.samples;i++){
+   const u=i/(v.samples-1),s=u-.5;
+   if(kind==='direction')list.push(matrix(s*v.distance*Math.cos(rad(v.angle)),s*v.distance*Math.sin(rad(v.angle))));
+   if(kind==='radial')list.push(matrix(0,0,1,s*v.angle,v.cx,v.cy));
+   if(kind==='zoomBlur')list.push(matrix(0,0,1+u*v.distance/100,0,v.cx,v.cy))
+  }
+  return list
+ }
+ const mirror=(x,n)=>{
+  const v=((x%(2*n))+2*n)%(2*n);
+  return v<n?v:2*n-v-1
+ };
+ // Inverse mapping with premultiplied-alpha bilinear resampling. Outside
+ // the specified lens radius pixels remain byte-for-byte unchanged.
+ function lens(pixels,w,h,kind,v){
+  const k=w/1920,src=pixels,out=new Uint8ClampedArray(src);
+  const cx=w/2+(v.cx||0)*k,cy=h/2+(v.cy||0)*k,r=v.radius*k;
+  const bound=(x,max)=>v.mirror?mirror(x,max):Math.max(0,Math.min(max-1,x));
+  if(kind==='rgb'){
+   const dx=Math.round(v.distance*k*Math.cos(rad(v.angle))),dy=Math.round(v.distance*k*Math.sin(rad(v.angle)));
+   if(!dx&&!dy)return out;
+   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=(y*w+x)*4;
+    const red=(bound(y-dy,h)*w+bound(x-dx,w))*4,blue=(bound(y+dy,h)*w+bound(x+dx,w))*4;
+    const alpha=Math.max(src[red+3],src[i+3],src[blue+3]);
+    if(!alpha)continue;
+    out[i]=src[red]*src[red+3]/alpha;out[i+1]=src[i+1]*src[i+3]/alpha;
+    out[i+2]=src[blue+2]*src[blue+3]/alpha;out[i+3]=alpha
+   }
+   return out
+  }
+  const x0=Math.max(0,Math.floor(cx-r)),x1=Math.min(w,Math.ceil(cx+r));
+  const y0=Math.max(0,Math.floor(cy-r)),y1=Math.min(h,Math.ceil(cy+r));
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+   const dx=x-cx,dy=y-cy,d2=(dx*dx+dy*dy)/(r*r);
+   if(d2>=1)continue;
+   const falloff=(1-d2)**2;
+   let u,b;
+   if(kind==='fisheye'){
+    const f=1-.009*v.power*falloff;
+    u=cx+dx*f;b=cy+dy*f
+   }else{
+    const angle=rad(v.twist)*falloff,a=Math.cos(angle),s=Math.sin(angle);
+    u=cx+a*dx+s*dy-v.x*k*falloff;b=cy-s*dx+a*dy-v.y*k*falloff
+   }
+   const l=Math.floor(u),t=Math.floor(b),fx=u-l,fy=b-t;
+   const left=bound(l,w),right=bound(l+1,w),top=bound(t,h)*w,bottom=bound(t+1,h)*w;
+   const q=(top+left)*4,s=(top+right)*4,o=(bottom+left)*4,j=(bottom+right)*4;
+   const A=src[q+3]*(1-fx)*(1-fy),B=src[s+3]*fx*(1-fy),C=src[o+3]*(1-fx)*fy,D=src[j+3]*fx*fy;
+   const alpha=A+B+C+D,i=(y*w+x)*4;
+   out[i+3]=alpha;
+   for(let c=0;c<3;c++)out[i+c]=alpha?(src[q+c]*A+src[s+c]*B+src[o+c]*C+src[j+c]*D)/alpha:0
+  }
+  return out
+ }
+ return {identity,equal,matrix,multiply,inverse,noise,motion,shutter,blur,lens,mirror}
+})();
+if(typeof module!=='undefined')module.exports=Trajectory;
+
+</script>
+<script>
+// Transform samples are combined in premultiplied colour. Mirror tiles
+// cover only the inverse-projected viewport for the current sample.
+const MotionRender=(()=>{
+ const T=Trajectory;
+ const transforms=new Set(['camera','shake','impact']);
+ const blurs=new Set(['motion','direction','radial','zoomBlur']);
+ const lenses=new Set(['rgb','warp','fisheye']);
+ function stamp(ctx,img,m,mirror){
+  if(T.equal(m,T.identity)){ctx.drawImage(img,0,0);return}
+  const w=ctx.canvas.width,h=ctx.canvas.height,k=w/1920;
+  const [a,b,x,y]=m;
+  ctx.save();ctx.translate(w/2,h/2);ctx.transform(a,b,-b,a,k*x,k*y);
+  let minX=0,maxX=0,minY=0,maxY=0;
+  if(mirror){
+   const [c,d,u,v]=T.inverse(m);
+   minX=minY=Infinity;maxX=maxY=-Infinity;
+   for(const px of [-960,960])for(const py of [-540,540]){
+    const i=Math.floor((c*px-d*py+u)/1920+.5);
+    const j=Math.floor((d*px+c*py+v)/1080+.5);
+    minX=Math.min(minX,i);maxX=Math.max(maxX,i);minY=Math.min(minY,j);maxY=Math.max(maxY,j)
+   }
+  }
+  // Combining multiple extreme zoom-outs can expose hundreds of periods.
+  // Fold a double-width, double-height tile in this case.
+  if((maxX-minX+1)*(maxY-minY+1)>36){
+   const tile=new OffscreenCanvas(2*w,2*h),g=tile.getContext('2d');
+   g.drawImage(img,0,0);g.translate(2*w,0);g.scale(-1,1);g.drawImage(img,0,0);
+   g.translate(0,2*h);g.scale(1,-1);g.drawImage(img,0,0);g.translate(2*w,0);g.scale(-1,1);g.drawImage(img,0,0);
+   ctx.translate(-w/2,-h/2);ctx.fillStyle=ctx.createPattern(tile,'repeat');
+   ctx.fillRect(minX*w,minY*h,(maxX-minX+1)*w,(maxY-minY+1)*h)
+  }else for(let j=minY;j<=maxY;j++)for(let i=minX;i<=maxX;i++){
+   ctx.save();ctx.translate(i*w,j*h);ctx.scale(i%2?-1:1,j%2?-1:1);
+   ctx.drawImage(img,-w/2,-h/2);ctx.restore()
+  }
+  ctx.restore()
+ }
+ function accumulate(ctx,matrices,mirror,scratch){
+  const first=matrices[0];
+  if(matrices.every(m=>T.equal(m,first))){
+   if(T.equal(first,T.identity))return;
+   matrices=[first]
+  }
+  const tmp=scratch.take();
+  try{
+   tmp.globalCompositeOperation='lighter';
+   let previous=0;
+   for(let i=0;i<matrices.length;i++){
+    const total=Math.round((i+1)*255/matrices.length);
+    tmp.globalAlpha=(total-previous)/255;previous=total;
+    stamp(tmp,ctx.canvas,matrices[i],mirror)
+   }
+   StackRender.replace(ctx,tmp.canvas)
+  }finally{scratch.release(tmp)}
+ }
+ function distort(ctx,kind,v){
+  const w=ctx.canvas.width,h=ctx.canvas.height;
+  const pixels=ctx.getImageData(0,0,w,h);
+  const bytes=T.lens(pixels.data,w,h,kind,v);
+  ctx.putImageData(new ImageData(bytes,w,h),0,0)
+ }
+ function echo(ctx,p,e,frame,scratch,read){
+  const taps=SceneFX.taps(e,p,frame);
+  if(!taps.length)return;
+  const past=scratch.take(),scale=ctx.canvas.width/1920;
+  try{
+   for(const tap of taps.slice().reverse()){
+    past.clearRect(0,0,past.canvas.width,past.canvas.height);
+    read(past,frame-tap.lag);
+    ctx.save();ctx.globalAlpha=tap.weight;
+    ctx.drawImage(past.canvas,tap.x*scale,tap.y*scale);ctx.restore()
+   }
+  }finally{scratch.release(past)}
+ }
+ function run(ctx,p,frame,scratch,baseMatrix,process,read,limit,skipEcho){
+  const list=SceneFX.read(p).effects,local=frame-p.start;
+  const previous=[];
+  let pending=false,mirror=false;
+  // Defer adjacent camera transforms. Motion blur then samples the original
+  // image once per timestamp, without cropping it at the centre pose first.
+  function path(t){
+   let m=baseMatrix(t);
+   for(const e of previous){
+    const time=t-p.start;
+    m=T.multiply(T.motion(e.kind,SceneFX.values(e,time),time+(e.offset||0)),m)
+   }
+   return m
+  }
+  let applied=baseMatrix(frame);
+  function flush(){
+   if(!pending)return;
+   const now=path(frame);
+   accumulate(ctx,[T.multiply(now,T.inverse(applied))],mirror,scratch);
+   applied=now;pending=false
+  }
+  for(let i=0;i<Math.min(list.length,limit);i++){
+   const e=list[i];if(!e.enabled)continue;
+   const v=SceneFX.values(e,local);
+   if(transforms.has(e.kind)){previous.push(e);pending=true;mirror=!!v.mirror;continue}
+   if(e.kind==='motion'){
+    const times=T.shutter(frame,p.start,p.start+p.d,v),inverse=T.inverse(applied);
+    accumulate(ctx,times.map(t=>T.multiply(path(t),inverse)),v.mirror,scratch);
+    applied=path(frame);pending=false;continue
+   }
+   flush();
+   if(blurs.has(e.kind))accumulate(ctx,T.blur(e.kind,v),v.mirror,scratch);
+   else if(lenses.has(e.kind))distort(ctx,e.kind,v);
+   else if(e.kind==='echo'){
+    if(!skipEcho)echo(ctx,p,e,frame,scratch,(dst,t)=>read(dst,t,i))
+   }else process(ctx,e.kind,v,scratch)
+  }
+  flush()
+ }
+ return {run,stamp,accumulate}
+})();
+
+</script>
+<script>
 // Isolate a layer after masking. All buffers are bounded by simultaneous use,
 // not by the number of clips or effects in the project.
 const StackRender=(()=>{
@@ -4695,8 +4992,8 @@ const StackRender=(()=>{
   for(let i=0;i<a.length;i+=4)a[i+3]=Math.round(a[i+3]*(54*a[i]+183*a[i+1]+19*a[i+2])/65280);
   ctx.putImageData(img,0,0)
  }
- function compose(scene,project,frame,assets,override,decoded,overlays,titles){
-  const scratch=pool(scene),{width:w,height:h}=scene.canvas;
+ function compose(scene,project,frame,assets,override,decoded,overlays,titles,until=null,shared=null){
+  const scratch=shared||pool(scene),{width:w,height:h}=scene.canvas;
   const {c,start}=locate(project,frame);
   const entries=[{lane:'v',source:c,id:c.id,start,d:c.d},...overlays,...titles].filter(q=>!project.hide[q.lane]);
   const items=new Map(entries.map(q=>[q.lane,q])),hidden=new Set();
@@ -4704,28 +5001,44 @@ const StackRender=(()=>{
    const matte=SceneFX.read(p).matte;
    if(matte?.only)hidden.add(matte.lane)
   }
-  function base(ctx,p,t=frame,images=decoded){
+  function base(ctx,p,t,images,liveMotion){
    if(p.source.adjustment){ctx.drawImage(scene.canvas,0,0);return}
    if(Tracks.isTitle(p.lane))return drawTitles(ctx,[p]);
    const main=p.lane==='v',a=assets[p.source.asset],img=images[main?'main':p.lane]||a.img;
    if(!img?.width)return;
-   const rect=main?mainBox(project,t,assets,override):overlayBox(project,t,assets,p,override);
+   const rect=main?mainBox(project,t,assets,liveMotion):overlayBox(project,t,assets,p,liveMotion);
    ctx.save();ctx.setTransform(w/1920,0,0,h/1080,w/2,h/2);
-   paintLayer(ctx,project,t,assets,override,p,img,rect);ctx.restore()
+   paintLayer(ctx,project,t,assets,liveMotion,p,img,rect);ctx.restore()
   }
-  function isolated(ctx,p){
-   base(ctx,p);
-   const mix=SceneFX.read(p);
-   for(const e of mix.effects){
-    if(!e.enabled)continue;
-    const values=SceneFX.values(e,frame-p.start);
-    effect(ctx,e.kind,values,scratch)
+  function frameEntries(type,t){
+   return LaneModel.list(project,type).filter(lane=>!project.hide[lane]).map(l=>Tracks.active(project,l,t)).filter(Boolean)
+  }
+  function isolated(ctx,p,t=frame,limit=Infinity,history=false){
+   const earlier=t!==frame;
+   let images=decoded;
+   if(earlier){
+    images={};
+    const prefix='echo-'+(frame-t)+'-';
+    for(const [key,value] of Object.entries(decoded))if(key.startsWith(prefix))images[key.slice(prefix.length)]=value
    }
+   const current=earlier?null:override;
+   if(earlier&&p.source.adjustment){
+    compose(ctx,project,t,assets,null,images,frameEntries('video',t),frameEntries('text',t),p.lane,scratch)
+   }else base(ctx,p,t,images,current);
+   const mix=SceneFX.read(p);
+   if(!mix.effects.length)return;
+   const matrix=time=>{
+    if(p.source.adjustment||Tracks.isTitle(p.lane))return Trajectory.identity;
+    const rect=p.lane==='v'?mainBox(project,time,assets,current):overlayBox(project,time,assets,p,current);
+    return Trajectory.matrix(rect.x,rect.y,rect.w/1920,rect.rot)
+   };
+   MotionRender.run(ctx,p,t,scratch,matrix,effect,(past,when,i)=>isolated(past,p,when,i,true),limit,history||!!until)
   }
   scene.save();scene.resetTransform();scene.fillStyle='#090b0d';scene.fillRect(0,0,w,h);
   const layer=scratch.take();
   try{
    for(const lane of SceneFX.order(project)){
+    if(lane===until)break;
     const p=items.get(lane);
     if(!p||hidden.has(lane))continue;
     layer.clearRect(0,0,w,h);isolated(layer,p);
@@ -7805,6 +8118,7 @@ const FXUI=(()=>{
   const spec=FX.specs[e.kind];
   return '<div class="fx-params">'+Object.entries(spec.params).map(([k,s])=>{
    const args=' min="'+s.min+'" max="'+s.max+'" step="'+s.step+'"';
+   if(k==='mirror')return '<div class="param fx-param" data-attr="'+k+'"><label for="fxValue-'+k+'">'+esc(s.label)+'</label><select id="fxValue-'+k+'"><option value="1">开启</option><option value="0">关闭</option></select><button class="key" data-fxkey="'+k+'" title="切换补边关键帧">'+ico('Diamond')+'</button></div>';
    return '<div class="param fx-param" data-attr="'+k+'"><label for="fxValue-'+k+'" title="'+esc(s.label+(s.unit?' · '+s.unit:''))+'">'+esc(s.label)+'</label>'+
     (s.color?'<input id="fxValue-'+k+'" type="color">':'<input id="fxRange-'+k+'" class="fill" type="range"'+args+'><div class="field"><input id="fxValue-'+k+'" type="number"'+args+'></div>')+
     '<button class="key" data-fxkey="'+k+'" title="切换'+esc(s.label)+'关键帧">'+ico('Diamond')+'</button></div>'
@@ -7829,7 +8143,8 @@ const FXUI=(()=>{
     (m?'<label class="row fx-only"><input type="checkbox" id="matteOnly" '+(m.only?'checked':'')+'>来源仅作遮罩</label>':'')+
     '<div class="row fx-pick"><select id="effectType" aria-label="选择特效">'+options(groups)+'</select>'+
     '<button id="addEffect" class="subbtn">添加</button><button id="pasteEffect" class="subbtn" '+(!clipboard?'disabled':'')+'>粘贴</button></div>'+
-    mix.effects.map((e,i)=>row(e,i)+(activeIndex===i?fields(e):'')).join('')+'</details>'
+    mix.effects.map((e,i)=>row(e,i)+(activeIndex===i?fields(e):'')).join('')+
+    (mix.effects.some(e=>e.kind==='motion')?'<p class="fx-help">先放镜头运动或震动，再放轨迹运动模糊。整组运动请在调整层添加。</p>':'')+'</details>'
  }
  function sync(){
   const root=$('fxBlock'),handle=root?.handle;
@@ -7912,7 +8227,7 @@ const FXUI=(()=>{
    const num=$('fxValue-'+k),range=$('fxRange-'+k);
    root.querySelector('[data-fxkey="'+k+'"]').onclick=()=>put(k,FX.at(e,k,local()),true);
    for(const field of [num,range].filter(Boolean)){
-    const value=()=>s.color?field.value:field.valueAsNumber;
+    const value=()=>s.color?field.value:k==='mirror'?+field.value:field.valueAsNumber;
     field.onfocus=()=>stop();
     field.oninput=()=>{
      if(!FX.good(s,value()))return;
