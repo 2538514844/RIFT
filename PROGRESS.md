@@ -1,5 +1,11 @@
 # RIFT 开发进度
 
+## v0.5.0 模块及开发规范
+
+已核对 v0.4 树与远端，拆出 ui/src 下的 library-ui、timeline-ui、inspector-ui、project-ui 和 history。editor.js 保留装配与编辑状态，历史持有素材引用。更新 ui/index.html、RIFT.html、RIFT-Next.md、TOOL-API.md，新增 AGENTS.md、ARCHITECTURE.md、TESTING.md 及 tests/architecture.test.cjs。
+
+起点 node --test tests/model.test.cjs 8 项，构建后 28 项单元与 4 套 Chrome 断网回归通过。本版 node build.mjs、node --test tests/*.test.cjs 30 项、node --test tests/*.e2e.cjs 4 套 Chrome 断网回归含 FFmpeg 通过。回退 v0.4。下一版接入真实素材探测、可携带工程和素材库。
+
 ## v0.4 离线多格式视频导出已完成
 
 双击根目录 `RIFT.html`，点右上角「导出」，默认 MP4、1080p、有声。另有 MOV、WebM 和 720p。沿用浏览器离线入口，WebCodecs 在本地编码，Mediabunny 1.66.8 封装文件，无需另外安装桌面程序。回退点为 `v0.3.1`，本版为 `v0.4`。
