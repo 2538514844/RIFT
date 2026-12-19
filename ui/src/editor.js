@@ -17,12 +17,7 @@ let doc=seed(),f=270,mode='edit',prop='scale',tab='media',panel='controls',playi
 let pool=[],stack=[],future=[],notice,point=null,seqStart=0,seqEnd=0,ts=0,base=0,drag=null;
 const main=$('app'), canvas=$('canvas'),g=canvas.getContext('2d');
 const picture=()=>locate(doc,f);
-function motionAt(project,frame){
- const fx=project.parts?.length && Tracks.active(project,'fx',frame);
- return fx?{c:fx.source,start:fx.start,local:frame-fx.start}:locate(project,frame)
-}
 const current=()=>motionAt(doc,f),sel=()=>current().c;
-const titleAt=(project,frame)=>Tracks.active(project,'t',frame)?.source.title||'';
 const motionSources=()=>doc.clips.concat((doc.parts||[]).filter(p=>p.lane==='fx'));
 const motionSource=id=>motionSources().find(c=>c.id===id);
 const assetFor=c=>c.asset??locate(doc,Tracks.find(doc,{lane:'fx',id:c.id}).start).c.asset;
@@ -117,26 +112,9 @@ function fit(){
  const size=Math.min(w,h*16/9);$('screen').style.width=Math.max(0,size)+'px';$('screen').style.height=Math.max(0,size*9/16)+'px'
 }
 function paint(project=doc,frame=f){
- const {c}=locate(project,frame),{c:motion,local}=motionAt(project,frame),w=canvas.width,h=canvas.height;
- const title=titleAt(project,frame);
+ const {c:motion}=motionAt(project,frame),w=canvas.width,h=canvas.height;
  const peek=mode==='compare'&&!raw,comparePrev=proposal&&proposal.id===motion.id;
- function layer(src,plain){
-   g.save();g.fillStyle='#090b0d';g.fillRect(0,0,w,h);
-   const im=pool[c.asset].img;
-   if(im.naturalWidth&&!doc.hide.v){
-    g.save();
-    const ratio=Math.max(w/im.naturalWidth,h/im.naturalHeight),x=im.naturalWidth*ratio,y=im.naturalHeight*ratio;
-    if(!plain&&!doc.hide.fx){
-     let sc=at(src,'scale',local)/100;
-     g.translate(w/2+at(src,'x',local)*w/1920,h/2+at(src,'y',local)*h/1080);
-     g.rotate(at(src,'rot',local)*Math.PI/180);g.scale(sc,sc);g.translate(-w/2,-h/2);
-     g.globalAlpha=at(src,'opacity',local)/100
-    }
-    g.drawImage(im,(w-x)/2,(h-y)*(c.asset===5?.68:.51),x,y);g.restore()
-   }
-   if(!plain&&!doc.hide.t&&title){g.save();g.font='600 60px Arial, sans-serif';g.fillStyle='#fcfaf7';g.shadowBlur=15;g.shadowColor='#000a';g.textAlign='center';g.fillText(title,w/2,h*.53,w*.83);g.restore()}
-   g.restore()
- }
+ const layer=(src,plain)=>drawFrame(g,project,frame,pool,src,plain);
  layer(peek&&comparePrev?patched(motion,proposal):live(motion),raw);
  if(peek){g.save();g.beginPath();g.rect(0,0,w*wipe,h);g.clip();layer(motion,!comparePrev&&!previewClip);g.restore()}
  toggle('leftTag',peek||raw);toggle('rightTag',peek);toggle('wipe',peek);toggle('nosrc',doc.hide.v);
@@ -500,9 +478,14 @@ function remove(){
 }
 function dialog(title,body){
  toolPanel.cancel();
+ main.inert=true;
  stop();toggle('shade',true);html('dialog','<div class="row"><h2 id="dlgTitle">'+title+'</h2><button id="close" title="关闭">'+ico('X')+'</button></div>'+body);click('close',closeDlg)
 }
-function closeDlg(){toggle('shade',false)}
+function closeDlg(){
+ if(movieJob){movieJob.abort();return}
+ toggle('shade',false);
+ main.inert=false
+}
 function download(url,name){
  let a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();closeDlg()
 }
@@ -532,7 +515,8 @@ click('projectMenu',()=>{
 });
 click('export',()=>{
  if(toolPanel.pending)return tell('请先应用工具或按 Esc 取消预览');
- dialog('导出','<p>原型可以保存工程或当前预览帧。视频编码待接入。工程中会包含新导入的图片，请留意隐私。</p>'+entry('saveJson','FileJson','工程文件 · JSON')+entry('png','Image','当前预览帧 · PNG  1280 × 720'));
+ if(proposal)return tell('请先应用或放弃 AI 提案，再导出');
+ openMovieDialog();
  click('saveJson',exportDoc);click('png',()=>{
   try{download(canvas.toDataURL(),'RIFT-'+f+'.png')}
   catch(error){
@@ -563,7 +547,7 @@ $('files').onchange=async e=>{
  if(ok){tab='media';$('filter').value='';library();$('library').scrollTop=$('library').scrollHeight;set('saveState','未导出更改')}
  tell('已导入 '+ok+' 张图片'+(ok<list.length?' · 部分超限或格式不支持':''))
 };
-$('shade').onclick=e=>{if(e.target===$('shade'))closeDlg()};
+$('shade').onclick=e=>{if(e.target===$('shade')&&!movieJob)closeDlg()};
 all('#assetTabs button').forEach(el=>el.onclick=()=>{tab=el.dataset.tab;$('filter').value='';library();$('library').scrollTop=0});
 all('#insTabs button').forEach(el=>el.onclick=()=>{
  if(panel==='tools'&&el.dataset.panel===panel)return;

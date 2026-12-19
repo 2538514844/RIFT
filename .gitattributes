@@ -1,3 +1,4 @@
 * text=auto eol=lf
 *.webp binary
 RIFT.html linguist-generated=true -diff
+ui/vendor/mediabunny.min.js linguist-vendored=true -diff

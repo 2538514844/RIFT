@@ -233,6 +233,29 @@ footer .sep { height:12px; margin:0 1px }
 #dialog .entry:hover { border-color:var(--a) }
 kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border-radius:5px }
 #dialog p.row { margin:7px 0 }
+#movieOptions { border:0; margin:0; padding:0; min-width:0 }
+.formats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:13px }
+.formats label { position:relative; cursor:pointer }
+.formats input { position:absolute; inset:0; opacity:0; width:100%; height:100%; margin:0; cursor:inherit }
+.formats span { display:grid; gap:3px; justify-items:center; background:var(--surface); padding:10px 0; border:1px solid transparent; border-radius:8px; color:var(--mid); font-size:12px }
+.formats b { color:var(--font); font-size:15px }
+.formats label:hover span,.formats input:focus-visible+span { border-color:var(--mid) }
+.formats input:checked+span { background:#68efcb10; border-color:var(--a) }
+.formats input:checked+span b { color:var(--a) }
+.formats input:focus-visible+span { outline:2px solid white; outline-offset:2px }
+#movieOptions>label { height:39px }
+#movieOptions select { padding:6px 10px; font-size:13px }
+#movieOptions span.row { color:var(--mid) }
+#movieAudio { accent-color:var(--a); width:15px; height:15px; margin:0 }
+#movieInfo,#movieProgress { color:var(--mid); font-size:12px; margin:12px 0 }
+#movieInfo.invalid { color:var(--hot) }
+#moviePercent { font-family:var(--mono); color:var(--a) }
+#movieBar { width:100%; height:7px; accent-color:var(--a) }
+#makeMovie,#cancelMovie { width:100%; height:38px }
+#cancelMovie { background:var(--surface); color:var(--font) }
+#otherExports { border-top:1px solid var(--line); padding-top:12px; margin-top:17px }
+#dialog #otherExports .entry { background:none; border-color:transparent; color:var(--mid); height:34px; padding-left:6px }
+#dialog #otherExports .entry:hover { color:var(--font); background:var(--surface) }
 #app.motion .right .graph svg { height:clamp(183px,30vh,335px) }
 #app.motion .curve { border-bottom:1px solid var(--line) }
 #app.focus .stage { position:fixed; top:0; left:0; right:0; bottom:0; z-index:11 }

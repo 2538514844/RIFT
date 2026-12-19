@@ -15,7 +15,18 @@ const Music=(()=>{
    pcm[i]=(kick+snare+top+keys+bass)*Math.min(1,(dur-t)*50)
  }
  let ctx,gain,source;
- function level(v){if(gain)gain.gain.value=v*.46}
+ const amplitude=v=>v*.46;
+ function level(v){if(gain)gain.gain.value=amplitude(v)}
+ // Sample from the same loop by absolute project time, without accumulating rounding errors.
+ function samples(frame,count,start,vol,sampleRate){
+   const offset=(frame-start)*sampleRate/FPS, out=new Float32Array(count*sampleRate/FPS);
+   const scale=amplitude(vol);
+   for(let i=Math.max(0,-offset);i<out.length;i++){
+     const pos=(offset+i)*rate/sampleRate%pcm.length, left=Math.floor(pos), mix=pos-left;
+     out[i]=scale*(pcm[left]*(1-mix)+pcm[(left+1)%pcm.length]*mix)
+   }
+   return out
+ }
  function stop(){if(source){source.stop();source.disconnect();source=null}}
  function play(frame,vol,start=0){
    stop();try{
@@ -32,5 +43,5 @@ const Music=(()=>{
     const h=3+46*Math.pow(m,.68); d+='M'+i+' '+(50-h).toFixed(1)+'v'+(2*h).toFixed(1)}
    return '<svg class="wave" viewBox="0 0 '+bars+' 100" preserveAspectRatio="none"><path stroke="#5dd6b1" stroke-width=".62" d="'+d+'"/></svg>'
  }
- return {play,stop,level,wave}
+ return {play,stop,level,wave,samples}
 })();

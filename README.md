@@ -1,8 +1,24 @@
-# RIFT 0.3.1
+# RIFT 0.4
 
 一个能离线打开的照片剪辑器。用关键帧控制镜头动作，跟着练习音轨调节时机。
 
-![RIFT 0.3.1 标题绑定到路灯下](docs/RIFT-0.3.1.png)
+## 导出视频
+
+1. 用新版 Chrome 或 Edge 打开根目录的 [RIFT.html](./RIFT.html)，可断网使用。直接试内置示例就能得到一段 24 秒的有声视频。
+2. 点右上角 **导出**，选格式和分辨率。日常播放用默认的 **MP4、1080p**。想让文件小些可以选 720p。取消勾选「练习音轨」即可导出无声视频。
+3. 点 **开始导出**，保持页面打开。完成后到浏览器的下载列表查找文件。点 **取消导出** 或按 **Esc** 可以中止，仍能调整选项重试。
+
+| 格式 | 编码 | 适合 |
+| --- | --- | --- |
+| MP4 | H.264 + AAC | 日常播放、分享 |
+| MOV | H.264 + 16 位 PCM | 继续剪辑，保留未压缩音频 |
+| WebM | VP9 + Opus | 网页播放 |
+
+![RIFT 0.4 导出视频](docs/RIFT-0.4.png)
+
+每次导出整条时间轴，固定 30 fps。使用已应用的文字和运镜，遵循轨道显示、静音、当前音量和音乐起点。原片、分屏、安全框、循环范围和播放头位置不影响成片。有工具预览或 AI 提案时，先应用或放弃。视频不能用来还原工程，继续编辑请另存 JSON。
+
+整个过程在浏览器本地完成，不需要安装 FFmpeg。编码能力取决于系统和浏览器，若提示不支持可换格式。视频在内存中生成，长工程建议先保存工程，再试 720p。部分播放器会把压缩音频尾部的填充计入总时长，示例 WebM 可能显示 24.02 秒，画面仍是 720 帧。
 
 ## 让文字跟着画面走
 
@@ -54,7 +70,7 @@
 
 按 **Ctrl+S** 或点左上角工程名 → **保存工程副本**。关闭页面前记得保存。下次打开 `RIFT.html`，点工程名 → **打开工程文件**，选保存的 `.rift.json`。工程会包含新导入的图片。
 
-当前支持导出工程和当前画面 PNG。视频导出在后续计划内。AI 助手使用本地演示规则。
+导出窗口下方仍可保存工程和当前预览帧 PNG。当前素材为图片与合成练习音轨，尚不支持导入视频或音乐。AI 助手使用本地演示规则。
 
 ## 开发和验证
 
@@ -67,6 +83,10 @@ node build.mjs
 
 浏览器回归需要 Node.js、Playwright 和 Chrome。已安装 Playwright 时直接运行 `node --test tests/*.e2e.cjs`。也可在本地用 `npm install --no-save --no-package-lock playwright` 安装测试依赖。设置环境变量 `RIFT_BROWSER` 可指定 Edge 或其他 Chromium 浏览器的可执行文件。
 
-要在独立目录查看旧版，运行 `git worktree add --detach ../RIFT-v0.3 v0.3`，双击该目录中的 `RIFT.html`。
+设置 `RIFT_FFMPEG` 为本机 FFmpeg 可执行文件路径，导出测试会额外解码下载的成片，比对切点、画面和音频。直接用 file 地址打开开发页 `ui/index.html` 时浏览器可能限制本地图片编码，请使用构建后的离线入口。
+
+离线版内含 [Mediabunny 1.66.8 源码包](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz) 中的浏览器脚本，原文件为 `dist/bundles/mediabunny.min.cjs`，仅更名为 `ui/vendor/mediabunny.min.js`，使用 [MPL 2.0](./ui/vendor/MEDIABUNNY-LICENSE.txt) 许可。
+
+要在独立目录查看旧版，运行 `git worktree add --detach ../RIFT-v0.3.1 v0.3.1`，双击该目录中的 `RIFT.html`。
 
 [开发路线](./RIFT-Next.md) · [工具接口](./TOOL-API.md) · [验收记录](./PROGRESS.md)
