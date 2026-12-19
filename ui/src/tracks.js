@@ -122,6 +122,21 @@ const TrackModel=(()=>{
    doc.clips=doc.clips.map(c=>c.id!==p.id?c:p.lane==='t'?withoutTitle(c):{...c,keys:{},fx:'',ease:'smooth'});
   }else doc.parts=doc.parts.filter(part=>part.id!==p.id);
  }
+ function lockedMask(doc,id){
+  return doc.lock.v&&[...doc.clips,...(doc.flashes||[])].some(p=>p.mask?.follow===id)||
+   doc.parts?.some(p=>locked(doc,p.lane)&&p.mask?.follow===id)
+ }
+ function linkedIssue(doc,next){
+  if(doc.lock.a&&doc.marks.length!==next.marks.length)return '关联标记已锁定';
+  if(doc.lock.fx&&doc.flashes?.length){
+   const old=layers.resolve(doc,starts(doc).map),now=layers.resolve(next,starts(next).map);
+   if(old.some((p,i)=>now[i]?.start!==p.start||now[i].clipId!==p.clipId))return '关联闪色的运镜轨已锁定'
+  }
+  const remaining=layers.masks.references(next);
+  for(const id of layers.masks.references(doc)){
+   if(!remaining.has(id)&&lockedMask(doc,id))return '关联蒙版的轨道已锁定'
+  }
+ }
  function place(doc,ref,start,bind=null,lane=ref.lane) {
   const p=find(doc,ref);
   if(!p)return {error:'请重新选择元素'};
@@ -152,7 +167,7 @@ const TrackModel=(()=>{
    next.parts=[...(next.parts||[]),{id,lane,d:p.d,...pos,...content}];
   }
   if(p.lane==='fx'&&p.embedded)layers.masks.relink(next,p.id,id);
-  const error=conflict(next);
+  const error=linkedIssue(doc,next)||conflict(next);
   return error?{error}:{doc:next,item:find(next,{id,lane})};
  }
  function reorder(doc,id,targetId) {
@@ -163,7 +178,7 @@ const TrackModel=(()=>{
   const next={...doc,clips},before=starts(doc).map,after=starts(next).map;
   for(const p of items(doc))if(p.bind!==null && locked(doc,p.lane) && before.get(p.bind)!==after.get(p.bind))
    return {error:'绑定的'+labels[p.lane]+'已锁定'};
-  const error=conflict(next);
+  const error=linkedIssue(doc,next)||conflict(next);
   return error?{error}:{doc:next,start:after.get(id)};
  }
  function removeVideo(doc,id) {
@@ -180,12 +195,13 @@ const TrackModel=(()=>{
    if(doc.lock.fx&&next.flashes.length!==doc.flashes.length)return {error:'关联闪色的运镜轨已锁定'}
   }
   layers.masks.relink(next);
-  const error=conflict(next);
+  const error=linkedIssue(doc,next)||conflict(next);
   return error?{error}:{doc:next};
  }
  const mirrors=(c,p)=>isAudio(p.lane)&&p.asset===c.asset&&p.bind===c.id&&p.start===0&&p.sourceIn===c.sourceIn&&p.d===c.d;
  function splitIssue(doc,c,cut){
   let extra=0;
+  if(doc.lock.fx&&doc.flashes?.some(e=>e.clipId===c.id))return '关联闪色的运镜轨已锁定';
   for(const p of items(doc)){
    if(p.bind!==c.id)continue;
    const paired=p.source&&mirrors(c,p.source);
@@ -207,6 +223,6 @@ const TrackModel=(()=>{
    if(p?.bind===left && p.start>=cut){p.bind=right;p.start-=cut}
   }
  }
- return {lanes,layout,manage,isOverlay,isTitle,withoutTitle,visible,mirrors,splitIssue,isMedia,isAudio,grid,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
+ return {lanes,layout,manage,lockedMask,linkedIssue,isOverlay,isTitle,withoutTitle,visible,mirrors,splitIssue,isMedia,isAudio,grid,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
 })();
 if(typeof module!=='undefined')module.exports=TrackModel;

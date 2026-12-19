@@ -93,3 +93,21 @@ test('自己组合、调换步骤、嵌套、导出后移除原工具，换空�
  await click('#undo');assert.deepEqual(await evaluate(()=>doc),original);
  assert.ok(await el('#undo').isDisabled())
 });
+
+test('重复步骤的不同参数可另存为预设再嵌套，刷新前后相同',async t=>{
+ const {el,click,evaluate,page}=await editor(t);
+ await click('[data-panel="tools"]');await el('#toolSelect').selectOption('pan-amplitude');
+ await click('#composeTool');await el('#groupName').fill('横移两次');await click('#saveGroup');
+ await el('#value-s1-amount').fill('30');await el('#value-s2-amount').fill('80');
+ assert.equal(await evaluate(()=>live(sel()).keys.x[1][1]),-13.2);
+ await click('#managePresets');await el('#presetName').fill('先三再八');await click('#savePreset');
+ await click('#composeTool');await el('#groupName').fill('复用横移两次');
+ await el('.group-row select').selectOption({label:'横移两次 · 先三再八'});
+ await click('#saveGroup');const id=await el('#toolSelect').inputValue();
+ for(const refresh of [false,true]){
+  if(refresh){await page.reload();await click('[data-panel="tools"]');await el('#toolSelect').selectOption(id)}
+  assert.equal(await el('#value-s1-amount').inputValue(),'30');
+  assert.equal(await el('#value-s2-amount').inputValue(),'80');
+  await click('#previewTool');assert.equal(await evaluate(()=>live(sel()).keys.x[1][1]),-6.6)
+ }
+});

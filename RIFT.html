@@ -861,7 +861,7 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
   </div>
   <div id="arrange"><div id="lanes"></div><div id="viewport"><div id="tracks"></div></div></div>
 </section>
-<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.6.3</span></span></footer>
+<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.6.4</span></span></footer>
 <nav class="mobile" id="mob"><button data-dock="left"><i data-i="Film"></i>素材</button><button data-dock="main" class="active"><i data-i="Layers3"></i>剪辑</button><button data-dock="right"><i data-i="SlidersHorizontal"></i>属性</button><button data-dock="agent"><i data-i="Sparkles"></i>AI</button></nav>
 </main>
 <div id="partTip" hidden></div>
@@ -1484,6 +1484,21 @@ const TrackModel=(()=>{
    doc.clips=doc.clips.map(c=>c.id!==p.id?c:p.lane==='t'?withoutTitle(c):{...c,keys:{},fx:'',ease:'smooth'});
   }else doc.parts=doc.parts.filter(part=>part.id!==p.id);
  }
+ function lockedMask(doc,id){
+  return doc.lock.v&&[...doc.clips,...(doc.flashes||[])].some(p=>p.mask?.follow===id)||
+   doc.parts?.some(p=>locked(doc,p.lane)&&p.mask?.follow===id)
+ }
+ function linkedIssue(doc,next){
+  if(doc.lock.a&&doc.marks.length!==next.marks.length)return '关联标记已锁定';
+  if(doc.lock.fx&&doc.flashes?.length){
+   const old=layers.resolve(doc,starts(doc).map),now=layers.resolve(next,starts(next).map);
+   if(old.some((p,i)=>now[i]?.start!==p.start||now[i].clipId!==p.clipId))return '关联闪色的运镜轨已锁定'
+  }
+  const remaining=layers.masks.references(next);
+  for(const id of layers.masks.references(doc)){
+   if(!remaining.has(id)&&lockedMask(doc,id))return '关联蒙版的轨道已锁定'
+  }
+ }
  function place(doc,ref,start,bind=null,lane=ref.lane) {
   const p=find(doc,ref);
   if(!p)return {error:'请重新选择元素'};
@@ -1514,7 +1529,7 @@ const TrackModel=(()=>{
    next.parts=[...(next.parts||[]),{id,lane,d:p.d,...pos,...content}];
   }
   if(p.lane==='fx'&&p.embedded)layers.masks.relink(next,p.id,id);
-  const error=conflict(next);
+  const error=linkedIssue(doc,next)||conflict(next);
   return error?{error}:{doc:next,item:find(next,{id,lane})};
  }
  function reorder(doc,id,targetId) {
@@ -1525,7 +1540,7 @@ const TrackModel=(()=>{
   const next={...doc,clips},before=starts(doc).map,after=starts(next).map;
   for(const p of items(doc))if(p.bind!==null && locked(doc,p.lane) && before.get(p.bind)!==after.get(p.bind))
    return {error:'绑定的'+labels[p.lane]+'已锁定'};
-  const error=conflict(next);
+  const error=linkedIssue(doc,next)||conflict(next);
   return error?{error}:{doc:next,start:after.get(id)};
  }
  function removeVideo(doc,id) {
@@ -1542,12 +1557,13 @@ const TrackModel=(()=>{
    if(doc.lock.fx&&next.flashes.length!==doc.flashes.length)return {error:'关联闪色的运镜轨已锁定'}
   }
   layers.masks.relink(next);
-  const error=conflict(next);
+  const error=linkedIssue(doc,next)||conflict(next);
   return error?{error}:{doc:next};
  }
  const mirrors=(c,p)=>isAudio(p.lane)&&p.asset===c.asset&&p.bind===c.id&&p.start===0&&p.sourceIn===c.sourceIn&&p.d===c.d;
  function splitIssue(doc,c,cut){
   let extra=0;
+  if(doc.lock.fx&&doc.flashes?.some(e=>e.clipId===c.id))return '关联闪色的运镜轨已锁定';
   for(const p of items(doc)){
    if(p.bind!==c.id)continue;
    const paired=p.source&&mirrors(c,p.source);
@@ -1569,7 +1585,7 @@ const TrackModel=(()=>{
    if(p?.bind===left && p.start>=cut){p.bind=right;p.start-=cut}
   }
  }
- return {lanes,layout,manage,isOverlay,isTitle,withoutTitle,visible,mirrors,splitIssue,isMedia,isAudio,grid,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
+ return {lanes,layout,manage,lockedMask,linkedIssue,isOverlay,isTitle,withoutTitle,visible,mirrors,splitIssue,isMedia,isAudio,grid,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
 })();
 if(typeof module!=='undefined')module.exports=TrackModel;
 
@@ -1634,7 +1650,9 @@ function cutClip(doc,f,id){
    let a=at(c,k,local-1),b=at(c,k,local);
    r.keys[k]=c.keys[k].filter(x=>x[0]>=local).map(([t,v])=>[t-local,v]);
    c.keys[k]=c.keys[k].filter(x=>x[0]<local);
-   put(c,k,local-1,a);put(r,k,0,b)
+   // When the cut lies beyond every point on one side, the curve already holds its end value.
+   if(c.keys[k].length<5000)put(c,k,local-1,a);
+   if(r.keys[k].length<5000)put(r,k,0,b)
  }
  Tracks.splitLinks(doc,c.id,r.id,local);
  if(doc.flashes)doc.flashes=doc.flashes.map(e=>e.clipId===id&&e.mask?.follow===c.id?{...e,mask:{...e.mask,follow:id}}:e);
@@ -1662,6 +1680,11 @@ function suggest(c,query){
  return {id:c.id,query,k,keys:next.keys[k],note}
 }
 function patched(c,p){return !p||p.id!==c.id?c:{...c,fx:'AI · '+PARAMS[p.k][0],keys:{...c.keys,[p.k]:p.keys}}}
+function validCurve(k,pts,d){
+ if(!Object.hasOwn(PARAMS,k)||!Array.isArray(pts)||pts.length>5000)return false;
+ return pts.every((p,i)=>Array.isArray(p)&&p.length===2&&Number.isInteger(p[0])&&p[0]>=0&&p[0]<d&&
+  (!i||p[0]>pts[i-1][0])&&Number.isFinite(p[1])&&p[1]>=PARAMS[k][1]&&p[1]<=PARAMS[k][2])
+}
 // Validate JSON before building a project. Unknown media and invalid key orders are rejected.
 function validate(doc,assets){
  const isRecord=o=>o!==null&&typeof o==='object'&&!Array.isArray(o);
@@ -1698,15 +1721,11 @@ function validate(doc,assets){
  }
  function validCurves(c){
   if(!isRecord(c.keys)||!['linear','smooth'].includes(c.ease))return false;
-  for(let [k,pts] of Object.entries(c.keys)){
-   if(!Object.prototype.hasOwnProperty.call(PARAMS,k)||!Array.isArray(pts)||pts.length>5000)return false;
-   if(!pts.every((p,i)=>Array.isArray(p)&&p.length===2&&Number.isInteger(p[0])&&p[0]>=0&&p[0]<c.d&&(!i||p[0]>pts[i-1][0])&&Number.isFinite(p[1])&&p[1]>=PARAMS[k][1]&&p[1]<=PARAMS[k][2]))return false
-  }
-  return true;
+  return Object.entries(c.keys).every(([k,pts])=>validCurve(k,pts,c.d));
  }
  return span(doc)<=18000&&doc.marks.length<20000&&Tracks.validate(doc,ids,validCurves,validMedia)
 }
-if(typeof module!=='undefined')module.exports={seed,at,put,cutClip,suggest,patched,locate,span,validate,tc,PARAMS}
+if(typeof module!=='undefined')module.exports={seed,at,put,cutClip,suggest,patched,locate,span,validate,validCurve,tc,PARAMS}
 
 </script>
 <script>
@@ -1715,7 +1734,7 @@ const ToolSpec=(()=>{
  const node=typeof module!=='undefined';
  const limits=node?require('./model.js').PARAMS:PARAMS;
  const layers=node?require('./layers.js'):Layers;
- const schema='rift-tool/1',presetSchema='rift-preset/1',maxBytes=64*1024;
+ const schema='rift-tool/1',presetSchema='rift-preset/2',legacyPreset='rift-preset/1',maxBytes=64*1024;
  const fail=message=>{throw Error(message)};
  const validId=id=>typeof id==='string'&&/^[a-z][a-zA-Z0-9_-]{0,47}$/.test(id)&&!(id in Object.prototype);
  const label=s=>typeof s==='string'&&s.trim()&&s.length<=32&&!/[<>\x00-\x1f]/.test(s);
@@ -1777,10 +1796,14 @@ const ToolSpec=(()=>{
   exact(values,t.parameters.map(p=>p.id));
   for(const p of t.parameters)checkValue(p,values[p.id])
  }
- function checkPreset(t,p){
-  exact(p,['schema','tool','name','values']);
-  if(p.schema!==presetSchema||!label(p.name))fail('预设名称或格式无效');
+ function checkPreset(t,p,binding){
+  const legacy=p?.schema===legacyPreset;
+  if(!legacy&&p?.schema!==presetSchema)fail('不支持这个预设版本');
+  exact(p,['schema','tool','name','values',...(legacy?[]:['binding'])]);
+  if(!label(p.name))fail('预设名称或格式无效');
   if(!t||t.id!==p.tool)fail('请先导入预设对应的工具');
+  if(!legacy&&(!binding||JSON.stringify(p.binding)!==JSON.stringify(binding)))
+   fail('预设对应的工具动作已经变化，请使用原版本');
   checkValues(t,p.values);
   return p
  }
@@ -1822,7 +1845,7 @@ const ToolSpec=(()=>{
    return {...p,slot,unit:rule.unit||'',when:slot==='center'?a.useCenter:undefined}
   })
  }
- return {schema,presetSchema,maxBytes,axes,curves,actions,check,controls,defaults,checkValues,checkPreset,
+ return {schema,presetSchema,legacyPreset,maxBytes,axes,curves,actions,check,controls,defaults,checkValues,checkPreset,
   axesOf,validPoint,valueOK,checkParameter,checkHeader,checkCapabilities,validId,exact,fail}
 })();
 if(typeof module!=='undefined')module.exports=ToolSpec;
@@ -1926,7 +1949,9 @@ const ToolGroup=(()=>{
  function create(id,name,steps){
   if(!Array.isArray(steps)||!steps.length)fail('请选择要组合的工具');
   const capabilities=[...new Set(steps.flatMap(s=>s.capabilities))];
-  return structuredClone(check({schema,id,name,selection:steps[0].selection,capabilities,steps}))
+  // A catalog item can appear twice. Match the independent copies obtained after a file round trip.
+  const group=check({schema,id,name,selection:steps[0].selection,capabilities,steps});
+  return JSON.parse(JSON.stringify(group))
  }
  // Each occurrence has its own controls, including two uses of the same tool.
  function leaves(t){
@@ -1934,7 +1959,7 @@ const ToolGroup=(()=>{
  }
  const field=(i,id)=>'s'+(i+1)+'-'+id;
  function withDefaults(tool,values){
-  const copy=structuredClone(tool);
+  const copy=JSON.parse(JSON.stringify(tool));
   leaves(copy).forEach((leaf,i)=>{
    for(const p of leaf.parameters)p.default=values[is(copy)?field(i,p.id):p.id]
   });
@@ -2001,13 +2026,25 @@ const RiftTools = (() => {
  const tracks=node?require('./tracks.js'):Tracks;
  const groups=node?require('./tool-group.js'):ToolGroup;
  const {schema,fail,validPoint}=spec;
- const check=t=>groups.is(t)?groups.check(t):spec.check(t);
+ function check(t){
+  if(groups.is(t))return groups.check(t);
+  if(t?.schema!==schema)fail('不支持这个工具版本，请使用兼容的工具文件');
+  return spec.check(t)
+ }
  const controls=t=>groups.is(t)?groups.controls(t):spec.controls(t);
  const axesOf=t=>groups.is(t)?groups.axesOf(t):spec.axesOf(t);
  const parameters=t=>groups.is(t)?{id:t.id,parameters:controls(t)}:t;
  const defaults=t=>spec.defaults(parameters(t));
  const checkValues=(t,v)=>spec.checkValues(parameters(t),v);
- const checkPreset=(t,p)=>spec.checkPreset(parameters(t),p);
+ // Labels and ranges may evolve. A preset must still bind to exactly the same ordered actions.
+ function binding(t){
+  return [t.schema,...groups.leaves(t).map(s=>[s.id,Object.keys(s.action).sort().map(k=>[k,s.action[k]])])]
+ }
+ const checkPreset=(t,p)=>spec.checkPreset(parameters(t),p,t&&binding(t));
+ function preset(t,name,values){
+  const p={schema:spec.presetSchema,tool:t.id,name,values:{...values},binding:binding(t)};
+  return structuredClone(checkPreset(t,p))
+ }
  const builtins=[
   {schema,id:'move-keys',name:'整组挪动关键帧',selection:'keys',capabilities:['write.x','write.scale'],
    parameters:[{id:'offset',label:'偏移',type:'number',min:spec.actions.move.slots.offset.min,max:spec.actions.move.slots.offset.max,step:1,default:0}],
@@ -2049,7 +2086,7 @@ const RiftTools = (() => {
    if(!source)fail('请重新选择片段');
    if(doc.lock.fx)fail('请先解锁运镜轨');
    return groups.run(doc,selection,anchor,t,values,source,single)
-  } catch(e){return {error:e.message||'工具预览失败'}}
+  } catch(e){return {error:e?.message||'工具预览失败'}}
  }
  function single(doc,selection,anchor,t,values) {
   try {
@@ -2102,9 +2139,9 @@ const RiftTools = (() => {
    const times=group.map(([f])=>f);
    return {clip:{...source,keys,fx:source.fx||'自定变换'},changed:true,count:group.length,
     selection:{clipId:source.id,start:times[0],end:times[times.length-1]+1,axes:[axis],frames:{[axis]:times}}};
-  } catch (e) {return {error:e.message}}
+  } catch (e) {return {error:e?.message||'工具计算失败'}}
  }
- return {builtins,sample,check,defaults,checkValues,checkPreset,controls,axesOf,preview};
+ return {builtins,sample,check,defaults,checkValues,checkPreset,preset,controls,axesOf,preview};
 })();
 if(typeof module!=='undefined') module.exports=RiftTools;
 
@@ -2115,6 +2152,8 @@ const ToolRuntime=(()=>{
  const node=typeof module!=='undefined';
  const engine=node?require('./tool-engine.js'):RiftTools;
  const tracks=node?require('./tracks.js'):Tracks;
+ const spec=node?require('./tool-spec.js'):ToolSpec;
+ const curveOK=node?require('./model.js').validCurve:validCurve;
  const schema='rift-host/1';
  const error=message=>({error:message});
  function target(doc,selection,subject){
@@ -2124,7 +2163,7 @@ const ToolRuntime=(()=>{
  function checkTarget(doc,c,subject){
   if(!c)return '请重新选择片段';
   if(doc.lock.fx||subject&&doc.lock.v)return '请先解锁相关轨道';
-  if(subject&&(doc.hide.v||doc.hide.fx))return '请先显示画面和运镜轨';
+  if(doc.hide.fx||subject&&doc.hide.v)return '请先显示画面和运镜轨';
   if(!subject&&!c.lane&&doc.parts?.some(p=>p.lane==='fx')){
    const start=tracks.starts(doc).map.get(c.id);
    if(tracks.items(doc,false).some(p=>p.lane==='fx'&&!p.embedded&&tracks.overlaps(p,{start,d:c.d})))
@@ -2136,23 +2175,90 @@ const ToolRuntime=(()=>{
   return JSON.stringify([c,selection,c.lane?pos.get(c.bind):pos.get(c.id),
    subject?[doc.masks,doc.marks,doc.flashes,Array.from(pos)]:null])
  }
- function create(){
+ // Only the requested curves or marker references enter the calculator. Merge checked output
+ // into the host's data here. Neither a public preview nor a calculator owns the project.
+ function checkPoints(source,step,selection,insert,axes){
+  const range=step.selection;
+  if(!Number.isInteger(range.start)||!Number.isInteger(range.end)||range.start<0||range.end>source.d||
+     range.start>=range.end||!Array.isArray(range.axes)||!range.axes.length||
+     new Set(range.axes).size!==range.axes.length||range.axes.some(k=>!axes.includes(k)))return false;
+  for(const k of axes){
+   const original=source.keys[k]||[],next=step.clip.keys[k]||[];
+   if(!range.axes.includes(k)||!insert&&!selection.axes.includes(k)){
+    if(JSON.stringify(original)!==JSON.stringify(next))return false;
+    continue
+   }
+   const before=insert?[]:selection.frames?.[k]??original.filter(([f])=>f>=selection.start&&f<selection.end).map(([f])=>f);
+   const after=range.frames?.[k];
+   if(!Array.isArray(after)||!insert&&before.length!==after.length||
+      !after.every((f,i)=>Number.isInteger(f)&&f>=range.start&&f<range.end&&(!i||f>after[i-1])))return false;
+   const selected=new Set(before),changed=new Set(after);
+   const keep=original.filter(([f])=>!selected.has(f)),rest=next.filter(([f])=>!changed.has(f));
+   if(rest.length!==next.length-after.length||keep.length!==rest.length||
+     keep.some(([f,v],i)=>f!==rest[i][0]||v!==rest[i][1]))return false
+  }
+  return true
+ }
+ function calculate(doc,c,selection,anchor,definition,values){
+  engine.check(definition);
+  engine.checkValues(definition,values);
+  const subject=definition.selection==='subject',axes=engine.axesOf(definition);
+  const denied=()=>{throw Error('工具结果越过允许的写入范围')};
+  if(subject){
+   const scope={clips:doc.clips.map(({id,d})=>({id,d})),lock:{},marks:doc.marks,
+    masks:doc.masks?.map(({id})=>({id})),flashes:doc.flashes};
+   const result=engine.preview(structuredClone(scope),selection,anchor,definition,values);
+   if(result.error)return error(result.error);
+   const {effect,doc:next}=result,action=definition.action;
+   const unchanged=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+   if(!unchanged({...next,flashes:scope.flashes},scope))denied();
+   const old=doc.flashes?.find(e=>e.markId===selection.markId);
+   const expected={clipId:c.id,markId:selection.markId,maskId:selection.maskId,
+    d:values[action.duration],color:values[action.color]};
+   if(old?.mask)expected.mask={...old.mask,maskId:selection.maskId};
+   if(!unchanged(effect,expected))denied();
+   const others=(doc.flashes||[]).filter(e=>e.markId!==selection.markId);
+   if(!unchanged(next.flashes,[...others,effect]))denied();
+   return {...result,doc:{...doc,flashes:next.flashes}}
+  }
+  const keys=Object.fromEntries(axes.filter(k=>c.keys[k]).map(k=>[k,c.keys[k]]));
+  const source={id:c.id,d:c.d,fx:c.fx,keys,...(c.lane?{lane:c.lane}:{})};
+  const scope=c.lane?{clips:[],parts:[source],lock:{}}:{clips:[source],lock:{}};
+  const result=engine.preview(structuredClone(scope),selection,anchor,definition,values);
+  if(result.error)return error(result.error);
+  function restore(step){
+   const {clip}=step;
+   spec.exact(clip,Object.keys(source));
+   if(clip.id!==c.id||clip.d!==c.d||clip.lane!==c.lane||step.selection?.clipId!==c.id||
+     clip.fx!==(definition.selection==='playhead'&&!c.fx?'自定变换':c.fx)||
+     !Object.keys(keys).every(k=>Object.hasOwn(clip.keys,k))||
+     !Object.keys(clip.keys).every(k=>axes.includes(k)&&curveOK(k,clip.keys[k],c.d))||
+     !checkPoints(source,step,selection,definition.selection==='playhead',axes))denied();
+   return {...step,clip:{...c,fx:clip.fx,keys:{...c.keys,...clip.keys}}}
+  }
+  const output=restore(result);
+  if(output.steps)output.steps=output.steps.map(restore);
+  return output
+ }
+ function create({singlePreview=false}={}){
   const tickets=new WeakMap();
+  let revision=0;
   function stage(doc,selection,anchor,definition,values){
+   if(singlePreview)revision++;
    try{
     const subject=definition?.selection==='subject';
     const c=target(doc,selection,subject),problem=checkTarget(doc,c,subject);
     if(problem)return error(problem);
-    const draft=engine.preview(doc,selection,anchor,definition,values);
+    const draft=structuredClone(calculate(doc,c,structuredClone(selection),anchor,definition,values));
     if(!draft.changed)return draft;
-    tickets.set(draft,{doc,c,subject,stamp:signature(doc,c,selection,subject),anchor,
+    tickets.set(draft,{doc,c,subject,revision,stamp:signature(doc,c,selection,subject),anchor,
      definition:structuredClone(definition),values:structuredClone(values)});
     return draft
-   }catch(e){return error(e.message||'工具预览失败')}
+   }catch(e){return error(e?.message||'工具预览失败')}
   }
   function commit(doc,selection,draft){
    const ticket=tickets.get(draft);
-   if(!ticket)return error('请重新预览工具');
+   if(!ticket||ticket.revision!==revision)return error('请重新预览工具');
    tickets.delete(draft);
    try{
     const {subject,c,stamp,anchor,definition,values}=ticket;
@@ -2161,20 +2267,77 @@ const ToolRuntime=(()=>{
     const problem=checkTarget(doc,c,subject);
     if(problem)return error(problem);
     // Recompute from the checked input. The public preview object is never applied as a patch.
-    const result=engine.preview(doc,selection,anchor,definition,values);
+    const result=calculate(doc,c,structuredClone(selection),anchor,definition,values);
     if(!result.changed)return error(result.error||'没有可应用的改动');
     const key=c.lane?'parts':'clips';
     const next=subject?result.doc:{...doc,[key]:doc[key].map(item=>item===c?result.clip:item)};
     const conflict=tracks.conflict(next);
     if(conflict)return error(conflict);
     return {...result,doc:next}
-   }catch(e){return error(e.message||'工具应用失败')}
+   }catch(e){return error(e?.message||'工具应用失败')}
   }
   return {stage,commit,discard:draft=>tickets.delete(draft)}
  }
  return {schema,create,target}
 })();
 if(typeof module!=='undefined')module.exports=ToolRuntime;
+
+</script>
+<script>
+// Validate stored items independently so that a damaged entry never hides its neighbours.
+const ToolCatalog=(()=>{
+ const node=typeof module!=='undefined';
+ const engine=node?require('./tool-engine.js'):RiftTools;
+ const spec=node?require('./tool-spec.js'):ToolSpec;
+ const isPreset=p=>p?.schema===spec.presetSchema||p?.schema===spec.legacyPreset;
+ function create(){
+  const catalog=new Map(engine.builtins.map(t=>[t.id,t]));
+  const disabled=new Set(),favorites=new Set(),presets=[];
+  const custom=t=>!engine.builtins.includes(t);
+  const state=()=>({tools:[...catalog.values()].filter(custom),disabled:[...disabled],favorites:[...favorites],presets});
+  function limit(data){
+   if(new TextEncoder().encode(JSON.stringify(data)).length>spec.maxBytes)throw Error('工具或预设不能超过 64 KiB')
+  }
+  function addTool(t){
+   engine.check(t);limit(t);
+   if(catalog.has(t.id))throw Error('已有相同 ID 的工具');
+   catalog.set(t.id,t)
+  }
+  function addPreset(p){
+   engine.checkPreset(catalog.get(p?.tool),p);limit(p);
+   if(presets.some(v=>v.tool===p.tool&&v.name===p.name))throw Error('已有同名预设');
+   presets.push(p)
+  }
+  function remove(id){
+   if(!catalog.has(id)||!custom(catalog.get(id)))return;
+   catalog.delete(id);favorites.delete(id);disabled.delete(id);
+   for(let i=presets.length-1;i>=0;i--)if(presets[i].tool===id)presets.splice(i,1)
+  }
+  function restore(raw){
+   if(raw===null)return 0;
+   let data;
+   try{data=JSON.parse(raw)}catch{return 1}
+   if(!data||typeof data!=='object'||Array.isArray(data))return 1;
+   let ignored=0;
+   function load(key,add){
+    if(!Object.hasOwn(data,key))return;
+    if(!Array.isArray(data[key])){ignored++;return}
+    for(const entry of data[key]){
+     try{add(entry)}catch{ignored++}
+    }
+   }
+   load('tools',addTool);
+   load('presets',addPreset);
+   for(const [key,set] of [['disabled',disabled],['favorites',favorites]]){
+    load(key,id=>{if(catalog.has(id))set.add(id);else ignored++})
+   }
+   return ignored
+  }
+  return {catalog,disabled,favorites,presets,custom,addTool,addPreset,remove,restore,state}
+ }
+ return {isPreset,create}
+})();
+if(typeof module!=='undefined')module.exports=ToolCatalog;
 
 </script>
 <script>
@@ -2248,65 +2411,49 @@ function composeTools(active,catalog,presets,save){
 // Definitions and presets are user preferences. They never become project dependencies.
 function createToolbox({choose,readValues,loadValues,available}) {
  const storage='rift.toolbox.v1';
- const catalog=new Map(RiftTools.builtins.map(t=>[t.id,t]));
- const disabled=new Set(), favorites=new Set(), presets=[];
- const custom=t=>!RiftTools.builtins.includes(t);
+ const {catalog,disabled,favorites,presets,custom,addTool,addPreset,remove,restore,state}=ToolCatalog.create();
+ let warning='';
  const enabled=()=>[...catalog.values()].filter(t=>!disabled.has(t.id)&&available(t))
   .sort((a,b)=>Number(favorites.has(b.id))-Number(favorites.has(a.id)));
- function addTool(t) {
-  RiftTools.check(t);
-  if (catalog.has(t.id)) throw Error('已有相同 ID 的工具');
-  catalog.set(t.id,t);
- }
- function addPreset(p) {
-  RiftTools.checkPreset(catalog.get(p?.tool),p);
-  if (presets.some(v=>v.tool===p.tool && v.name===p.name)) throw Error('已有同名预设');
-  presets.push(p);
- }
  function persist() {
-  const state={tools:[...catalog.values()].filter(custom),disabled:[...disabled],favorites:[...favorites],presets};
-  try {localStorage.setItem(storage,JSON.stringify(state));return true}
+  try {localStorage.setItem(storage,JSON.stringify(state()));return true}
   catch {tell('无法写入本地存储，请导出文件留存');return false}
  }
  try {
-  const state=JSON.parse(localStorage.getItem(storage));
-  if (state) {
-   for (const t of state.tools) {try{addTool(t)}catch{}}
-   for (const p of state.presets) {try{addPreset(p)}catch{}}
-   for (const id of state.disabled) if (catalog.has(id)) disabled.add(id);
-   for (const id of state.favorites) if (catalog.has(id)) favorites.add(id);
-  }
- } catch {} // Local files may have no persistent storage.
+  const ignored=restore(localStorage.getItem(storage));
+  if(ignored)warning='已跳过 '+ignored+' 项无效的本机工具或设置，其他工具仍可用';
+ } catch {warning='无法读取本机工具箱，当前会话仍可使用和导出工具'}
  function saveFile(data,name) {
   const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
   download(url,name);
   setTimeout(()=>URL.revokeObjectURL(url),10000);
  }
  async function importFile(e) {
-  const file=e.target.files[0];
+  const source=e.target,file=source.files[0];
   e.target.value='';
   if (!file) return;
   try {
-   if (file.size>ToolSpec.maxBytes) throw Error('工具或预设不能超过 64 KB');
+   if (file.size>ToolSpec.maxBytes) throw Error('工具或预设不能超过 64 KiB');
    const value=JSON.parse(await file.text());
-   const preset=value?.schema===ToolSpec.presetSchema;
+   const preset=ToolCatalog.isPreset(value);
+   if(!preset&&typeof value?.schema==='string'&&value.schema.startsWith('rift-preset/'))throw Error('不支持这个预设版本');
    if (preset) addPreset(value);
    else addTool(value);
    const id=preset?value.tool:value.id;
-   if (persist()) tell('已导入「'+value.name+'」');
-   if (!$('toolFile') || disabled.has(id)) return;
-   choose(catalog.get(id));
-   if (preset) loadValues(value);
-  } catch (err) {tell(err instanceof SyntaxError?'请选择有效的 JSON 文件':err.message)}
- }
- function remove(id) {
-  catalog.delete(id);favorites.delete(id);disabled.delete(id);
-  for (let i=presets.length-1;i>=0;i--) if (presets[i].tool===id) presets.splice(i,1);
+   const t=catalog.get(id),active=source===$('toolFile')&&!disabled.has(id)&&available(t);
+   const saved=persist();
+   if(active){
+    choose(t);
+    if(preset)loadValues(value)
+   }
+   if(saved)tell('已导入「'+value.name+'」'+(!active?' · 已存入工具箱':preset&&value.schema===ToolSpec.legacyPreset?' · 旧版预设，请核对预览':''));
+  } catch (err) {tell(err instanceof SyntaxError?'请选择有效的 JSON 文件':err?.message||'读取工具文件失败')}
  }
  function manage(active) {
   const items=[...catalog.values()];
-  dialog('管理工具','<p>禁用工具会保留预设。移除导入的工具会一并删除其本地预设。已应用的关键帧始终保留。</p>'+
-   items.map(t=>'<div class="row tool-entry"><span>'+esc(t.name)+'<small>'+t.id+'</small></span>'+
+  const scope=t=>RiftTools.axesOf(t).map(k=>ToolSpec.axes[k].name).join('、');
+  dialog('管理工具','<p>工具只能预览及调整下列属性。禁用工具会保留预设。移除导入的工具会一并删除其本地预设。已应用的关键帧始终保留。</p>'+
+   items.map(t=>'<div class="row tool-entry"><span>'+esc(t.name)+'<small>'+t.id+'</small><small>仅修改'+scope(t)+'</small></span>'+
     '<button data-save="'+t.id+'" title="导出工具文件">'+ico('FileDown')+'</button>'+
     '<button data-enable="'+t.id+'">'+(disabled.has(t.id)?'启用':'禁用')+'</button>'+
     (custom(t)?'<button data-remove="'+t.id+'" title="移除工具">'+ico('Trash2')+'</button>':'')+'</div>').join(''));
@@ -2331,7 +2478,11 @@ function createToolbox({choose,readValues,loadValues,available}) {
   const el=$('presetList');
   el.innerHTML='<option value="">参数预设</option>'+list.map((p,i)=>'<option value="'+i+'">'+esc(p.name)+'</option>').join('');
   if (selected) el.value=String(list.indexOf(selected));
-  el.onchange=()=>{el.blur();loadValues(el.value===''?null:list[+el.value])};
+  el.onchange=()=>{
+   const p=el.value===''?null:list[+el.value];
+   el.blur();loadValues(p);
+   if(p?.schema===ToolSpec.legacyPreset)tell('旧版预设仅按工具 ID 匹配，请核对预览再应用')
+  };
  }
  function presetDialog(t) {
   const list=presets.filter(p=>p.tool===t.id);
@@ -2341,8 +2492,8 @@ function createToolbox({choose,readValues,loadValues,available}) {
   $('presetName').focus();
   $('presetName').onkeydown=e=>{if (e.key==='Enter' && !e.isComposing) $('savePreset').click()};
   click('savePreset',()=>{
-   const p={schema:ToolSpec.presetSchema,tool:t.id,name:$('presetName').value.trim(),values:{...readValues()}};
-   try {addPreset(p)} catch (err) {return tell(err.message)}
+   let p;
+   try {p=RiftTools.preset(t,$('presetName').value.trim(),readValues());addPreset(p)} catch (err) {return tell(err.message)}
    presetList(t,p);closeDlg();
    if (persist()) tell('已保存参数预设');
   });
@@ -2364,6 +2515,7 @@ function createToolbox({choose,readValues,loadValues,available}) {
   if(persist())tell('已保存「'+group.name+'」 · 点预览试一试')
  }
  function mount(t) {
+  if(warning){tell(warning);warning=''}
   click('composeTool',()=>composeTools(t,enabled(),presets,saveGroup));
   click('importTool',()=>$('toolFile').click());
   $('toolFile').onchange=importFile;
@@ -2376,7 +2528,7 @@ function createToolbox({choose,readValues,loadValues,available}) {
    set('favoriteTool',favorites.has(t.id)?'★':'☆');
   }
   options();
-  $('toolSelect').onchange=e=>choose(catalog.get(e.target.value));
+  $('toolSelect').onchange=e=>{e.target.blur();choose(catalog.get(e.target.value))};
   click('favoriteTool',()=>{
    if (!favorites.delete(t.id)) favorites.add(t.id);
    options();persist();
@@ -2717,7 +2869,7 @@ function createToolPanel(host) {
  function refresh(result,delta=0) {
   if (invalidRange) return status('请先修正起止帧',true);
   const {doc,c,local}=host.read(),selection=selectionForTool();
-  const base=moving()?Keyframes.preview(doc,selection,0):result||calculate();
+  const base=moving()?doc.hide.fx?{error:'请先显示运镜轨'}:Keyframes.preview(doc,selection,0):result||calculate();
   const info=result||base;
   const view=result?.clip||c;
   const range=result?.selection||(grouped()&&!anchored()?selection:base.selection)||selection;
@@ -2746,7 +2898,7 @@ function createToolPanel(host) {
   });
   set('previewTool',partial?'完整预览':pending?'取消预览':'预览');
   on($('previewTool'),pending);
-  const candidate=moving()?calculate():info;
+  const candidate=moving()?pending?.draft||calculate():info;
   if (moving() && candidate.error && !info.error && !gesture && $('fineMove')?.open) {
    set('moveStatus',candidate.error);
    $('moveStatus').classList.add('warning');
@@ -3466,10 +3618,9 @@ function mediaCard(item,i){
 function createVideoReader(reduced){
  let asset,input,sink,stream,index=-1,canvas;
  async function close(){
-  try{await stream?.return()}finally{
-   input?.dispose();
-   asset=input=sink=stream=canvas=null;index=-1
-  }
+  const previous=stream,file=input;
+  asset=input=sink=stream=canvas=null;index=-1;
+  try{await previous?.return()}finally{file?.dispose()}
  }
  async function read(source,frame){
   if(!Number.isInteger(frame)||frame<0||frame>=source.frames)throw Error('素材帧号越界');
@@ -3518,9 +3669,13 @@ function createFrameReader(reduced=false){
  const readers=new Map();
  async function read(sources){
   const decoded={};
+  let problem;
   for(const [key,reader] of readers){
-   if(!sources.some(s=>s.slot===key)){await reader.close();readers.delete(key)}
+   if(sources.some(s=>s.slot===key))continue;
+   readers.delete(key);
+   try{await reader.close()}catch(e){problem??=e}
   }
+  if(problem)throw problem;
   for(const {slot,asset,frame} of sources){
    if(!readers.has(slot))readers.set(slot,createVideoReader(reduced));
    decoded[slot]=await readers.get(slot).read(asset,frame)
@@ -3540,8 +3695,8 @@ function createPreviewQueue(showError){
     const frames=await reader.read(request.sources);
     if(request.id===revision||(request.running&&next?.running&&next.sources.length))request.draw(frames)
    }catch(error){
-    await reader.close();
-    if(request.id===revision)showError(error)
+    try{await reader.close()}catch{} // Keep the original decode error and allow the next seek.
+    if(request.id===revision)showError(error||Error('视频解码中断'))
    }
   }
   task=null
@@ -3948,17 +4103,38 @@ function drawScene(ctx,project,frame,assets,override,plain,decoded,overlays,titl
   const asset=assets[overlay.source.asset],img=decoded[overlay.lane]||asset.img;
   if(img?.width)paintLayer(ctx,project,frame,assets,override,overlay,img,Geometry.overlay(asset,overlay.source))
  }
- for(const title of titles){
-  const rect=titleBox(ctx,title.source);
-  ctx.save();positionLayer(ctx,rect);
-  ctx.scale(rect.scale/100,rect.scale/100);
-  ctx.font=titleFont;ctx.fillStyle=rect.color||'#fcfaf7';
-  ctx.shadowBlur=15*w/1280;
-  ctx.shadowColor='#000a';ctx.textAlign='center';
-  ctx.fillText(title.source.title,0,32.4,1920*.83);
-  ctx.restore()
+ ctx.restore();
+ if(titles.length)drawTitles(ctx,titles)
+}
+// Isolate text and blurred shadows from video compositing. Rasterize at the full scene
+// resolution and reuse only the last matching title stack for each surface.
+const titleLayers=new WeakMap();
+function drawTitles(scene,titles){
+ const {width:w,height:h}=scene.canvas;
+ const key=JSON.stringify(titles.map(({source})=>[source.title,source.titlePose]));
+ let layer=titleLayers.get(scene);
+ if(!layer){
+  const surface=new OffscreenCanvas(w,h);
+  layer={ctx:surface.getContext('2d',{willReadFrequently:true})};
+  titleLayers.set(scene,layer)
  }
- ctx.restore()
+ const {ctx}=layer;
+ if(key!==layer.key){
+  ctx.clearRect(0,0,w,h);
+  ctx.save();ctx.translate(w/2,h/2);ctx.scale(w/1920,h/1080);
+  for(const title of titles){
+   const rect=titleBox(ctx,title.source);
+   ctx.save();positionLayer(ctx,rect);
+   ctx.scale(rect.scale/100,rect.scale/100);
+   ctx.font=titleFont;ctx.fillStyle=rect.color||'#fcfaf7';
+   ctx.shadowBlur=15*w/1280;
+   ctx.shadowColor='#000a';ctx.textAlign='center';
+   ctx.fillText(title.source.title,0,32.4,1920*.83);
+   ctx.restore()
+  }
+  ctx.restore();layer.key=key
+ }
+ scene.drawImage(ctx.canvas,0,0)
 }
 
 </script>
@@ -4388,7 +4564,7 @@ function createTrackUI(){
  function removeSelected(){
   const p=currentPart();
   if(!p)return;
-  if(p.lane==='a')return;
+  if(p.lane==='a'||p.lane==='fx'&&cannotRemoveMotion(p.id))return;
   if(p.lane==='m'&&doc.flashes?.some(e=>e.markId===doc.marks[p.id]?.uid)&&blocked('fx','v'))return;
   mutate(()=>{
    if(p.lane==='m')Layers.removeMark(doc,p.id);
@@ -4608,7 +4784,10 @@ const EditModel=(()=>{
     if(q.bind!==null&&T.locked(doc,q.lane)&&((q.embedded&&q.bind===p.id)||(q.source&&T.mirrors(source,q.source))||before.get(q.bind)!==after.get(q.bind)))
      return error('绑定的'+T.labels[q.lane]+'已锁定')
    }
+   const linked=T.linkedIssue(doc,next);
+   if(linked)return error(linked)
   }else if(p.embedded){
+   if(p.lane==='fx'&&T.lockedMask(doc,p.id))return error('关联蒙版的轨道已锁定');
    if(doc.parts?.length>=480)return error('独立元素已满');
    const id=T.nextId(doc);
    const content=p.lane==='t'?{title:source.title,...(source.titlePose?{titlePose:source.titlePose}:{})}:{keys:clip.keys,ease:clip.ease,fx:clip.fx};
@@ -4868,7 +5047,7 @@ function library(){
   }else if(tab==='fx'){
    let paths=['M3 31 C22 30 22 4 40 5 S70 30 97 19','M3 20 Q18 -9 34 19 T65 20 T97 19','M3 31 C32 31 26 4 50 4 S70 31 97 31','M3 15 L24 25 L55 6 L82 30 L97 16','M3 31 C35 30 18 5 74 5 H97','M3 18 H97'];
    item.className='card';item.innerHTML='<svg viewBox="0 0 100 36"><path d="'+paths[i]+'" fill="none" stroke="#68efcb" stroke-width="2"/></svg>'+name;
-   item.onclick=()=>{if(!cannotAdd('fx')&&mutate(()=>{effect(sel(),i);prop=['scale','x','scale','rot','opacity','scale'][i]},'fx')){panel='controls';dock('main');buttons();inspect()}}
+   item.onclick=()=>{if(!cannotAdd('fx')&&!(i===5&&cannotRemoveMotion(sel().id))&&mutate(()=>{effect(sel(),i);prop=['scale','x','scale','rot','opacity','scale'][i]},'fx')){panel='controls';dock('main');buttons();inspect()}}
   }else{
    item.className='txtcard';item.innerHTML='<span>'+name+'</span>';item.onclick=()=>setTitle(name)
   }
@@ -5165,7 +5344,8 @@ function createZoomUI(){
    applyHeight($('bottom').getBoundingClientRect().height+(e.key==='ArrowUp'?24:-24))
   }
  };
- window.addEventListener('resize',()=>{if(main.style.getPropertyValue('--b'))applyHeight(parseInt(main.style.getPropertyValue('--b')))});
+ window.addEventListener('blur',cancel);
+ window.addEventListener('resize',()=>{cancel();if(main.style.getPropertyValue('--b'))applyHeight(parseInt(main.style.getPropertyValue('--b')))});
  return {sync,ticks,change,cancel,fitSelection,get resizing(){return !!resize}}
 }
 
@@ -5880,6 +6060,94 @@ function createCanvasUI(){
 
 </script>
 <script>
+// A manual motion edit is visible while dragging, but is not a project change until release.
+const CurveUI=(()=>{
+ let gesture=null;
+ function begin(el,event,axis,point){
+  if(gesture||event.button!==0||blocked('fx')||cannotAdd('fx'))return false;
+  stop();
+  const {c,start,local}=current();
+  gesture={source:c,project:doc,frame:f,start,local,axis,point,el,id:event.pointerId,
+   x:event.clientX,y:event.clientY,bounds:point===undefined?null:el.bounds};
+  el.setPointerCapture(event.pointerId);
+  return true
+ }
+ function update(clip,frame){
+  gesture.clip=clip;gesture.nextFrame=frame;
+  f=frame;updateTime();syncParams();graph();paint()
+ }
+ function finish(commit){
+  const state=gesture;
+  if(!state)return;
+  gesture=null;
+  const {source,project,frame,nextFrame,clip,el,id,axis}=state;
+  if(el.hasPointerCapture(id))el.releasePointerCapture(id);
+  f=frame;
+  if(commit&&doc===project&&source===sel()&&clip&&
+    JSON.stringify(source.keys[axis])!==JSON.stringify(clip.keys[axis])){
+   if(clip.keys[axis].length>5000)tell('单条曲线最多 5000 个点');
+   else if(mutate(()=>{Object.assign(source,clip);f=nextFrame},'fx'))return
+  }
+  updateTime();syncParams();graph();paint()
+ }
+ const cancel=()=>finish(false);
+ function bindGesture(el,down,move){
+  el.onpointerdown=down;
+  if(move)el.onpointermove=move;
+  el.onpointerup=e=>{if(gesture?.el===el&&e.pointerId===gesture.id)finish(true)};
+  el.onlostpointercapture=el.onpointercancel=()=>{if(gesture?.el===el)cancel()}
+ }
+ function bindSlider(el,k){
+  let pointerInput=false;
+  bindGesture(el,e=>{
+   // A native range may keep emitting input after pointer cancellation. Only accept
+   // keyboard edits or a live pointer gesture.
+   pointerInput=true;
+   if(!begin(el,e,k))e.preventDefault()
+  });
+  el.onkeydown=e=>{if(!gesture&&e.key!=='Escape')pointerInput=false};
+  el.oninput=()=>{
+   if(gesture?.el===el){
+    const {source,local,frame}=gesture;
+    const clip={...source,keys:{...source.keys},fx:source.fx||'自定变换'};
+    put(clip,k,local,el.valueAsNumber);
+    prop=k;$('prop').value=k;
+    update(clip,frame);
+    return
+   }
+   if(pointerInput||blocked('fx')||cannotAdd('fx')||cannotInsertKey(k))return syncParams();
+   if(!mutate(()=>writeParam(k,el.valueAsNumber),'fx'))syncParams()
+  };
+ }
+ function bindGraph(el){
+  bindGesture(el,e=>{
+   if(e.button!==0||gesture)return;
+   const index=e.target.dataset.p;
+   e.preventDefault();
+   if(index==null){
+    const r=el.getBoundingClientRect(),{c,start}=current();
+    stop();go(start+clamp(Math.round((e.clientX-r.left-13)/(r.width-26)*(c.d-1)),0,c.d-1));
+    return
+   }
+   begin(el,e,prop,+index)
+  },e=>{
+   if(gesture?.el!==el||e.pointerId!==gesture.id)return;
+   const {point:i,axis,source,start,x,y,bounds:{lo,hi}}=gesture;
+   const points=source.keys[axis].slice(),r=el.getBoundingClientRect();
+   const [time,value]=points[i];
+   const offset=Math.round((e.clientX-x)*(source.d-1)/(r.width-26));
+   const frame=clamp(time+offset,i?points[i-1][0]+1:0,i===points.length-1?source.d-1:points[i+1][0]-1);
+   const next=value-(e.clientY-y)*(hi-lo)/(r.height-26);
+   points[i]=[frame,e.clientY===y?value:clamp(Math.round(next*10)/10,PARAMS[axis][1],PARAMS[axis][2])];
+   update({...source,keys:{...source.keys,[axis]:points}},start+frame)
+  })
+ }
+ window.addEventListener('blur',cancel);
+ return {bindSlider,bindGraph,cancel,get dragging(){return !!gesture},get clip(){return gesture?.clip},get bounds(){return gesture?.bounds}}
+})();
+
+</script>
+<script>
 // Inspector. Each change starts from the same document used by the renderer.
 const field=k=>'<div class="field">'+(k==='x'||k==='y'?k.toUpperCase():'')+'<input id="num'+k+'" type="number" step="0.1" aria-label="'+PARAMS[k][0]+'" min="'+PARAMS[k][1]+'" max="'+PARAMS[k][2]+'">'+(k==='x'||k==='y'?'':PARAMS[k][4])+'</div>';
 const diamond=k=>'<button class="key" data-key="'+k+'" title="切换'+(k==='x'?'位置':PARAMS[k][0])+'关键帧">'+ico('Diamond')+'</button>';
@@ -5947,39 +6215,28 @@ function inspect(){
  const mainHeader=showTrim?'<div class="row who"><img class="mini-img" src="'+esc(pool[media.source.asset].src)+'"><b>'+esc(pool[media.source.asset].name)+'</b><span class="dim">'+tc(media.d)+'</span></div>':who;
  body.innerHTML=mainHeader+(showTrim?composition()+trimBlock(media)+soundBlock(media):'')+(mode==='motion'?curveBlock()+transformBlock():transformBlock()+curveBlock())+(proposal?'<div class="block explain">预览提案中。请先到 AI 助手应用或放弃。</div>':'');
  if(showTrim){bindComposition();bindTrim(media);bindSound(media)}
- $('prop').onchange=e=>{prop=e.target.value;point=null;graph();syncParams();timeline()};
- click('reset',()=>mutate(()=>{sel().keys={};sel().fx='';sel().ease='smooth'},'fx'));
+ $('prop').onchange=e=>{prop=e.target.value;graph();syncParams();timeline()};
+ click('reset',()=>!cannotRemoveMotion(sel().id)&&mutate(()=>{sel().keys={};sel().fx='';sel().ease='smooth'},'fx'));
  for(let k of Object.keys(PARAMS)){
   let sl=$('sl'+k),num=$('num'+k);
   num.onfocus=()=>stop();
   num.onchange=()=>{
-   if(num.value===''||cannotAdd('fx')){num.blur();return syncParams()}
+   if(num.value===''||cannotAdd('fx')||cannotInsertKey(k)){num.blur();return syncParams()}
    if(!mutate(()=>{writeParam(k,+num.value)},'fx')){num.blur();syncParams()}
   };
-  num.onkeydown=e=>{if(e.key==='Enter')num.blur()};
-  if(sl){
-   let pending=false;
-   sl.oninput=()=>{if(!pending){if(blocked('fx')||cannotAdd('fx'))return syncParams();stop();checkpoint();keySelection=null;pending=true}
-    writeParam(k,+sl.value);syncParams();paint();graph()};
-   sl.onchange=()=>{pending=false;timeline()}
-  }
+  num.onkeydown=e=>{
+   if(e.key==='Enter')num.blur();
+   if(e.key==='Escape'){
+    e.preventDefault();e.stopPropagation();
+    num.value=+at(c,k,current().local).toFixed(1);num.blur()
+   }
+  };
+  if(sl)CurveUI.bindSlider(sl,k);
  }
  all('[data-key]').forEach(el=>el.onclick=()=>key(el.dataset.key,el.dataset.key==='x'));
  ['linear','smooth'].forEach(k=>{on($(k),live(c).ease===k);click(k,()=>mutate(()=>sel().ease=k,'fx'))});
  click('kg',()=>key(prop));click('pk',()=>jump(-1));click('nk',()=>jump(1));
- const gr=$('graph');
- pointer(gr,e=>{
-  if(blocked('fx'))return false;stop();
-  let idx=e.target.dataset.p;
-  if(idx==null){const r=gr.getBoundingClientRect();go(current().start+clamp(Math.round((e.clientX-r.left-13)/(r.width-26)*(c.d-1)),0,c.d-1));return false}
-  checkpoint();keySelection=null;point={i:+idx,...gr.bounds};return true
- },ev=>{
-  if(!point)return;
-  const {i,lo,hi}=point,r=gr.getBoundingClientRect(),a=c.keys[prop],v=hi-(ev.clientY-r.top-13)/(r.height-26)*(hi-lo);
-  const frame=clamp(Math.round((ev.clientX-r.left-13)/(r.width-26)*(c.d-1)),i?a[i-1][0]+1:0,i===a.length-1?c.d-1:a[i+1][0]-1);
-  a[i]=[frame,clamp(Math.round(v*10)/10,PARAMS[prop][1],PARAMS[prop][2])];
-  go(current().start+frame);graph()
- },()=>{point=null;graph();timeline()});
+ CurveUI.bindGraph($('graph'));
  syncParams();graph()
 }
 function writeParam(k,v){
@@ -5989,9 +6246,11 @@ function writeParam(k,v){
 }
 function key(k,both=false){
  if(cannotAdd('fx'))return;
+ const {c,local}=current(),remove=(c.keys[k]||[]).some(p=>p[0]===local),names=both?['x','y']:[k];
+ if(!remove&&names.some(cannotInsertKey))return;
+ if(remove&&Object.entries(c.keys).every(([id,pts])=>names.includes(id)&&pts.every(([t])=>t===local))&&cannotRemoveMotion(c.id))return;
  mutate(()=>{
-  let {c,local}=current();const remove=(c.keys[k]||[]).some(p=>p[0]===local);
-  for(let name of both?['x','y']:[k]){
+  for(let name of names){
    if(remove){c.keys[name]=(c.keys[name]||[]).filter(p=>p[0]!==local);if(!c.keys[name].length)delete c.keys[name]}
    else put(c,name,local,at(c,name,local))
   }
@@ -6027,7 +6286,7 @@ function graph(){
  const el=$('graph');if(!el)return;
  const c=live(sel()),w=el.clientWidth,h=el.clientHeight;if(w<30)return;
  let a=c.keys[prop]||[],values=a.map(p=>p[1]).concat([PARAMS[prop][3]]),low=Math.min(...values),high=Math.max(...values),b=Math.max((high-low)*.1,prop==='rot'?2:4);
- let lo=point?point.lo:low-b,hi=point?point.hi:high+b;el.bounds={lo,hi};
+ let lo=CurveUI.bounds?.lo??low-b,hi=CurveUI.bounds?.hi??high+b;el.bounds={lo,hi};
  const x=t=>13+t/(c.d-1)*(w-26),y=v=>h-13-(v-lo)/(hi-lo)*(h-26);
  let grid='',path=curvePath(c,prop,x,y,w);
  for(let n=1;n<6;n++)grid+='<path d="M'+w*n/6+' 0V'+h+' M0 '+h*n/6+'H'+w+'" stroke="#262933" stroke-width="1"/>';
@@ -6084,7 +6343,7 @@ function newDoc(newProject,assets,frame){
  MaskUI.reset();toolPanel.reset();keySelection=null;canvasUI.show(false);$('stageZoom').value=100;
  stop();draft=true;thumbnails.clear();pool=pool.slice(0,8).concat(assets);doc=newProject;
  trackUI.selection=null;
- edits.clear();f=clamp(frame,0,span(doc)-1);proposal=null;point=null;mode='edit';zoom=1;$('zoom').value=0;$('arrange').scrollTop=0;
+ edits.clear();f=clamp(frame,0,span(doc)-1);proposal=null;mode='edit';zoom=1;$('zoom').value=0;$('arrange').scrollTop=0;
  prop='scale';tab='media';panel='controls';raw=false;$('filter').value='';closeDlg();render();dock('main')
 }
 function entry(id,n,text){return '<button class="entry" id="'+id+'">'+ico(n)+text+'</button>'}
@@ -6096,6 +6355,7 @@ function help(){
  '<p>横拖文字、运镜、叠画、音乐或标记可以单独移动。拖到画面片段上可对齐片头并绑定。按住 Shift 拖动保留绑定，按住 Alt 暂停吸附。选中后用上方菜单改绑或解绑，左右按钮逐帧微调。</p>'+
  '<p>播放时按 D 添加或删除标记。在「工具」选「背景闪色」，导入灰度蒙版。白色保留，黑色换背景。</p>'+
  '<p>在「工具」中选择工具。拖动刻度框选，起止帧从 0 开始，包含两端。移动选区时松手应用。调滑杆只会预览，点「应用」写入关键帧，Esc 取消。工具旁的键盘可改键，导入按钮可添加工具或预设。</p>'+
+ '<p>点「工具 → ＋组合」可试用「柔和卡点」，或把已有工具按顺序组合。点步骤名查看中间效果，完整预览后点「应用」，一次撤销整组。工具与预设只存在当前浏览器，可单独导出留存。</p>'+
  [['播放 / 暂停','Space'],['前后逐帧','← / →'],['分割 / 删除所选','S / Delete'],['添加当前属性关键帧','K'],['循环选段 / 静音','L / M'],['吸附 / 节拍线 / 标记','N / B / D'],['原片 / 专注预览','O / F'],['撤销 / 重做','Ctrl Z / Ctrl Shift Z'],['保存工程副本','Ctrl S']].map(v=>'<p class="row">'+v[0]+'<kbd>'+v[1]+'</kbd></p>').join('')+'<p>拖动曲线上的点调整时机与数值。拖素材到画面替换图片，拖动时间轴上的片段可以重排。</p>')
 }
 function bindProjectUI(){
@@ -6159,7 +6419,7 @@ const on=(el,v)=>el.classList.toggle('on',!!v),toggle=(id,v)=>$(id).hidden=!v,ht
 const set=(id,v)=>$(id).textContent=v;
 let doc=seed(),f=270,mode='edit',prop='scale',tab='media',panel='controls',playing=false,loop=false,bpm=true,snap=true,zoom=1,raw=false,wipe=.5,proposal=null,draft=true;
 const edits=createHistory();
-let pool=[],notice,point=null,seqStart=0,seqEnd=0,ts=0,base=0,drag=null;
+let pool=[],notice,seqStart=0,seqEnd=0,ts=0,base=0,drag=null;
 const main=$('app'), canvas=$('canvas'),g=canvas.getContext('2d',{alpha:false});
 const picture=()=>locate(doc,f);
 const current=()=>motionAt(doc,f),sel=()=>current().c;
@@ -6169,8 +6429,8 @@ const assetFor=c=>c.asset??locate(doc,Tracks.find(doc,{lane:'fx',id:c.id}).start
 const trackUI=createTrackUI(),trimUI=createTrimUI(),canvasUI=createCanvasUI(),zoomUI=createZoomUI();
 const editorKeys={' ':'play',arrowleft:'back',arrowright:'next',s:'split',delete:'cutDelete',l:'loop',m:'mute',d:'mark',n:'snap',b:'markers',f:'expand',o:'original',k:'addKey',v:'cursor'};
 let keySelection=null, previewClip=null,previewProject=null;
-const live=c=>previewClip?.id===c.id?previewClip:draft?patched(c,proposal):c;
-const toolRuntime=ToolRuntime.create();
+const live=c=>CurveUI.clip?.id===c.id?CurveUI.clip:previewClip?.id===c.id?previewClip:draft?patched(c,proposal):c;
+const toolRuntime=ToolRuntime.create({singlePreview:true});
 const toolPanel=createToolPanel({
  runtime:toolRuntime,
  editorKeys,
@@ -6216,10 +6476,19 @@ loadExamples();
 const rangePaint=el=>el.style.setProperty('--pct',100*(el.value-el.min)/(el.max-el.min)+'%');
 const volume=()=>doc.mute?0:Number($('gain').value)/100;
 function blocked(...lanes){
- if(trackUI.dragging||trimUI.dragging||canvasUI.dragging||Connections.dragging)return true;
+ if(CurveUI.dragging||trackUI.dragging||trimUI.dragging||canvasUI.dragging||Connections.dragging)return true;
  if(toolPanel.dragging){tell('请先松手或按 Esc 取消拖动');return true}
  if(proposal){tell('请先应用或放弃 AI 提案');return true}
  if(lanes.some(l=>doc.lock[l])){tell('相关轨道已锁定');return true}return false
+}
+function cannotRemoveMotion(id){
+ if(!Tracks.lockedMask(doc,id))return false;
+ tell('关联蒙版的轨道已锁定');return true
+}
+function cannotInsertKey(k){
+ const {c,local}=current(),points=c.keys[k]||[];
+ if(points.length<5000||points.some(([time])=>time===local))return false;
+ tell('单条曲线最多 5000 个点');return true
 }
 function cannotAdd(lane){
  const {c,start}=picture();
@@ -6235,7 +6504,7 @@ function checkpoint(){
 }
 function mutate(action,...lanes){
  if(blocked(...lanes))return false;
- stop();checkpoint();action();f=clamp(f,0,span(doc)-1);point=null;
+ stop();checkpoint();action();f=clamp(f,0,span(doc)-1);
  if(lanes.includes('fx') && doc.parts)doc.parts=doc.parts.filter(p=>p.lane!=='fx'||p.fx||Object.keys(p.keys).length);
  if(lanes.includes('fx'))MaskModel.relink(doc);
  if(lanes.includes('fx')||keySelection?.clipId!==sel().id)keySelection=null;
@@ -6245,7 +6514,7 @@ function historyStep(back){
  if(blocked())return;
  if(toolPanel.pending){toolPanel.discard();tell('已取消工具预览');return}
  const v=edits.step(back,snapshot);if(!v)return;
- stop();doc=v.doc;pool=v.pool;f=v.f;keySelection=v.keySelection;trackUI.selection=v.part;point=null;set('saveState','未导出更改');render()
+ stop();doc=v.doc;pool=v.pool;f=v.f;keySelection=v.keySelection;trackUI.selection=v.part;set('saveState','未导出更改');render()
 }
 function buttons(){
  $('undo').disabled=!edits.canUndo||!!proposal;$('redo').disabled=!edits.canRedo||!!proposal;
@@ -6312,7 +6581,7 @@ function go(frame){
  const prev=sel().id,oldVideo=picture().c.id;f=clamp(Math.round(frame),0,span(doc)-1);
  if(sel().id!==prev){
   toolPanel.reset();
-  point=null;keySelection=null;buttons();inspect();assetState();highlight()
+  keySelection=null;buttons();inspect();assetState();highlight()
  }else if(oldVideo!==picture().c.id){buttons();if(panel==='controls'||$('subjectMark'))inspect();assetState();highlight()}
  if($('caption') && document.activeElement!==$('caption'))$('caption').value=titleAt(doc,f,$('titleLane')?.value);
  updateTime();paint();syncParams()
@@ -6436,6 +6705,7 @@ $('prompt').onsubmit=e=>{e.preventDefault();const q=$('ask').value.trim();$('ask
  if(!q){panel='agent';buttons();inspect();dock('agent')}else propose(q)
 };
 document.onkeydown=e=>{
+ if(CurveUI.dragging){e.preventDefault();if(e.key==='Escape')CurveUI.cancel();return}
  if(zoomUI.resizing){e.preventDefault();if(e.key==='Escape')zoomUI.cancel();return}
  if(Connections.dragging){e.preventDefault();if(e.key==='Escape')Connections.cancel();return}
  if(canvasUI.dragging){e.preventDefault();if(e.key==='Escape')canvasUI.cancel();return}
@@ -6476,10 +6746,10 @@ document.onkeydown=e=>{
  const id=editorKeys[e.key.toLowerCase()];
  if(id){e.preventDefault();$(id).click()}
 };
-window.onresize=()=>{Connections.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
+window.onresize=()=>{CurveUI.cancel();Connections.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
 window.addEventListener('blur',trackUI.cancel);
 window.addEventListener('blur',toolPanel.cancel);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();stop()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){CurveUI.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();stop()}});
 render();
 
 </script>

@@ -26,7 +26,7 @@ function newDoc(newProject,assets,frame){
  MaskUI.reset();toolPanel.reset();keySelection=null;canvasUI.show(false);$('stageZoom').value=100;
  stop();draft=true;thumbnails.clear();pool=pool.slice(0,8).concat(assets);doc=newProject;
  trackUI.selection=null;
- edits.clear();f=clamp(frame,0,span(doc)-1);proposal=null;point=null;mode='edit';zoom=1;$('zoom').value=0;$('arrange').scrollTop=0;
+ edits.clear();f=clamp(frame,0,span(doc)-1);proposal=null;mode='edit';zoom=1;$('zoom').value=0;$('arrange').scrollTop=0;
  prop='scale';tab='media';panel='controls';raw=false;$('filter').value='';closeDlg();render();dock('main')
 }
 function entry(id,n,text){return '<button class="entry" id="'+id+'">'+ico(n)+text+'</button>'}
@@ -38,6 +38,7 @@ function help(){
  '<p>横拖文字、运镜、叠画、音乐或标记可以单独移动。拖到画面片段上可对齐片头并绑定。按住 Shift 拖动保留绑定，按住 Alt 暂停吸附。选中后用上方菜单改绑或解绑，左右按钮逐帧微调。</p>'+
  '<p>播放时按 D 添加或删除标记。在「工具」选「背景闪色」，导入灰度蒙版。白色保留，黑色换背景。</p>'+
  '<p>在「工具」中选择工具。拖动刻度框选，起止帧从 0 开始，包含两端。移动选区时松手应用。调滑杆只会预览，点「应用」写入关键帧，Esc 取消。工具旁的键盘可改键，导入按钮可添加工具或预设。</p>'+
+ '<p>点「工具 → ＋组合」可试用「柔和卡点」，或把已有工具按顺序组合。点步骤名查看中间效果，完整预览后点「应用」，一次撤销整组。工具与预设只存在当前浏览器，可单独导出留存。</p>'+
  [['播放 / 暂停','Space'],['前后逐帧','← / →'],['分割 / 删除所选','S / Delete'],['添加当前属性关键帧','K'],['循环选段 / 静音','L / M'],['吸附 / 节拍线 / 标记','N / B / D'],['原片 / 专注预览','O / F'],['撤销 / 重做','Ctrl Z / Ctrl Shift Z'],['保存工程副本','Ctrl S']].map(v=>'<p class="row">'+v[0]+'<kbd>'+v[1]+'</kbd></p>').join('')+'<p>拖动曲线上的点调整时机与数值。拖素材到画面替换图片，拖动时间轴上的片段可以重排。</p>')
 }
 function bindProjectUI(){

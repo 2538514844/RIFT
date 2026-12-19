@@ -2,6 +2,20 @@
 
 自定义工具的制作、示例验收、离线检查命令与变更规则见 [工具开发规范](./TOOL-DEVELOPMENT.md)。
 
+## 0.6.4 工具隔离与版本兼容
+
+| 对象 | 当前格式 | 兼容约定 |
+| --- | --- | --- |
+| 工具与组合 | `rift-tool/1`、`rift-group/1` | 每份文件最多 64 KiB，拒绝未知动作、能力、版本及额外字段 |
+| 参数预设 | `rift-preset/2` | 仍读 `rift-preset/1`。旧版没有动作记录，只能核对工具 ID、字段和参数范围 |
+| 宿主 | `rift-host/1` | 编辑器用 `ToolRuntime.create({singlePreview:true})`。任意一次新预览请求，包括失败的请求，都会使上一次草稿失效。默认 `create()` 可并行保留独立草稿 |
+| 工程 | `rift-ui/0.5.10` | 兼容 0.1、0.3.1、0.5、0.5.8、0.5.9。只应用关键帧工具无需升级工程版本。未知版本打开失败时保留现有工程 |
+
+- 工具文件只描述数据。曲线计算器收到目标 ID、片长、运镜名称、所需曲线的副本及选区等参数。背景计算器只用片段 ID 和时长、标记、蒙版 ID、已有闪色的副本。宿主保留实际工程、素材及历史。
+- stage 和 commit 各自计算。宿主检查目标、显隐和锁，核对返回的属性、关键帧范围和未选点。背景只允许更新目标标记上的闪色。成功预览与工程分离。修改预览对象不会改变最终提交内容。提交时再次检查源、选区及冲突，失败返回 `{error}`，需要重新预览。
+- `ToolCatalog.create().restore(raw)` 接收本机工具箱 JSON 字符串或 null。每个工具、预设、收藏与禁用项独立检查，返回跳过的条数。浏览器存储不可写时，本次打开仍可使用和手动导出工具。
+- 同一工具可在组合中重复使用，每一步有独立的默认值。用预设再次嵌套时保留每一步的设置。
+
 ## 0.6.3 组合与复用
 
 [柔和卡点](./examples/smooth-sync.rift-tool.json) 是可直接导入的 `rift-group/1`。同样使用 .rift-tool.json。顶层字段严格为 schema、id、name、selection、capabilities、steps。steps 依次嵌入完整的单工具或组合定义，不从浏览器工具箱按名称查找。保存时将选用的预设值写进副本的默认值，后续修改、禁用或移除原工具不影响副本。
@@ -18,7 +32,7 @@
 
 - `RiftTools.check(t)` 校验定义。`RiftTools.controls(t)` 对已校验定义按声明顺序返回新对象，附带 slot、unit 和可选的 when（决定该控件显隐的开关 ID）。这些描述用于显示，不是工具文件的新字段。
 - `RiftTools.defaults(t)` 返回参数 ID 到默认值的映射。`RiftTools.checkValues(t,values)` 校验全部参数。`RiftTools.checkPreset(t,preset)` 还检查预设版本、名称、目标工具 ID 和字段，成功返回原预设，失败抛出错误。
-- 导入、另存和重开都验证预设。无效输入不能应用，工具面板上的可用偏移还会随当前片长收窄。原有 rift-tool/1、rift-preset/1 文件格式不变。
+- 导入、另存和重开都验证预设。无效输入不能应用，工具面板上的可用偏移还会随当前片长收窄。0.6.2 沿用 rift-tool/1 和 rift-preset/1。0.6.4 起另存预设使用 rift-preset/2。
 
 ## 0.6.0 稳定宿主契约
 
@@ -165,7 +179,19 @@ if (draft.error) throw Error(draft.error);
 console.log(draft.clip.keys.x[1]); // [30, -27.5]
 ```
 
-预设只存参数，导出文件扩展名为 `.rift-preset.json`。例如可为上面的「小幅摇摆」保存以下预设。
+预设文件扩展名为 `.rift-preset.json`。给已校验的工具调用 `RiftTools.preset(t,name,values)`，生成一个含 schema、tool、name、values、binding 的新预设。用 `RiftTools.checkPreset(t,preset)` 检查，失败抛出错误。
+
+```js
+const tools = require('./ui/src/tool-engine.js');
+const t = tools.check(require('./examples/smooth-sync.rift-tool.json'));
+const values = {...tools.defaults(t), 's3-offset': -1};
+const preset = tools.preset(t, '提前一帧', values);
+console.log(tools.checkPreset(t, preset).schema); // rift-preset/2
+```
+
+binding 由宿主生成。首项为最外层 schema，后续按展开顺序记录单工具 ID 和按字段名排序的动作键值对。换轴、改变插入点、参数引用或调整不同动作的先后顺序时会拒绝不兼容的预设。更改显示名称不影响匹配。修改参数范围后还要通过当前的数值校验。预设不含素材、选区或工程数据。
+
+以下为兼容读取的旧版示例，对应上面的「小幅摇摆」。核对预览后可另存为新版。
 
 ```json
 {"schema":"rift-preset/1","tool":"small-pan","name":"四成","values":{"power":40}}

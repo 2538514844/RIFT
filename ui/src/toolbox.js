@@ -1,65 +1,49 @@
 // Definitions and presets are user preferences. They never become project dependencies.
 function createToolbox({choose,readValues,loadValues,available}) {
  const storage='rift.toolbox.v1';
- const catalog=new Map(RiftTools.builtins.map(t=>[t.id,t]));
- const disabled=new Set(), favorites=new Set(), presets=[];
- const custom=t=>!RiftTools.builtins.includes(t);
+ const {catalog,disabled,favorites,presets,custom,addTool,addPreset,remove,restore,state}=ToolCatalog.create();
+ let warning='';
  const enabled=()=>[...catalog.values()].filter(t=>!disabled.has(t.id)&&available(t))
   .sort((a,b)=>Number(favorites.has(b.id))-Number(favorites.has(a.id)));
- function addTool(t) {
-  RiftTools.check(t);
-  if (catalog.has(t.id)) throw Error('已有相同 ID 的工具');
-  catalog.set(t.id,t);
- }
- function addPreset(p) {
-  RiftTools.checkPreset(catalog.get(p?.tool),p);
-  if (presets.some(v=>v.tool===p.tool && v.name===p.name)) throw Error('已有同名预设');
-  presets.push(p);
- }
  function persist() {
-  const state={tools:[...catalog.values()].filter(custom),disabled:[...disabled],favorites:[...favorites],presets};
-  try {localStorage.setItem(storage,JSON.stringify(state));return true}
+  try {localStorage.setItem(storage,JSON.stringify(state()));return true}
   catch {tell('无法写入本地存储，请导出文件留存');return false}
  }
  try {
-  const state=JSON.parse(localStorage.getItem(storage));
-  if (state) {
-   for (const t of state.tools) {try{addTool(t)}catch{}}
-   for (const p of state.presets) {try{addPreset(p)}catch{}}
-   for (const id of state.disabled) if (catalog.has(id)) disabled.add(id);
-   for (const id of state.favorites) if (catalog.has(id)) favorites.add(id);
-  }
- } catch {} // Local files may have no persistent storage.
+  const ignored=restore(localStorage.getItem(storage));
+  if(ignored)warning='已跳过 '+ignored+' 项无效的本机工具或设置，其他工具仍可用';
+ } catch {warning='无法读取本机工具箱，当前会话仍可使用和导出工具'}
  function saveFile(data,name) {
   const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
   download(url,name);
   setTimeout(()=>URL.revokeObjectURL(url),10000);
  }
  async function importFile(e) {
-  const file=e.target.files[0];
+  const source=e.target,file=source.files[0];
   e.target.value='';
   if (!file) return;
   try {
-   if (file.size>ToolSpec.maxBytes) throw Error('工具或预设不能超过 64 KB');
+   if (file.size>ToolSpec.maxBytes) throw Error('工具或预设不能超过 64 KiB');
    const value=JSON.parse(await file.text());
-   const preset=value?.schema===ToolSpec.presetSchema;
+   const preset=ToolCatalog.isPreset(value);
+   if(!preset&&typeof value?.schema==='string'&&value.schema.startsWith('rift-preset/'))throw Error('不支持这个预设版本');
    if (preset) addPreset(value);
    else addTool(value);
    const id=preset?value.tool:value.id;
-   if (persist()) tell('已导入「'+value.name+'」');
-   if (!$('toolFile') || disabled.has(id)) return;
-   choose(catalog.get(id));
-   if (preset) loadValues(value);
-  } catch (err) {tell(err instanceof SyntaxError?'请选择有效的 JSON 文件':err.message)}
- }
- function remove(id) {
-  catalog.delete(id);favorites.delete(id);disabled.delete(id);
-  for (let i=presets.length-1;i>=0;i--) if (presets[i].tool===id) presets.splice(i,1);
+   const t=catalog.get(id),active=source===$('toolFile')&&!disabled.has(id)&&available(t);
+   const saved=persist();
+   if(active){
+    choose(t);
+    if(preset)loadValues(value)
+   }
+   if(saved)tell('已导入「'+value.name+'」'+(!active?' · 已存入工具箱':preset&&value.schema===ToolSpec.legacyPreset?' · 旧版预设，请核对预览':''));
+  } catch (err) {tell(err instanceof SyntaxError?'请选择有效的 JSON 文件':err?.message||'读取工具文件失败')}
  }
  function manage(active) {
   const items=[...catalog.values()];
-  dialog('管理工具','<p>禁用工具会保留预设。移除导入的工具会一并删除其本地预设。已应用的关键帧始终保留。</p>'+
-   items.map(t=>'<div class="row tool-entry"><span>'+esc(t.name)+'<small>'+t.id+'</small></span>'+
+  const scope=t=>RiftTools.axesOf(t).map(k=>ToolSpec.axes[k].name).join('、');
+  dialog('管理工具','<p>工具只能预览及调整下列属性。禁用工具会保留预设。移除导入的工具会一并删除其本地预设。已应用的关键帧始终保留。</p>'+
+   items.map(t=>'<div class="row tool-entry"><span>'+esc(t.name)+'<small>'+t.id+'</small><small>仅修改'+scope(t)+'</small></span>'+
     '<button data-save="'+t.id+'" title="导出工具文件">'+ico('FileDown')+'</button>'+
     '<button data-enable="'+t.id+'">'+(disabled.has(t.id)?'启用':'禁用')+'</button>'+
     (custom(t)?'<button data-remove="'+t.id+'" title="移除工具">'+ico('Trash2')+'</button>':'')+'</div>').join(''));
@@ -84,7 +68,11 @@ function createToolbox({choose,readValues,loadValues,available}) {
   const el=$('presetList');
   el.innerHTML='<option value="">参数预设</option>'+list.map((p,i)=>'<option value="'+i+'">'+esc(p.name)+'</option>').join('');
   if (selected) el.value=String(list.indexOf(selected));
-  el.onchange=()=>{el.blur();loadValues(el.value===''?null:list[+el.value])};
+  el.onchange=()=>{
+   const p=el.value===''?null:list[+el.value];
+   el.blur();loadValues(p);
+   if(p?.schema===ToolSpec.legacyPreset)tell('旧版预设仅按工具 ID 匹配，请核对预览再应用')
+  };
  }
  function presetDialog(t) {
   const list=presets.filter(p=>p.tool===t.id);
@@ -94,8 +82,8 @@ function createToolbox({choose,readValues,loadValues,available}) {
   $('presetName').focus();
   $('presetName').onkeydown=e=>{if (e.key==='Enter' && !e.isComposing) $('savePreset').click()};
   click('savePreset',()=>{
-   const p={schema:ToolSpec.presetSchema,tool:t.id,name:$('presetName').value.trim(),values:{...readValues()}};
-   try {addPreset(p)} catch (err) {return tell(err.message)}
+   let p;
+   try {p=RiftTools.preset(t,$('presetName').value.trim(),readValues());addPreset(p)} catch (err) {return tell(err.message)}
    presetList(t,p);closeDlg();
    if (persist()) tell('已保存参数预设');
   });
@@ -117,6 +105,7 @@ function createToolbox({choose,readValues,loadValues,available}) {
   if(persist())tell('已保存「'+group.name+'」 · 点预览试一试')
  }
  function mount(t) {
+  if(warning){tell(warning);warning=''}
   click('composeTool',()=>composeTools(t,enabled(),presets,saveGroup));
   click('importTool',()=>$('toolFile').click());
   $('toolFile').onchange=importFile;
@@ -129,7 +118,7 @@ function createToolbox({choose,readValues,loadValues,available}) {
    set('favoriteTool',favorites.has(t.id)?'★':'☆');
   }
   options();
-  $('toolSelect').onchange=e=>choose(catalog.get(e.target.value));
+  $('toolSelect').onchange=e=>{e.target.blur();choose(catalog.get(e.target.value))};
   click('favoriteTool',()=>{
    if (!favorites.delete(t.id)) favorites.add(t.id);
    options();persist();

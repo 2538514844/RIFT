@@ -89,6 +89,10 @@ test('时间轴 · 播放头与鼠标居中缩放，逐帧选点，长片控件�
  assert.ok(Math.abs(anchor-.69)<.003);
  const grip=await el('#resizeTimeline').boundingBox(),g=grip.x+grip.width/2;
  await page.mouse.move(g,grip.y+3);await page.mouse.down();
+ await page.mouse.move(g,grip.y-55,{steps:6});
+ await evaluate(()=>window.dispatchEvent(new Event('blur')));await page.mouse.up();
+ assert.ok(Math.abs((await el('#resizeTimeline').boundingBox()).y-grip.y)<2);
+ await page.mouse.move(g,grip.y+3);await page.mouse.down();
  await page.mouse.move(g,grip.y-55,{steps:6});await page.mouse.up();
  assert.ok((await el('#resizeTimeline').boundingBox()).y<grip.y-44);
  await el('#resizeTimeline').dblclick();

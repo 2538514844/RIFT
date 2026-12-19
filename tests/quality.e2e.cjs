@@ -71,3 +71,38 @@ test('1:1 检查、取消再导出、PNG MOV 对齐原画布、独立解码立�
  assert.equal(check.status,0);assert.doesNotMatch(check.stderr.toString(),/Audio:/);
  assert.deepEqual(await evaluate(()=>doc),original)
 });
+
+test('双标题、旋转蒙版和三路视频反复跳帧，分屏取消后无损 RGB 与预览一致',async t=>{
+ const {page,el,evaluate,click,add,jump,key}=await editor(t,1600,950);
+ await add('clock.mov','clock.mp4');
+ await click('[data-asset="8"] .asset-info');await click('#startAsset');
+ await evaluate(()=>{
+  const c=doc.clips[0];
+  doc.schema=Layers.version;
+  doc.lanes={video:['ov','ov2'],text:['t','t2'],audio:['a1']};
+  c.keys={x:[[0,0],[151,-66],[172,20],[204,-42],[224,58]],scale:[[0,110],[172,114],[204,108],[224,112]]};
+  c.fx='左右移动';
+  const mask=x=>({...MaskModel.create('rect'),follow:c.id,x,w:39,h:146,rot:9});
+  doc.parts=[
+   {id:20,lane:'ov',asset:8,bind:c.id,start:150,d:75,sourceIn:90,pose:{x:-898,scale:104},mask:mask(5)},
+   {id:21,lane:'ov2',asset:9,bind:c.id,start:150,d:75,sourceIn:190,pose:{x:470,scale:104},mask:mask(16)},
+   {id:22,lane:'t',title:'追光而行',bind:c.id,start:150,d:75,titlePose:{x:-52,y:340,scale:93,color:'#fff6da'}},
+   {id:23,lane:'t2',title:'N I G H T     R I D E',bind:c.id,start:150,d:75,titlePose:{x:-52,y:437,scale:31,color:'#ffffff'}}
+  ];
+  render()
+ });
+ await jump(185);await click('[data-panel="tools"]');await click('#composeTool');await click('#sampleGroup');
+ await click('[data-mode="compare"]');await click('#previewTool');await key('Escape');await click('[data-mode="edit"]');
+ const ref=async()=>png(await evaluate(async()=>{await previewFrames.ready();return canvas.toDataURL()}));
+ const original=await ref();
+ for(const n of [149,150,185,220,185])await jump(n);
+ const current=await ref();
+ assert.equal(Buffer.compare(original,current),0,'相同帧的显示不应受跳转顺序影响');
+ await click('[data-hide="t2"]');assert.notEqual(Buffer.compare(current,await ref()),0);
+ await click('#undo');assert.equal(Buffer.compare(current,await ref()),0);
+ await click('#export');await el('#movieQuality').selectOption('lossless');
+ await el('#movieRange').selectOption('custom');await el('#movieFrom').fill('185');await el('#movieThrough').fill('185');
+ const [d]=await Promise.all([page.waitForEvent('download',{timeout:60000}),click('#makeMovie')]);
+ const decoded=run(['-xerror','-i',await d.path(),'-an',...rgba]);
+ assert.equal(Buffer.compare(decoded,current),0,'每个 RGB 通道必须与预览一致')
+});

@@ -15,7 +15,7 @@ const on=(el,v)=>el.classList.toggle('on',!!v),toggle=(id,v)=>$(id).hidden=!v,ht
 const set=(id,v)=>$(id).textContent=v;
 let doc=seed(),f=270,mode='edit',prop='scale',tab='media',panel='controls',playing=false,loop=false,bpm=true,snap=true,zoom=1,raw=false,wipe=.5,proposal=null,draft=true;
 const edits=createHistory();
-let pool=[],notice,point=null,seqStart=0,seqEnd=0,ts=0,base=0,drag=null;
+let pool=[],notice,seqStart=0,seqEnd=0,ts=0,base=0,drag=null;
 const main=$('app'), canvas=$('canvas'),g=canvas.getContext('2d',{alpha:false});
 const picture=()=>locate(doc,f);
 const current=()=>motionAt(doc,f),sel=()=>current().c;
@@ -25,8 +25,8 @@ const assetFor=c=>c.asset??locate(doc,Tracks.find(doc,{lane:'fx',id:c.id}).start
 const trackUI=createTrackUI(),trimUI=createTrimUI(),canvasUI=createCanvasUI(),zoomUI=createZoomUI();
 const editorKeys={' ':'play',arrowleft:'back',arrowright:'next',s:'split',delete:'cutDelete',l:'loop',m:'mute',d:'mark',n:'snap',b:'markers',f:'expand',o:'original',k:'addKey',v:'cursor'};
 let keySelection=null, previewClip=null,previewProject=null;
-const live=c=>previewClip?.id===c.id?previewClip:draft?patched(c,proposal):c;
-const toolRuntime=ToolRuntime.create();
+const live=c=>CurveUI.clip?.id===c.id?CurveUI.clip:previewClip?.id===c.id?previewClip:draft?patched(c,proposal):c;
+const toolRuntime=ToolRuntime.create({singlePreview:true});
 const toolPanel=createToolPanel({
  runtime:toolRuntime,
  editorKeys,
@@ -72,10 +72,19 @@ loadExamples();
 const rangePaint=el=>el.style.setProperty('--pct',100*(el.value-el.min)/(el.max-el.min)+'%');
 const volume=()=>doc.mute?0:Number($('gain').value)/100;
 function blocked(...lanes){
- if(trackUI.dragging||trimUI.dragging||canvasUI.dragging||Connections.dragging)return true;
+ if(CurveUI.dragging||trackUI.dragging||trimUI.dragging||canvasUI.dragging||Connections.dragging)return true;
  if(toolPanel.dragging){tell('请先松手或按 Esc 取消拖动');return true}
  if(proposal){tell('请先应用或放弃 AI 提案');return true}
  if(lanes.some(l=>doc.lock[l])){tell('相关轨道已锁定');return true}return false
+}
+function cannotRemoveMotion(id){
+ if(!Tracks.lockedMask(doc,id))return false;
+ tell('关联蒙版的轨道已锁定');return true
+}
+function cannotInsertKey(k){
+ const {c,local}=current(),points=c.keys[k]||[];
+ if(points.length<5000||points.some(([time])=>time===local))return false;
+ tell('单条曲线最多 5000 个点');return true
 }
 function cannotAdd(lane){
  const {c,start}=picture();
@@ -91,7 +100,7 @@ function checkpoint(){
 }
 function mutate(action,...lanes){
  if(blocked(...lanes))return false;
- stop();checkpoint();action();f=clamp(f,0,span(doc)-1);point=null;
+ stop();checkpoint();action();f=clamp(f,0,span(doc)-1);
  if(lanes.includes('fx') && doc.parts)doc.parts=doc.parts.filter(p=>p.lane!=='fx'||p.fx||Object.keys(p.keys).length);
  if(lanes.includes('fx'))MaskModel.relink(doc);
  if(lanes.includes('fx')||keySelection?.clipId!==sel().id)keySelection=null;
@@ -101,7 +110,7 @@ function historyStep(back){
  if(blocked())return;
  if(toolPanel.pending){toolPanel.discard();tell('已取消工具预览');return}
  const v=edits.step(back,snapshot);if(!v)return;
- stop();doc=v.doc;pool=v.pool;f=v.f;keySelection=v.keySelection;trackUI.selection=v.part;point=null;set('saveState','未导出更改');render()
+ stop();doc=v.doc;pool=v.pool;f=v.f;keySelection=v.keySelection;trackUI.selection=v.part;set('saveState','未导出更改');render()
 }
 function buttons(){
  $('undo').disabled=!edits.canUndo||!!proposal;$('redo').disabled=!edits.canRedo||!!proposal;
@@ -168,7 +177,7 @@ function go(frame){
  const prev=sel().id,oldVideo=picture().c.id;f=clamp(Math.round(frame),0,span(doc)-1);
  if(sel().id!==prev){
   toolPanel.reset();
-  point=null;keySelection=null;buttons();inspect();assetState();highlight()
+  keySelection=null;buttons();inspect();assetState();highlight()
  }else if(oldVideo!==picture().c.id){buttons();if(panel==='controls'||$('subjectMark'))inspect();assetState();highlight()}
  if($('caption') && document.activeElement!==$('caption'))$('caption').value=titleAt(doc,f,$('titleLane')?.value);
  updateTime();paint();syncParams()
@@ -292,6 +301,7 @@ $('prompt').onsubmit=e=>{e.preventDefault();const q=$('ask').value.trim();$('ask
  if(!q){panel='agent';buttons();inspect();dock('agent')}else propose(q)
 };
 document.onkeydown=e=>{
+ if(CurveUI.dragging){e.preventDefault();if(e.key==='Escape')CurveUI.cancel();return}
  if(zoomUI.resizing){e.preventDefault();if(e.key==='Escape')zoomUI.cancel();return}
  if(Connections.dragging){e.preventDefault();if(e.key==='Escape')Connections.cancel();return}
  if(canvasUI.dragging){e.preventDefault();if(e.key==='Escape')canvasUI.cancel();return}
@@ -332,8 +342,8 @@ document.onkeydown=e=>{
  const id=editorKeys[e.key.toLowerCase()];
  if(id){e.preventDefault();$(id).click()}
 };
-window.onresize=()=>{Connections.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
+window.onresize=()=>{CurveUI.cancel();Connections.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
 window.addEventListener('blur',trackUI.cancel);
 window.addEventListener('blur',toolPanel.cancel);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();stop()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){CurveUI.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();stop()}});
 render();

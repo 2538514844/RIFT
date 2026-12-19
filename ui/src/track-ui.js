@@ -92,7 +92,7 @@ function createTrackUI(){
  function removeSelected(){
   const p=currentPart();
   if(!p)return;
-  if(p.lane==='a')return;
+  if(p.lane==='a'||p.lane==='fx'&&cannotRemoveMotion(p.id))return;
   if(p.lane==='m'&&doc.flashes?.some(e=>e.markId===doc.marks[p.id]?.uid)&&blocked('fx','v'))return;
   mutate(()=>{
    if(p.lane==='m')Layers.removeMark(doc,p.id);

@@ -118,3 +118,16 @@ test('不同层级的权限、选区、循环和规模限制独立检查',()=>{
   const t=structuredClone(sample);change(t);assert.throws(()=>tools.check(t))
  }
 });
+
+test('同一工具出现两次时各自的预设不会被覆盖，组合保存前后行为相同',()=>{
+ const pair=compose(scale,scale);
+ const params={...tools.defaults(pair),'s1-amount':30,'s2-amount':80};
+ const nested=group.withDefaults(pair,params);
+ assert.deepEqual(tools.defaults(nested),params);
+ assert.deepEqual(tools.defaults(JSON.parse(JSON.stringify(nested))),params);
+ assert.notEqual(nested.steps[0],nested.steps[1]);
+ assert.equal(tools.defaults(pair)['s1-amount'],50);
+ assert.equal(scale.parameters[0].default,50);
+ const d=seed(),r=stage(create(),d,nested,{},{...range,axes:['x']});
+ assert.equal(r.clip.keys.x[1][1],-13.2)
+});

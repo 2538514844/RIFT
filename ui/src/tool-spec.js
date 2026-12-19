@@ -3,7 +3,7 @@ const ToolSpec=(()=>{
  const node=typeof module!=='undefined';
  const limits=node?require('./model.js').PARAMS:PARAMS;
  const layers=node?require('./layers.js'):Layers;
- const schema='rift-tool/1',presetSchema='rift-preset/1',maxBytes=64*1024;
+ const schema='rift-tool/1',presetSchema='rift-preset/2',legacyPreset='rift-preset/1',maxBytes=64*1024;
  const fail=message=>{throw Error(message)};
  const validId=id=>typeof id==='string'&&/^[a-z][a-zA-Z0-9_-]{0,47}$/.test(id)&&!(id in Object.prototype);
  const label=s=>typeof s==='string'&&s.trim()&&s.length<=32&&!/[<>\x00-\x1f]/.test(s);
@@ -65,10 +65,14 @@ const ToolSpec=(()=>{
   exact(values,t.parameters.map(p=>p.id));
   for(const p of t.parameters)checkValue(p,values[p.id])
  }
- function checkPreset(t,p){
-  exact(p,['schema','tool','name','values']);
-  if(p.schema!==presetSchema||!label(p.name))fail('预设名称或格式无效');
+ function checkPreset(t,p,binding){
+  const legacy=p?.schema===legacyPreset;
+  if(!legacy&&p?.schema!==presetSchema)fail('不支持这个预设版本');
+  exact(p,['schema','tool','name','values',...(legacy?[]:['binding'])]);
+  if(!label(p.name))fail('预设名称或格式无效');
   if(!t||t.id!==p.tool)fail('请先导入预设对应的工具');
+  if(!legacy&&(!binding||JSON.stringify(p.binding)!==JSON.stringify(binding)))
+   fail('预设对应的工具动作已经变化，请使用原版本');
   checkValues(t,p.values);
   return p
  }
@@ -110,7 +114,7 @@ const ToolSpec=(()=>{
    return {...p,slot,unit:rule.unit||'',when:slot==='center'?a.useCenter:undefined}
   })
  }
- return {schema,presetSchema,maxBytes,axes,curves,actions,check,controls,defaults,checkValues,checkPreset,
+ return {schema,presetSchema,legacyPreset,maxBytes,axes,curves,actions,check,controls,defaults,checkValues,checkPreset,
   axesOf,validPoint,valueOK,checkParameter,checkHeader,checkCapabilities,validId,exact,fail}
 })();
 if(typeof module!=='undefined')module.exports=ToolSpec;

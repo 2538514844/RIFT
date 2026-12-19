@@ -3,6 +3,8 @@ const ToolRuntime=(()=>{
  const node=typeof module!=='undefined';
  const engine=node?require('./tool-engine.js'):RiftTools;
  const tracks=node?require('./tracks.js'):Tracks;
+ const spec=node?require('./tool-spec.js'):ToolSpec;
+ const curveOK=node?require('./model.js').validCurve:validCurve;
  const schema='rift-host/1';
  const error=message=>({error:message});
  function target(doc,selection,subject){
@@ -12,7 +14,7 @@ const ToolRuntime=(()=>{
  function checkTarget(doc,c,subject){
   if(!c)return '请重新选择片段';
   if(doc.lock.fx||subject&&doc.lock.v)return '请先解锁相关轨道';
-  if(subject&&(doc.hide.v||doc.hide.fx))return '请先显示画面和运镜轨';
+  if(doc.hide.fx||subject&&doc.hide.v)return '请先显示画面和运镜轨';
   if(!subject&&!c.lane&&doc.parts?.some(p=>p.lane==='fx')){
    const start=tracks.starts(doc).map.get(c.id);
    if(tracks.items(doc,false).some(p=>p.lane==='fx'&&!p.embedded&&tracks.overlaps(p,{start,d:c.d})))
@@ -24,23 +26,90 @@ const ToolRuntime=(()=>{
   return JSON.stringify([c,selection,c.lane?pos.get(c.bind):pos.get(c.id),
    subject?[doc.masks,doc.marks,doc.flashes,Array.from(pos)]:null])
  }
- function create(){
+ // Only the requested curves or marker references enter the calculator. Merge checked output
+ // into the host's data here. Neither a public preview nor a calculator owns the project.
+ function checkPoints(source,step,selection,insert,axes){
+  const range=step.selection;
+  if(!Number.isInteger(range.start)||!Number.isInteger(range.end)||range.start<0||range.end>source.d||
+     range.start>=range.end||!Array.isArray(range.axes)||!range.axes.length||
+     new Set(range.axes).size!==range.axes.length||range.axes.some(k=>!axes.includes(k)))return false;
+  for(const k of axes){
+   const original=source.keys[k]||[],next=step.clip.keys[k]||[];
+   if(!range.axes.includes(k)||!insert&&!selection.axes.includes(k)){
+    if(JSON.stringify(original)!==JSON.stringify(next))return false;
+    continue
+   }
+   const before=insert?[]:selection.frames?.[k]??original.filter(([f])=>f>=selection.start&&f<selection.end).map(([f])=>f);
+   const after=range.frames?.[k];
+   if(!Array.isArray(after)||!insert&&before.length!==after.length||
+      !after.every((f,i)=>Number.isInteger(f)&&f>=range.start&&f<range.end&&(!i||f>after[i-1])))return false;
+   const selected=new Set(before),changed=new Set(after);
+   const keep=original.filter(([f])=>!selected.has(f)),rest=next.filter(([f])=>!changed.has(f));
+   if(rest.length!==next.length-after.length||keep.length!==rest.length||
+     keep.some(([f,v],i)=>f!==rest[i][0]||v!==rest[i][1]))return false
+  }
+  return true
+ }
+ function calculate(doc,c,selection,anchor,definition,values){
+  engine.check(definition);
+  engine.checkValues(definition,values);
+  const subject=definition.selection==='subject',axes=engine.axesOf(definition);
+  const denied=()=>{throw Error('工具结果越过允许的写入范围')};
+  if(subject){
+   const scope={clips:doc.clips.map(({id,d})=>({id,d})),lock:{},marks:doc.marks,
+    masks:doc.masks?.map(({id})=>({id})),flashes:doc.flashes};
+   const result=engine.preview(structuredClone(scope),selection,anchor,definition,values);
+   if(result.error)return error(result.error);
+   const {effect,doc:next}=result,action=definition.action;
+   const unchanged=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+   if(!unchanged({...next,flashes:scope.flashes},scope))denied();
+   const old=doc.flashes?.find(e=>e.markId===selection.markId);
+   const expected={clipId:c.id,markId:selection.markId,maskId:selection.maskId,
+    d:values[action.duration],color:values[action.color]};
+   if(old?.mask)expected.mask={...old.mask,maskId:selection.maskId};
+   if(!unchanged(effect,expected))denied();
+   const others=(doc.flashes||[]).filter(e=>e.markId!==selection.markId);
+   if(!unchanged(next.flashes,[...others,effect]))denied();
+   return {...result,doc:{...doc,flashes:next.flashes}}
+  }
+  const keys=Object.fromEntries(axes.filter(k=>c.keys[k]).map(k=>[k,c.keys[k]]));
+  const source={id:c.id,d:c.d,fx:c.fx,keys,...(c.lane?{lane:c.lane}:{})};
+  const scope=c.lane?{clips:[],parts:[source],lock:{}}:{clips:[source],lock:{}};
+  const result=engine.preview(structuredClone(scope),selection,anchor,definition,values);
+  if(result.error)return error(result.error);
+  function restore(step){
+   const {clip}=step;
+   spec.exact(clip,Object.keys(source));
+   if(clip.id!==c.id||clip.d!==c.d||clip.lane!==c.lane||step.selection?.clipId!==c.id||
+     clip.fx!==(definition.selection==='playhead'&&!c.fx?'自定变换':c.fx)||
+     !Object.keys(keys).every(k=>Object.hasOwn(clip.keys,k))||
+     !Object.keys(clip.keys).every(k=>axes.includes(k)&&curveOK(k,clip.keys[k],c.d))||
+     !checkPoints(source,step,selection,definition.selection==='playhead',axes))denied();
+   return {...step,clip:{...c,fx:clip.fx,keys:{...c.keys,...clip.keys}}}
+  }
+  const output=restore(result);
+  if(output.steps)output.steps=output.steps.map(restore);
+  return output
+ }
+ function create({singlePreview=false}={}){
   const tickets=new WeakMap();
+  let revision=0;
   function stage(doc,selection,anchor,definition,values){
+   if(singlePreview)revision++;
    try{
     const subject=definition?.selection==='subject';
     const c=target(doc,selection,subject),problem=checkTarget(doc,c,subject);
     if(problem)return error(problem);
-    const draft=engine.preview(doc,selection,anchor,definition,values);
+    const draft=structuredClone(calculate(doc,c,structuredClone(selection),anchor,definition,values));
     if(!draft.changed)return draft;
-    tickets.set(draft,{doc,c,subject,stamp:signature(doc,c,selection,subject),anchor,
+    tickets.set(draft,{doc,c,subject,revision,stamp:signature(doc,c,selection,subject),anchor,
      definition:structuredClone(definition),values:structuredClone(values)});
     return draft
-   }catch(e){return error(e.message||'工具预览失败')}
+   }catch(e){return error(e?.message||'工具预览失败')}
   }
   function commit(doc,selection,draft){
    const ticket=tickets.get(draft);
-   if(!ticket)return error('请重新预览工具');
+   if(!ticket||ticket.revision!==revision)return error('请重新预览工具');
    tickets.delete(draft);
    try{
     const {subject,c,stamp,anchor,definition,values}=ticket;
@@ -49,14 +118,14 @@ const ToolRuntime=(()=>{
     const problem=checkTarget(doc,c,subject);
     if(problem)return error(problem);
     // Recompute from the checked input. The public preview object is never applied as a patch.
-    const result=engine.preview(doc,selection,anchor,definition,values);
+    const result=calculate(doc,c,structuredClone(selection),anchor,definition,values);
     if(!result.changed)return error(result.error||'没有可应用的改动');
     const key=c.lane?'parts':'clips';
     const next=subject?result.doc:{...doc,[key]:doc[key].map(item=>item===c?result.clip:item)};
     const conflict=tracks.conflict(next);
     if(conflict)return error(conflict);
     return {...result,doc:next}
-   }catch(e){return error(e.message||'工具应用失败')}
+   }catch(e){return error(e?.message||'工具应用失败')}
   }
   return {stage,commit,discard:draft=>tickets.delete(draft)}
  }

@@ -7,13 +7,25 @@ const RiftTools = (() => {
  const tracks=node?require('./tracks.js'):Tracks;
  const groups=node?require('./tool-group.js'):ToolGroup;
  const {schema,fail,validPoint}=spec;
- const check=t=>groups.is(t)?groups.check(t):spec.check(t);
+ function check(t){
+  if(groups.is(t))return groups.check(t);
+  if(t?.schema!==schema)fail('不支持这个工具版本，请使用兼容的工具文件');
+  return spec.check(t)
+ }
  const controls=t=>groups.is(t)?groups.controls(t):spec.controls(t);
  const axesOf=t=>groups.is(t)?groups.axesOf(t):spec.axesOf(t);
  const parameters=t=>groups.is(t)?{id:t.id,parameters:controls(t)}:t;
  const defaults=t=>spec.defaults(parameters(t));
  const checkValues=(t,v)=>spec.checkValues(parameters(t),v);
- const checkPreset=(t,p)=>spec.checkPreset(parameters(t),p);
+ // Labels and ranges may evolve. A preset must still bind to exactly the same ordered actions.
+ function binding(t){
+  return [t.schema,...groups.leaves(t).map(s=>[s.id,Object.keys(s.action).sort().map(k=>[k,s.action[k]])])]
+ }
+ const checkPreset=(t,p)=>spec.checkPreset(parameters(t),p,t&&binding(t));
+ function preset(t,name,values){
+  const p={schema:spec.presetSchema,tool:t.id,name,values:{...values},binding:binding(t)};
+  return structuredClone(checkPreset(t,p))
+ }
  const builtins=[
   {schema,id:'move-keys',name:'整组挪动关键帧',selection:'keys',capabilities:['write.x','write.scale'],
    parameters:[{id:'offset',label:'偏移',type:'number',min:spec.actions.move.slots.offset.min,max:spec.actions.move.slots.offset.max,step:1,default:0}],
@@ -55,7 +67,7 @@ const RiftTools = (() => {
    if(!source)fail('请重新选择片段');
    if(doc.lock.fx)fail('请先解锁运镜轨');
    return groups.run(doc,selection,anchor,t,values,source,single)
-  } catch(e){return {error:e.message||'工具预览失败'}}
+  } catch(e){return {error:e?.message||'工具预览失败'}}
  }
  function single(doc,selection,anchor,t,values) {
   try {
@@ -108,8 +120,8 @@ const RiftTools = (() => {
    const times=group.map(([f])=>f);
    return {clip:{...source,keys,fx:source.fx||'自定变换'},changed:true,count:group.length,
     selection:{clipId:source.id,start:times[0],end:times[times.length-1]+1,axes:[axis],frames:{[axis]:times}}};
-  } catch (e) {return {error:e.message}}
+  } catch (e) {return {error:e?.message||'工具计算失败'}}
  }
- return {builtins,sample,check,defaults,checkValues,checkPreset,controls,axesOf,preview};
+ return {builtins,sample,check,defaults,checkValues,checkPreset,preset,controls,axesOf,preview};
 })();
 if(typeof module!=='undefined') module.exports=RiftTools;

@@ -102,15 +102,36 @@ function drawScene(ctx,project,frame,assets,override,plain,decoded,overlays,titl
   const asset=assets[overlay.source.asset],img=decoded[overlay.lane]||asset.img;
   if(img?.width)paintLayer(ctx,project,frame,assets,override,overlay,img,Geometry.overlay(asset,overlay.source))
  }
- for(const title of titles){
-  const rect=titleBox(ctx,title.source);
-  ctx.save();positionLayer(ctx,rect);
-  ctx.scale(rect.scale/100,rect.scale/100);
-  ctx.font=titleFont;ctx.fillStyle=rect.color||'#fcfaf7';
-  ctx.shadowBlur=15*w/1280;
-  ctx.shadowColor='#000a';ctx.textAlign='center';
-  ctx.fillText(title.source.title,0,32.4,1920*.83);
-  ctx.restore()
+ ctx.restore();
+ if(titles.length)drawTitles(ctx,titles)
+}
+// Isolate text and blurred shadows from video compositing. Rasterize at the full scene
+// resolution and reuse only the last matching title stack for each surface.
+const titleLayers=new WeakMap();
+function drawTitles(scene,titles){
+ const {width:w,height:h}=scene.canvas;
+ const key=JSON.stringify(titles.map(({source})=>[source.title,source.titlePose]));
+ let layer=titleLayers.get(scene);
+ if(!layer){
+  const surface=new OffscreenCanvas(w,h);
+  layer={ctx:surface.getContext('2d',{willReadFrequently:true})};
+  titleLayers.set(scene,layer)
  }
- ctx.restore()
+ const {ctx}=layer;
+ if(key!==layer.key){
+  ctx.clearRect(0,0,w,h);
+  ctx.save();ctx.translate(w/2,h/2);ctx.scale(w/1920,h/1080);
+  for(const title of titles){
+   const rect=titleBox(ctx,title.source);
+   ctx.save();positionLayer(ctx,rect);
+   ctx.scale(rect.scale/100,rect.scale/100);
+   ctx.font=titleFont;ctx.fillStyle=rect.color||'#fcfaf7';
+   ctx.shadowBlur=15*w/1280;
+   ctx.shadowColor='#000a';ctx.textAlign='center';
+   ctx.fillText(title.source.title,0,32.4,1920*.83);
+   ctx.restore()
+  }
+  ctx.restore();layer.key=key
+ }
+ scene.drawImage(ctx.canvas,0,0)
 }

@@ -74,6 +74,7 @@ function createZoomUI(){
    applyHeight($('bottom').getBoundingClientRect().height+(e.key==='ArrowUp'?24:-24))
   }
  };
- window.addEventListener('resize',()=>{if(main.style.getPropertyValue('--b'))applyHeight(parseInt(main.style.getPropertyValue('--b')))});
+ window.addEventListener('blur',cancel);
+ window.addEventListener('resize',()=>{cancel();if(main.style.getPropertyValue('--b'))applyHeight(parseInt(main.style.getPropertyValue('--b')))});
  return {sync,ticks,change,cancel,fitSelection,get resizing(){return !!resize}}
 }

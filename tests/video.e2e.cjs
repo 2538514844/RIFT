@@ -52,3 +52,26 @@ test('真实视频 · 读出画面中的帧号，跳转、连续播放、切点�
  await click('[data-mode="compare"]');await check(716,356);
  assert.ok(await el('#frameError').isHidden())
 });
+
+test('解码和关闭同时失败时预览队列仍可恢复，失效请求不覆盖新帧',async t=>{
+ const {evaluate}=await editor(t);
+ const result=await evaluate(async()=>{
+  const factory=createFrameReader;
+  try{
+   const drawn=[],errors=[];
+   let reads=0;
+   createFrameReader=()=>({
+    async read(){if(++reads===1)throw Error('模拟解码中断');return {number:reads}},
+    async close(){throw Error('模拟清理失败')}
+   });
+   const queue=createPreviewQueue(err=>errors.push(err.message));
+   const request=()=>queue.request([{}],frame=>drawn.push(frame.number),false);
+   request();
+   await queue.ready();
+   request();request();
+   await queue.ready();
+   return {drawn,errors}
+  }finally{createFrameReader=factory}
+ });
+ assert.deepEqual(result,{drawn:[3],errors:['模拟解码中断']})
+});

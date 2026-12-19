@@ -65,39 +65,28 @@ function inspect(){
  const mainHeader=showTrim?'<div class="row who"><img class="mini-img" src="'+esc(pool[media.source.asset].src)+'"><b>'+esc(pool[media.source.asset].name)+'</b><span class="dim">'+tc(media.d)+'</span></div>':who;
  body.innerHTML=mainHeader+(showTrim?composition()+trimBlock(media)+soundBlock(media):'')+(mode==='motion'?curveBlock()+transformBlock():transformBlock()+curveBlock())+(proposal?'<div class="block explain">预览提案中。请先到 AI 助手应用或放弃。</div>':'');
  if(showTrim){bindComposition();bindTrim(media);bindSound(media)}
- $('prop').onchange=e=>{prop=e.target.value;point=null;graph();syncParams();timeline()};
- click('reset',()=>mutate(()=>{sel().keys={};sel().fx='';sel().ease='smooth'},'fx'));
+ $('prop').onchange=e=>{prop=e.target.value;graph();syncParams();timeline()};
+ click('reset',()=>!cannotRemoveMotion(sel().id)&&mutate(()=>{sel().keys={};sel().fx='';sel().ease='smooth'},'fx'));
  for(let k of Object.keys(PARAMS)){
   let sl=$('sl'+k),num=$('num'+k);
   num.onfocus=()=>stop();
   num.onchange=()=>{
-   if(num.value===''||cannotAdd('fx')){num.blur();return syncParams()}
+   if(num.value===''||cannotAdd('fx')||cannotInsertKey(k)){num.blur();return syncParams()}
    if(!mutate(()=>{writeParam(k,+num.value)},'fx')){num.blur();syncParams()}
   };
-  num.onkeydown=e=>{if(e.key==='Enter')num.blur()};
-  if(sl){
-   let pending=false;
-   sl.oninput=()=>{if(!pending){if(blocked('fx')||cannotAdd('fx'))return syncParams();stop();checkpoint();keySelection=null;pending=true}
-    writeParam(k,+sl.value);syncParams();paint();graph()};
-   sl.onchange=()=>{pending=false;timeline()}
-  }
+  num.onkeydown=e=>{
+   if(e.key==='Enter')num.blur();
+   if(e.key==='Escape'){
+    e.preventDefault();e.stopPropagation();
+    num.value=+at(c,k,current().local).toFixed(1);num.blur()
+   }
+  };
+  if(sl)CurveUI.bindSlider(sl,k);
  }
  all('[data-key]').forEach(el=>el.onclick=()=>key(el.dataset.key,el.dataset.key==='x'));
  ['linear','smooth'].forEach(k=>{on($(k),live(c).ease===k);click(k,()=>mutate(()=>sel().ease=k,'fx'))});
  click('kg',()=>key(prop));click('pk',()=>jump(-1));click('nk',()=>jump(1));
- const gr=$('graph');
- pointer(gr,e=>{
-  if(blocked('fx'))return false;stop();
-  let idx=e.target.dataset.p;
-  if(idx==null){const r=gr.getBoundingClientRect();go(current().start+clamp(Math.round((e.clientX-r.left-13)/(r.width-26)*(c.d-1)),0,c.d-1));return false}
-  checkpoint();keySelection=null;point={i:+idx,...gr.bounds};return true
- },ev=>{
-  if(!point)return;
-  const {i,lo,hi}=point,r=gr.getBoundingClientRect(),a=c.keys[prop],v=hi-(ev.clientY-r.top-13)/(r.height-26)*(hi-lo);
-  const frame=clamp(Math.round((ev.clientX-r.left-13)/(r.width-26)*(c.d-1)),i?a[i-1][0]+1:0,i===a.length-1?c.d-1:a[i+1][0]-1);
-  a[i]=[frame,clamp(Math.round(v*10)/10,PARAMS[prop][1],PARAMS[prop][2])];
-  go(current().start+frame);graph()
- },()=>{point=null;graph();timeline()});
+ CurveUI.bindGraph($('graph'));
  syncParams();graph()
 }
 function writeParam(k,v){
@@ -107,9 +96,11 @@ function writeParam(k,v){
 }
 function key(k,both=false){
  if(cannotAdd('fx'))return;
+ const {c,local}=current(),remove=(c.keys[k]||[]).some(p=>p[0]===local),names=both?['x','y']:[k];
+ if(!remove&&names.some(cannotInsertKey))return;
+ if(remove&&Object.entries(c.keys).every(([id,pts])=>names.includes(id)&&pts.every(([t])=>t===local))&&cannotRemoveMotion(c.id))return;
  mutate(()=>{
-  let {c,local}=current();const remove=(c.keys[k]||[]).some(p=>p[0]===local);
-  for(let name of both?['x','y']:[k]){
+  for(let name of names){
    if(remove){c.keys[name]=(c.keys[name]||[]).filter(p=>p[0]!==local);if(!c.keys[name].length)delete c.keys[name]}
    else put(c,name,local,at(c,name,local))
   }
@@ -145,7 +136,7 @@ function graph(){
  const el=$('graph');if(!el)return;
  const c=live(sel()),w=el.clientWidth,h=el.clientHeight;if(w<30)return;
  let a=c.keys[prop]||[],values=a.map(p=>p[1]).concat([PARAMS[prop][3]]),low=Math.min(...values),high=Math.max(...values),b=Math.max((high-low)*.1,prop==='rot'?2:4);
- let lo=point?point.lo:low-b,hi=point?point.hi:high+b;el.bounds={lo,hi};
+ let lo=CurveUI.bounds?.lo??low-b,hi=CurveUI.bounds?.hi??high+b;el.bounds={lo,hi};
  const x=t=>13+t/(c.d-1)*(w-26),y=v=>h-13-(v-lo)/(hi-lo)*(h-26);
  let grid='',path=curvePath(c,prop,x,y,w);
  for(let n=1;n<6;n++)grid+='<path d="M'+w*n/6+' 0V'+h+' M0 '+h*n/6+'H'+w+'" stroke="#262933" stroke-width="1"/>';

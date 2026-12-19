@@ -2,10 +2,9 @@
 function createVideoReader(reduced){
  let asset,input,sink,stream,index=-1,canvas;
  async function close(){
-  try{await stream?.return()}finally{
-   input?.dispose();
-   asset=input=sink=stream=canvas=null;index=-1
-  }
+  const previous=stream,file=input;
+  asset=input=sink=stream=canvas=null;index=-1;
+  try{await previous?.return()}finally{file?.dispose()}
  }
  async function read(source,frame){
   if(!Number.isInteger(frame)||frame<0||frame>=source.frames)throw Error('素材帧号越界');
@@ -54,9 +53,13 @@ function createFrameReader(reduced=false){
  const readers=new Map();
  async function read(sources){
   const decoded={};
+  let problem;
   for(const [key,reader] of readers){
-   if(!sources.some(s=>s.slot===key)){await reader.close();readers.delete(key)}
+   if(sources.some(s=>s.slot===key))continue;
+   readers.delete(key);
+   try{await reader.close()}catch(e){problem??=e}
   }
+  if(problem)throw problem;
   for(const {slot,asset,frame} of sources){
    if(!readers.has(slot))readers.set(slot,createVideoReader(reduced));
    decoded[slot]=await readers.get(slot).read(asset,frame)
@@ -76,8 +79,8 @@ function createPreviewQueue(showError){
     const frames=await reader.read(request.sources);
     if(request.id===revision||(request.running&&next?.running&&next.sources.length))request.draw(frames)
    }catch(error){
-    await reader.close();
-    if(request.id===revision)showError(error)
+    try{await reader.close()}catch{} // Keep the original decode error and allow the next seek.
+    if(request.id===revision)showError(error||Error('视频解码中断'))
    }
   }
   task=null

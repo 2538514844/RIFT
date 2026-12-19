@@ -325,7 +325,7 @@ function createToolPanel(host) {
  function refresh(result,delta=0) {
   if (invalidRange) return status('请先修正起止帧',true);
   const {doc,c,local}=host.read(),selection=selectionForTool();
-  const base=moving()?Keyframes.preview(doc,selection,0):result||calculate();
+  const base=moving()?doc.hide.fx?{error:'请先显示运镜轨'}:Keyframes.preview(doc,selection,0):result||calculate();
   const info=result||base;
   const view=result?.clip||c;
   const range=result?.selection||(grouped()&&!anchored()?selection:base.selection)||selection;
@@ -354,7 +354,7 @@ function createToolPanel(host) {
   });
   set('previewTool',partial?'完整预览':pending?'取消预览':'预览');
   on($('previewTool'),pending);
-  const candidate=moving()?calculate():info;
+  const candidate=moving()?pending?.draft||calculate():info;
   if (moving() && candidate.error && !info.error && !gesture && $('fineMove')?.open) {
    set('moveStatus',candidate.error);
    $('moveStatus').classList.add('warning');

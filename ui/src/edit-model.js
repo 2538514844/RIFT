@@ -55,7 +55,10 @@ const EditModel=(()=>{
     if(q.bind!==null&&T.locked(doc,q.lane)&&((q.embedded&&q.bind===p.id)||(q.source&&T.mirrors(source,q.source))||before.get(q.bind)!==after.get(q.bind)))
      return error('绑定的'+T.labels[q.lane]+'已锁定')
    }
+   const linked=T.linkedIssue(doc,next);
+   if(linked)return error(linked)
   }else if(p.embedded){
+   if(p.lane==='fx'&&T.lockedMask(doc,p.id))return error('关联蒙版的轨道已锁定');
    if(doc.parts?.length>=480)return error('独立元素已满');
    const id=T.nextId(doc);
    const content=p.lane==='t'?{title:source.title,...(source.titlePose?{titlePose:source.titlePose}:{})}:{keys:clip.keys,ease:clip.ease,fx:clip.fx};

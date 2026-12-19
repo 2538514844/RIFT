@@ -44,7 +44,9 @@ const ToolGroup=(()=>{
  function create(id,name,steps){
   if(!Array.isArray(steps)||!steps.length)fail('请选择要组合的工具');
   const capabilities=[...new Set(steps.flatMap(s=>s.capabilities))];
-  return structuredClone(check({schema,id,name,selection:steps[0].selection,capabilities,steps}))
+  // A catalog item can appear twice. Match the independent copies obtained after a file round trip.
+  const group=check({schema,id,name,selection:steps[0].selection,capabilities,steps});
+  return JSON.parse(JSON.stringify(group))
  }
  // Each occurrence has its own controls, including two uses of the same tool.
  function leaves(t){
@@ -52,7 +54,7 @@ const ToolGroup=(()=>{
  }
  const field=(i,id)=>'s'+(i+1)+'-'+id;
  function withDefaults(tool,values){
-  const copy=structuredClone(tool);
+  const copy=JSON.parse(JSON.stringify(tool));
   leaves(copy).forEach((leaf,i)=>{
    for(const p of leaf.parameters)p.default=values[is(copy)?field(i,p.id):p.id]
   });

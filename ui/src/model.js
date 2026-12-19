@@ -57,7 +57,9 @@ function cutClip(doc,f,id){
    let a=at(c,k,local-1),b=at(c,k,local);
    r.keys[k]=c.keys[k].filter(x=>x[0]>=local).map(([t,v])=>[t-local,v]);
    c.keys[k]=c.keys[k].filter(x=>x[0]<local);
-   put(c,k,local-1,a);put(r,k,0,b)
+   // When the cut lies beyond every point on one side, the curve already holds its end value.
+   if(c.keys[k].length<5000)put(c,k,local-1,a);
+   if(r.keys[k].length<5000)put(r,k,0,b)
  }
  Tracks.splitLinks(doc,c.id,r.id,local);
  if(doc.flashes)doc.flashes=doc.flashes.map(e=>e.clipId===id&&e.mask?.follow===c.id?{...e,mask:{...e.mask,follow:id}}:e);
@@ -85,6 +87,11 @@ function suggest(c,query){
  return {id:c.id,query,k,keys:next.keys[k],note}
 }
 function patched(c,p){return !p||p.id!==c.id?c:{...c,fx:'AI · '+PARAMS[p.k][0],keys:{...c.keys,[p.k]:p.keys}}}
+function validCurve(k,pts,d){
+ if(!Object.hasOwn(PARAMS,k)||!Array.isArray(pts)||pts.length>5000)return false;
+ return pts.every((p,i)=>Array.isArray(p)&&p.length===2&&Number.isInteger(p[0])&&p[0]>=0&&p[0]<d&&
+  (!i||p[0]>pts[i-1][0])&&Number.isFinite(p[1])&&p[1]>=PARAMS[k][1]&&p[1]<=PARAMS[k][2])
+}
 // Validate JSON before building a project. Unknown media and invalid key orders are rejected.
 function validate(doc,assets){
  const isRecord=o=>o!==null&&typeof o==='object'&&!Array.isArray(o);
@@ -121,12 +128,8 @@ function validate(doc,assets){
  }
  function validCurves(c){
   if(!isRecord(c.keys)||!['linear','smooth'].includes(c.ease))return false;
-  for(let [k,pts] of Object.entries(c.keys)){
-   if(!Object.prototype.hasOwnProperty.call(PARAMS,k)||!Array.isArray(pts)||pts.length>5000)return false;
-   if(!pts.every((p,i)=>Array.isArray(p)&&p.length===2&&Number.isInteger(p[0])&&p[0]>=0&&p[0]<c.d&&(!i||p[0]>pts[i-1][0])&&Number.isFinite(p[1])&&p[1]>=PARAMS[k][1]&&p[1]<=PARAMS[k][2]))return false
-  }
-  return true;
+  return Object.entries(c.keys).every(([k,pts])=>validCurve(k,pts,c.d));
  }
  return span(doc)<=18000&&doc.marks.length<20000&&Tracks.validate(doc,ids,validCurves,validMedia)
 }
-if(typeof module!=='undefined')module.exports={seed,at,put,cutClip,suggest,patched,locate,span,validate,tc,PARAMS}
+if(typeof module!=='undefined')module.exports={seed,at,put,cutClip,suggest,patched,locate,span,validate,validCurve,tc,PARAMS}
