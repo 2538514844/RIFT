@@ -62,6 +62,7 @@ const Geometry=(()=>{
   return {...rect,...point(rect,0,(height-h)*factor*bias)}
  }
  function overlay(asset,clip){
+  if(clip.pose)return picture(asset,clip);
   const p=pose(clip,'ov'),b=base(asset,false),w=b.w*p.size/100,h=b.h*p.size/100;
   return {...p,x:(width-w)*(p.x-50)/100,y:(height-h)*(p.y-50)/100,w,h,rot:p.rot||0}
  }

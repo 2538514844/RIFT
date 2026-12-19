@@ -104,7 +104,7 @@ const Connections=(()=>{
    origin.append(pin)
   }
   for(const c of doc.clips)if(c.mask)add(EditModel.item(doc,{lane:'v',id:c.id}));
-  for(const p of Tracks.items(doc,false))if(p.lane==='ov'&&p.source.mask)add(p);
+  for(const p of Tracks.items(doc,false))if(Tracks.isOverlay(p.lane)&&p.source.mask)add(p);
   const flash=MaskUI.active();
   if(flash?.flash)add(flash,flash.flash);
   refresh()

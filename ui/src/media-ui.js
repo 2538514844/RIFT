@@ -77,13 +77,12 @@ function showAsset(i){
  if(a.file){previewUrl=URL.createObjectURL(a.file);$('sourcePreview').src=previewUrl}
  else $('imagePreview').src=a.src;
  if(audio){
-  html('mediaActions','<p>从播放头开始，超出画面的部分会先裁掉。</p>'+
-   entry('audioOne','Music2','加入音乐 1')+entry('audioTwo','Music2','加入音乐 2'));
-  click('audioOne',()=>addLayer(i,'a1'));click('audioTwo',()=>addLayer(i,'a2'))
+  html('mediaActions','<p>从播放头开始，超出画面的部分会先裁掉。</p>');
+  LaneUI.assetButtons(i,true)
  }else{
   html('mediaActions','<button class="accent" id="startAsset">用它开始剪辑</button>'+
-   '<p>替换整条时间轴，保留素材库，可撤销。</p>'+entry('appendAsset','Plus','追加到末尾')+entry('overlayAsset','Layers3','在播放头添加叠画'));
-  click('overlayAsset',()=>addLayer(i,'ov'));
+   '<p>替换整条时间轴，保留素材库，可撤销。</p>'+entry('appendAsset','Plus','追加到末尾'));
+  LaneUI.assetButtons(i,false);
   click('startAsset',()=>startWith(i));
   click('appendAsset',()=>{closeDlg();append(i)})
  }

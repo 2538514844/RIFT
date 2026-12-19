@@ -26,25 +26,39 @@ function library(){
   lib.append(item)
  });
  if(tab==='text'){
-  let el=document.createElement('div');el.className='libextra';el.innerHTML='<input id="caption" maxlength="40" placeholder="输入片段标题"><div class="row"><button class="subbtn" id="setTitle">设为标题</button><button id="delTitle">删除标题</button></div>';
-  lib.append(el);$('caption').value=titleAt(doc,f);click('setTitle',()=>setTitle($('caption').value.trim()));click('delTitle',()=>setTitle(''))
+  let el=document.createElement('div');el.className='libextra';el.innerHTML=(LaneUI.layout().text.length>1?'<select id="titleLane" aria-label="文字目标轨道">'+LaneUI.options(LaneUI.layout().text)+'</select>':'')+'<input id="caption" maxlength="40" placeholder="输入片段标题"><div class="row"><button class="subbtn" id="setTitle">设为标题</button><button id="delTitle">删除标题</button></div>';
+  lib.append(el);
+  if($('titleLane')){
+   $('titleLane').value=LaneUI.textLane();
+   $('titleLane').onchange=e=>{$('caption').value=titleAt(doc,f,e.target.value)}
+  }
+  $('caption').value=titleAt(doc,f,LaneUI.textLane());click('setTitle',()=>setTitle($('caption').value.trim()));click('delTitle',()=>setTitle(''))
  }
  assetState()
 }
 function assetState(){
  all('[data-asset]').forEach(el=>el.classList.toggle('current',+el.dataset.asset===picture().c.asset));
- if($('caption'))$('caption').value=titleAt(doc,f)
+ if($('caption'))$('caption').value=titleAt(doc,f,$('titleLane')?.value)
 }
 function setTitle(s){
- const active=Tracks.active(doc,'t',f);
- if(!active && (!s || cannotAdd('t')))return;
+ const lane=$('titleLane')?.value||'t',active=Tracks.active(doc,lane,f);
+ if(!active&&!s)return;
+ if(!active&&lane!=='t'){
+  const result=EditModel.addText(doc,lane,f,s);
+  if(result.error)return tell(result.error);
+  if(mutate(()=>{doc=result.doc;trackUI.selection=result.item;panel='controls'},lane)){
+   LaneUI.reveal(lane);canvasUI.show(true);dock('main')
+  }
+  return
+ }
+ if(!active&&cannotAdd('t'))return;
  if(mutate(()=>{
   if(active && !active.embedded && !s)doc.parts=doc.parts.filter(p=>p.id!==active.id);
   else {
    const source=active?.source||picture().c;
    source.title=s;if(!s)delete source.titlePose
   }
- },'t'))dock('main')
+ },lane))dock('main')
 }
 function newPicture(asset,id){
  const source=pool[asset];

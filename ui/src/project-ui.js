@@ -26,13 +26,15 @@ function newDoc(newProject,assets,frame){
  MaskUI.reset();toolPanel.reset();keySelection=null;canvasUI.show(false);$('stageZoom').value=100;
  stop();draft=true;thumbnails.clear();pool=pool.slice(0,8).concat(assets);doc=newProject;
  trackUI.selection=null;
- edits.clear();f=clamp(frame,0,span(doc)-1);proposal=null;point=null;mode='edit';zoom=1;$('zoom').value=100;
+ edits.clear();f=clamp(frame,0,span(doc)-1);proposal=null;point=null;mode='edit';zoom=1;$('zoom').value=0;$('arrange').scrollTop=0;
  prop='scale';tab='media';panel='controls';raw=false;$('filter').value='';closeDlg();render();dock('main')
 }
 function entry(id,n,text){return '<button class="entry" id="'+id+'">'+ico(n)+text+'</button>'}
 function help(){
  dialog('键盘与操作','<p>把固定 30 fps 视频拖进窗口，或点左侧「导入」。点视频，选「用它开始剪辑」。按 Ctrl+S 保存含素材的工程，点左上角工程名重新打开。AI 使用本地规则。</p>'+
  '<p>在预览区输入工程帧号可直接跳转。拖动画面两端修剪，选中叠画、标题或运镜后同样可以拖动两端。按 S 分割选中的音视频。</p>'+
+ '<p>点「＋轨道」叠放画面、音乐或文字，点轨道名可管理。Ctrl+D 复制到新轨道。时间轴用 +、− 或 Ctrl+滚轮缩放，按反斜杠查看全片，上下拖动分隔线调高度。</p>'+
+ '<p>点预览上方「变换」拖动位置、四角和旋转柄。右侧可添加蒙版，拖时间轴的黄色圆点到运镜即可连接。选 1:1 检查细节。需保留完整 RGB 时选无损 MOV。</p>'+
  '<p>横拖文字、运镜、叠画、音乐或标记可以单独移动。拖到画面片段上可对齐片头并绑定。按住 Shift 拖动保留绑定，按住 Alt 暂停吸附。选中后用上方菜单改绑或解绑，左右按钮逐帧微调。</p>'+
  '<p>播放时按 D 添加或删除标记。在「工具」选「背景闪色」，导入灰度蒙版。白色保留，黑色换背景。</p>'+
  '<p>在「工具」中选择工具。拖动刻度框选，起止帧从 0 开始，包含两端。移动选区时松手应用。调滑杆只会预览，点「应用」写入关键帧，Esc 取消。工具旁的键盘可改键，导入按钮可添加工具或预设。</p>'+

@@ -96,15 +96,15 @@ function bindTrim(p){
  }
  click('trimStart',()=>trim('in'));click('trimEnd',()=>trim('out'))
 }
-function addLayer(asset,lane,start=f){
- const result=EditModel.add(doc,pool,asset,lane,start);
+function addLayer(asset,lane,start=f,project=doc){
+ const result=EditModel.add(project,pool,asset,lane,start);
  if(result.error)return tell(result.error);
  if(blocked(lane)||toolPanel.pending)return;
  closeDlg();
  if(mutate(()=>{
   doc=result.doc;trackUI.selection=result.item;f=start;panel='controls';keySelection=null
  },lane)){
-  dock('main');
+  dock('main');LaneUI.reveal(lane);
   if(result.item.d<(pool[asset].frames||90))tell('已按轨道可用长度截取 '+result.item.d+' 帧')
  }
 }

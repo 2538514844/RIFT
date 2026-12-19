@@ -1,9 +1,11 @@
 // Timeline positions are either project frames (bind=null) or offsets from a stable picture ID.
 const TrackModel=(()=>{
  const layers=typeof module!=='undefined'?require('./layers.js'):Layers;
- const labels={v:'画面',t:'文字',fx:'运镜',ov:'叠画',a:'练习音乐',a1:'音乐 1',a2:'音乐 2',m:'标记'};
- const isAudio=lane=>lane==='a1'||lane==='a2';
- const isMedia=lane=>lane==='ov'||isAudio(lane);
+ const lanes=typeof module!=='undefined'?require('./lanes.js'):LaneModel;
+ const {labels,isAudio,isOverlay,isTitle}=lanes;
+ const isMedia=lane=>isOverlay(lane)||isAudio(lane);
+ const layout=(doc,media=false,audio=false)=>lanes.visible(doc,media,audio);
+ const manage=(doc,layout,action,id,name)=>lanes.change(doc,layout,action,id,layers.version,name);
  const locked=(doc,lane)=>doc.lock[lane==='m'?'a':lane];
  function starts(doc) {
   let time=0;
@@ -96,12 +98,13 @@ const TrackModel=(()=>{
   for(const p of doc.parts||[]){
    if(!position(p)||!layers.validPlacement(doc,p)||!Number.isSafeInteger(p.id)||p.id<=0||p.id>1e9||seen.has(p.id)||
      !Number.isInteger(p.d)||p.d<3||p.d>18000)return false;
+   if(p.lane!=='fx'&&!lanes.exists(doc,p.lane))return false;
    if(isMedia(p.lane)){if(!layers.modern(doc)||!validMedia(p))return false}
-   else if(p.lane==='t'){if(typeof p.title!=='string'||!p.title)return false}
+   else if(isTitle(p.lane)){if(typeof p.title!=='string'||!p.title)return false}
    else if(p.lane!=='fx' || typeof p.fx!=='string'||!validCurves(p))return false;
    seen.add(p.id);
   }
-  return layers.masks.check(doc,layers.supports(doc,2),lane=>lane==='ov')&&!conflict(doc);
+  return layers.masks.check(doc,layers.supports(doc,2),isOverlay)&&!conflict(doc);
  }
  function nextId(doc) {
   const used=new Set([...doc.clips,...(doc.parts||[])].map(c=>c.id));
@@ -126,7 +129,7 @@ const TrackModel=(()=>{
   if(!Number.isSafeInteger(start))return {error:'请选择整数帧'};
   const {map}=starts(doc);
   if(bind!==null && !map.has(bind))return {error:'找不到绑定的画面'};
-  if(lane!==p.lane&&(!isAudio(lane)||!isAudio(p.lane)))return {error:'只能在音乐轨之间移动'};
+  if(!lanes.compatible(p.lane,lane)||lanes.kind(lane)&&!lanes.exists(doc,lane))return {error:'请选择同类轨道'};
   if(locked(doc,lane))return {error:labels[lane]+'轨已锁定'};
   if(p.start===start&&p.bind===bind&&p.lane===lane)return {doc,item:p};
   if(p.lane==='m'&&doc.flashes?.some(e=>e.markId===doc.marks[p.id]?.uid)&&(doc.lock.v||doc.lock.fx))return {error:'关联闪色的轨道已锁定'};
@@ -145,8 +148,8 @@ const TrackModel=(()=>{
    if(p.embedded)id=nextId(doc);
    clear(next,p);
    const {fx,keys,ease,title}=p.source;
-   const content=p.lane==='t'?{title,...(p.source.titlePose?{titlePose:p.source.titlePose}:{})}:{fx,keys,ease};
-   next.parts=[...(next.parts||[]),{id,lane:p.lane,d:p.d,...pos,...content}];
+   const content=isTitle(p.lane)?{title,...(p.source.titlePose?{titlePose:p.source.titlePose}:{})}:{fx,keys,ease};
+   next.parts=[...(next.parts||[]),{id,lane,d:p.d,...pos,...content}];
   }
   if(p.lane==='fx'&&p.embedded)layers.masks.relink(next,p.id,id);
   const error=conflict(next);
@@ -204,6 +207,6 @@ const TrackModel=(()=>{
    if(p?.bind===left && p.start>=cut){p.bind=right;p.start-=cut}
   }
  }
- return {withoutTitle,visible,mirrors,splitIssue,isMedia,isAudio,grid,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
+ return {lanes,layout,manage,isOverlay,isTitle,withoutTitle,visible,mirrors,splitIssue,isMedia,isAudio,grid,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
 })();
 if(typeof module!=='undefined')module.exports=TrackModel;

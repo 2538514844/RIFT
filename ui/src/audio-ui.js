@@ -4,7 +4,7 @@ function soundBlock(p){
  const gain=Mixer.gainOf(c);
  return '<div class="block sound-block"><div class="row bt"><h3>'+
   (Tracks.isAudio(p.lane)?'片段音量':'视频原声')+'</h3>'+
-  (p.lane==='v'?'<button id="extractAudio" class="subbtn">分离原声</button>':Tracks.isAudio(p.lane)?'<button id="switchLane" class="subbtn">移到音乐 '+(p.lane==='a1'?'2':'1')+'</button>':'')+'</div>'+
+  (p.lane==='v'?'<button id="extractAudio" class="subbtn">分离原声</button>':Tracks.isAudio(p.lane)&&!doc.lanes?'<button id="switchLane" class="subbtn">移到音乐 '+(p.lane==='a1'?'2':'1')+'</button>':'')+'</div>'+
   '<div class="row"><input type="range" id="clipGain" min="0" max="200" value="'+gain+'" aria-label="片段音量">'+
   '<output id="gainLabel" for="clipGain">'+gain+'%</output><button id="clipMute" title="切换片段静音">'+ico(gain?'Volume2':'VolumeX')+'</button></div></div>'
 }
@@ -22,9 +22,7 @@ function bindSound(p){
  slider.onchange=()=>change(+slider.value);
  click('clipMute',()=>change(Mixer.gainOf(p.source)?0:100));
  if($('switchLane'))click('switchLane',()=>{
-  const result=Tracks.place(doc,p,p.start,p.bind,p.lane==='a1'?'a2':'a1');
-  if(result.error)return tell(result.error);
-  mutate(()=>{doc=result.doc;trackUI.selection=result.item},p.lane)
+  LaneUI.move(p,p.lane==='a1'?'a2':'a1')
  });
  if($('extractAudio'))click('extractAudio',()=>{
   const result=EditModel.extract(doc,pool,p.id);

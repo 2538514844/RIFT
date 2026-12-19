@@ -88,8 +88,8 @@ function patched(c,p){return !p||p.id!==c.id?c:{...c,fx:'AI · '+PARAMS[p.k][0],
 // Validate JSON before building a project. Unknown media and invalid key orders are rejected.
 function validate(doc,assets){
  const isRecord=o=>o!==null&&typeof o==='object'&&!Array.isArray(o);
- const flags=o=>isRecord(o)&&Object.entries(o).every(([n,v])=>['t','v','fx','a','ov','a1','a2'].includes(n)&&typeof v==='boolean');
- if(!isRecord(doc)||typeof doc.mute!=='boolean'||!flags(doc.lock)||!flags(doc.hide))return false;
+ const flags=o=>isRecord(o)&&Object.entries(o).every(([n,v])=>(['v','fx','a'].includes(n)||Tracks.lanes.exists(doc,n))&&typeof v==='boolean');
+ if(!isRecord(doc)||!Tracks.lanes.valid(doc,LayerModel.supports(doc,3))||typeof doc.mute!=='boolean'||!flags(doc.lock)||!flags(doc.hide))return false;
  if(!['rift-ui/0.1','rift-ui/0.3.1'].includes(doc.schema)&&!LayerModel.modern(doc)||doc.fps!==FPS||!Array.isArray(doc.clips)||!doc.clips.length||doc.clips.length>120||!Array.isArray(doc.marks)||!doc.lock||!doc.hide||!Array.isArray(assets)||assets.length>24)return false;
  const modern=LayerModel.modern(doc);
  if(doc.master!==undefined&&(!modern||!Number.isInteger(doc.master)||doc.master<0||doc.master>100))return false;

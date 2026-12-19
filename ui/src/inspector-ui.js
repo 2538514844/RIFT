@@ -45,21 +45,21 @@ function inspect(){
   return
  }
  const part=Tracks.find(doc,trackUI.selection);
- if(part?.lane==='t'&&mode!=='motion'){
-  body.innerHTML='<div class="row who">'+ico('Type')+'<b>'+esc(part.source.title)+'</b><span class="dim">'+tc(part.d)+'</span></div>'+Placement.block(part);
-  Placement.bind(part);return
+ if(Tracks.isTitle(part?.lane)&&mode!=='motion'){
+  body.innerHTML='<div class="row who">'+ico('Type')+'<b>'+esc(part.source.title)+'</b><span class="dim">'+tc(part.d)+'</span></div>'+LaneUI.picker(part)+Placement.block(part);
+  Placement.bind(part);LaneUI.bindPicker(part);return
  }
  const media=selectedMedia();
- const visual=media&&(media.lane==='v'||media.lane==='ov');
- const mask=visual&&mode==='edit'&&(!part||part.lane==='ov')&&MaskUI.editing(media);
+ const visual=media&&(media.lane==='v'||Tracks.isOverlay(media.lane));
+ const mask=visual&&mode==='edit'&&(!part||Tracks.isOverlay(part.lane))&&MaskUI.editing(media);
  if(!mask)MaskUI.reset();
  const composition=()=>mask?MaskUI.block(media):MaskUI.block(media)+Placement.block(media);
  const bindComposition=()=>{MaskUI.bind(media);if(!mask)Placement.bind(media)};
  if(media&&Tracks.isMedia(media.lane)){
   const a=pool[media.source.asset];
   const badge=Tracks.isAudio(media.lane)?ico('Music2'):'<img class="mini-img" src="'+esc(a.src)+'">';
-  body.innerHTML='<div class="row who">'+badge+'<b>'+Tracks.labels[media.lane]+' · '+esc(a.name)+'</b><span class="dim">'+tc(media.d)+'</span></div>'+(media.lane==='ov'?composition():'')+trimBlock(media)+soundBlock(media);
-  bindTrim(media);bindSound(media);if(media.lane==='ov')bindComposition();return
+  body.innerHTML='<div class="row who">'+badge+'<b>'+esc(LaneUI.label(media.lane))+' · '+esc(a.name)+'</b><span class="dim">'+tc(media.d)+'</span></div>'+LaneUI.picker(media)+(Tracks.isOverlay(media.lane)?composition():'')+trimBlock(media)+soundBlock(media);
+  LaneUI.bindPicker(media);bindTrim(media);bindSound(media);if(Tracks.isOverlay(media.lane))bindComposition();return
  }
  const showTrim=media&&(!trackUI.selection||Tracks.isMedia(trackUI.selection.lane))&&mode!=='motion';
  const mainHeader=showTrim?'<div class="row who"><img class="mini-img" src="'+esc(pool[media.source.asset].src)+'"><b>'+esc(pool[media.source.asset].name)+'</b><span class="dim">'+tc(media.d)+'</span></div>':who;

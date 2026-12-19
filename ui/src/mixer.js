@@ -2,7 +2,7 @@
 const Mixer=(()=>{
  const T=typeof module!=='undefined'?require('./tracks.js'):Tracks;
  const rate=48000, perFrame=1600;
- const gainOf=clip=>clip.gain??(clip.lane==='ov'?0:100);
+ const gainOf=clip=>clip.gain??(T.isOverlay(clip.lane)?0:100);
  function plan(doc,assets){
   const practice=doc.practice!==false,parts=[];
   const add=(c,start)=>{

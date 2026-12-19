@@ -2,7 +2,7 @@ function motionAt(project,frame){
  const fx=project.parts?.length && Tracks.active(project,'fx',frame);
  return fx?{c:fx.source,start:fx.start,local:frame-fx.start}:locate(project,frame)
 }
-const titleAt=(project,frame)=>Tracks.active(project,'t',frame)?.source.title||'';
+const titleAt=(project,frame,lane='t')=>Tracks.active(project,lane,frame)?.source.title||'';
 function motionValues(c,local){
  return {x:at(c,'x',local),y:at(c,'y',local),scale:at(c,'scale',local),rot:at(c,'rot',local),opacity:at(c,'opacity',local)}
 }
@@ -64,12 +64,15 @@ function paintLayer(ctx,project,frame,assets,override,p,img,rect,plain=false){
 // before downscaling, never by stretching a lower-resolution preview.
 const renderSurfaces=new WeakMap();
 function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
+ const visible=type=>plain?[]:LaneModel.list(project,type).filter(lane=>!project.hide[lane])
+  .map(lane=>Tracks.active(project,lane,frame)).filter(Boolean);
+ const overlays=visible('video'),titles=visible('text');
+ const main=locate(project,frame).c;
  const rotated=!plain&&(
-  (mainBox(project,frame,assets,override).rot%90)||
-  locate(project,frame).c.mask||Tracks.active(project,'ov',frame)?.source.mask||
-  project.flashes?.some(e=>e.mask&&e.clipId===locate(project,frame).c.id)||
-  Tracks.active(project,'ov',frame)?.source.box?.rot%90||
-  Tracks.active(project,'t',frame)?.source.titlePose?.rot%90
+  !project.hide.v&&((mainBox(project,frame,assets,override).rot%90)||main.mask||
+    project.flashes?.some(e=>e.mask&&e.clipId===main.id))||
+  overlays.some(p=>p.source.mask||Geometry.overlay(assets[p.source.asset],p.source).rot%90)||
+  titles.some(p=>p.source.titlePose?.rot%90)
  );
  const factor=rotated?2:1;
  let surface=renderSurfaces.get(ctx);
@@ -79,13 +82,13 @@ function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
  }
  const scene=surface.getContext('2d',{alpha:false});
  scene.imageSmoothingEnabled=true;scene.imageSmoothingQuality='high';
- drawScene(scene,project,frame,assets,override,plain,decoded);
+ drawScene(scene,project,frame,assets,override,plain,decoded,overlays,titles);
  ctx.save();
  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
  ctx.drawImage(surface,0,0,ctx.canvas.width,ctx.canvas.height);
  ctx.restore()
 }
-function drawScene(ctx,project,frame,assets,override,plain,decoded){
+function drawScene(ctx,project,frame,assets,override,plain,decoded,overlays,titles){
  const {width:w,height:h}=ctx.canvas,{hide}=project;
  const {c,start}=locate(project,frame),im=decoded.main||assets[c.asset].img;
  ctx.save();
@@ -95,13 +98,11 @@ function drawScene(ctx,project,frame,assets,override,plain,decoded){
   const rect=mainBox(project,frame,assets,override,plain);
   paintLayer(ctx,project,frame,assets,override,{lane:'v',source:c,start},im,rect,plain)
  }
- const overlay=!plain&&!hide.ov&&Tracks.active(project,'ov',frame);
- if(overlay){
-  const asset=assets[overlay.source.asset],img=decoded.ov||asset.img;
+ for(const overlay of overlays){
+  const asset=assets[overlay.source.asset],img=decoded[overlay.lane]||asset.img;
   if(img?.width)paintLayer(ctx,project,frame,assets,override,overlay,img,Geometry.overlay(asset,overlay.source))
  }
- const title=!plain&&!hide.t&&Tracks.active(project,'t',frame);
- if(title){
+ for(const title of titles){
   const rect=titleBox(ctx,title.source);
   ctx.save();positionLayer(ctx,rect);
   ctx.scale(rect.scale/100,rect.scale/100);

@@ -718,4 +718,30 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .mask-pin:hover { background:#96703a }
 .connecting .clip.fx { box-shadow:inset 0 0 0 1px #ffce72 }
 .connecting .clip.fx.wire-target { background:#745625; box-shadow:inset 0 0 0 2px #ffce72 }
-@media (max-width:530px) { #wires { display:none } }
+@media (max-width:530px) { #wires,#duplicate { display:none } }
+
+#addLane { gap:3px; padding:3px 7px; color:var(--a); font-size:12px }
+#arrange { scrollbar-width:thin }
+#lanes .lane-title { min-width:0; justify-content:flex-start; color:var(--mid); padding-left:0 }
+.lane-title span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#lanes button.lane-title:hover { color:var(--a) }
+#timecode,.ruler,.playhead b { transform:translateY(var(--scroll-y,0px)) }
+#timecode,.ruler { z-index:5; background:#191b20 }
+.lane-name { gap:8px; margin-bottom:13px }
+.lane-name input { min-width:0; flex:1; height:30px }
+#laneDown .ic { transform:rotate(180deg) }
+.lane-picker { font-size:12px; color:var(--mid); justify-content:space-between; padding:7px 15px; border-bottom:1px solid var(--line) }
+.lane-picker select,#titleLane { font-size:12px; padding:3px 7px; max-width:74% }
+#titleLane { display:block; margin-bottom:6px; max-width:100%; width:100% }
+@media (max-width:1160px){#addLane span { display:none }}
+@media (max-width:880px){#addLane { padding:2px } .tools .row { gap:0 }}
+
+#bottom { position:relative }
+#resizeTimeline { position:absolute; inset:-1px 0 auto; height:6px; z-index:12; cursor:ns-resize; touch-action:none }
+#resizeTimeline:before { content:""; position:absolute; height:3px; width:45px; left:calc(50% - 23px); top:1px; border-radius:3px; background:#494d58 }
+#resizeTimeline:hover:before,#resizeTimeline:focus-visible:before { background:var(--a) }
+#tickList { pointer-events:none }
+#zoomLabel { font:11px var(--mono); color:var(--mid); padding:0 3px; min-width:36px }
+#zoomLabel:hover { color:var(--a) }
+@media (max-width:1180px) { #linkBar #partLabel { display:none } #zoom { width:68px } }
+@media (max-width:880px) { #zoom { width:clamp(36px,12vw,80px) } #zoomLabel { display:none } }

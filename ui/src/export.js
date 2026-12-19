@@ -24,8 +24,8 @@ const Movie=(()=>{
     if(hits(e.start,e.d))ids.add(project.masks.find(m=>m.id===e.maskId).asset)
    }
   }
-  if(!project.hide.ov)for(const p of Tracks.items(project,false)){
-   if(p.lane==='ov'&&hits(p.start,p.d))include(p.source)
+  for(const p of Tracks.items(project,false)){
+   if(Tracks.isOverlay(p.lane)&&!project.hide[p.lane]&&hits(p.start,p.d))include(p.source)
   }
   for(const id of ids){
    signal.throwIfAborted();

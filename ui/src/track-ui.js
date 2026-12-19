@@ -6,7 +6,7 @@ function createTrackUI(){
  const matches=(el,p)=>p && el.dataset.part===p.lane && +el.dataset.id===p.id;
  const laneOf=p=>p.lane==='m'?'a':p.lane;
  function layers(total,w,pct,style){
-  const out={m:'',a:'',t:'',fx:'',v:'',ov:'',a1:'',a2:''};
+  const out=Object.fromEntries(Object.keys(Tracks.labels).map(id=>[id,'']));
   for(const p of Tracks.items(doc).sort((a,b)=>a.start-b.start)){
    const linked=p.bind!==null;
    const attrs=' data-part="'+p.lane+'" data-id="'+p.id+'"'+(linked?' data-owner="'+p.bind+'"':'')+
@@ -23,11 +23,11 @@ function createTrackUI(){
     const view=Tracks.visible(p.start,p.d,total);
     out[p.lane]+='<div class="clip sound"'+attrs+' style="'+style(view.start,view.d)+'">'+
      waveHTML(p.source,w*view.d/total,view.skip,view.d)+'<span>'+chain+ico('Music2')+esc(pool[p.source.asset].name)+'</span></div>'
-   }else if(p.lane==='ov'){
-    out.ov+='<div class="clip overlay"'+attrs+' style="'+style(p.start,p.d)+'">'+
+   }else if(Tracks.isOverlay(p.lane)){
+    out[p.lane]+='<div class="clip overlay"'+attrs+' style="'+style(p.start,p.d)+'">'+
      stripHTML(p.source,w,total)+'<span class="vlabel">'+chain+esc(pool[p.source.asset].name)+'</span></div>';
    }else{
-    const text=p.lane==='t';
+    const text=Tracks.isTitle(p.lane);
     const content=text?esc(p.source.title):'<span class="fx-content">'+motionLabel(live(p.source))+'</span>';
     out[p.lane]+='<div class="clip '+(text?'caption':'fx')+'"'+attrs+' style="'+style(p.start,p.d)+'">'+chain+content+'</div>';
    }
@@ -42,7 +42,7 @@ function createTrackUI(){
   $('bottom').classList.toggle('editing-part',!!p);
   toggle('partControls',!!p);
   const linked=p?.bind!=null;
-  set('partLabel',p?Tracks.labels[p.lane]+' · '+p.start+' 帧':'选中元素可裁剪、移动或绑定画面');
+  set('partLabel',p?LaneUI.label(p.lane)+' · '+p.start+' 帧':'选中元素可裁剪、移动或绑定画面');
   set('hint',p?'横拖独立移动 · 拖到画面上绑定 · Shift 拖动保留绑定':'文字、运镜、音乐和标记可横拖 · 拖到画面上即可绑定');
   $('cutDelete').disabled=!!proposal||p?.lane==='a'||(!p&&doc.clips.length===1&&!MaskUI.active());
   $('cutDelete').title=p?(p.lane==='a'?'练习音乐可静音（M）':'删除所选'+Tracks.labels[p.lane]):'删除选中片段并合拢（Delete）';
@@ -56,7 +56,7 @@ function createTrackUI(){
    el.classList.toggle('related',linked && +el.dataset.owner===p.bind);
   });
   all('.vid').forEach(el=>el.classList.toggle('owner',linked && +el.dataset.id===p.bind));
-  if(prior&&(!p||Tracks.isMedia(prior.lane)&&!Tracks.isMedia(p.lane))&&panel==='controls')inspect();
+  if(prior&&(!p||prior.lane!==p.lane)&&panel==='controls')inspect();
   canvasUI.refresh();Connections.refresh();
   if(!p)return;
   html('linkPart',ico(linked?'Unlink':'Link2')+(linked?'解绑':'绑定'));
@@ -125,7 +125,7 @@ function createTrackUI(){
   g.moved=true;
   const hit=document.elementFromPoint(e.clientX,e.clientY),target=hit?.closest('.vid');
   const lane=hit?.closest('.tr')?.dataset.lane;
-  const destination=Tracks.isAudio(p.lane)&&Tracks.isAudio(lane)?lane:p.lane;
+  const destination=LaneModel.compatible(p.lane,lane)?lane:p.lane;
   if(g.target!==target){
    g.target?.classList.remove('bind-target');
    target?.classList.add('bind-target');
@@ -158,7 +158,7 @@ function createTrackUI(){
    el.querySelector('.wave').outerHTML=Music.wave(duration,duration/ratio,Math.max(0,-start));
   }
   const message=g.result.error||(target?'绑定到「'+pool[locate(doc,start).c.asset].name+'」':
-   Tracks.labels[destination]+' '+(delta>=0?'+':'')+delta+' 帧 · '+(bind===null?'独立':'保留绑定'));
+   LaneUI.label(destination)+' '+(delta>=0?'+':'')+delta+' 帧 · '+(bind===null?'独立':'保留绑定'));
   set('partLabel',message);
   set('partTip',message);
   const tip=$('partTip');
@@ -178,9 +178,9 @@ function createTrackUI(){
    return;
   }
   go(frame);
-  if(p.lane==='t'){tab='text';library()}
-  if(p.lane==='t'||p.lane==='fx'||Tracks.isMedia(p.lane)){panel='controls';inspect();buttons()}
-  if(['t','ov'].includes(p.lane))canvasUI.show(true)
+  if(Tracks.isTitle(p.lane)){tab='text';library()}
+  if(Tracks.isTitle(p.lane)||p.lane==='fx'||Tracks.isMedia(p.lane)){panel='controls';inspect();buttons()}
+  if(Tracks.isTitle(p.lane)||Tracks.isOverlay(p.lane))canvasUI.show(true)
   select(p);
  }
  function cancel(){

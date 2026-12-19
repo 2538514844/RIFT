@@ -57,6 +57,12 @@ console.log(draft.start,draft.effect.d); // 285 4
 - 写入蒙版时使用 `rift-ui/0.5.9`。画面、叠画和背景闪色可有自己的 mask。kind 为 ellipse、rect 或 image。image 引用蒙版表的 maskId。x、y 是相对基准中心的百分比，w、h 为宽高百分比，rot 为角度，feather 为工程像素，invert 为布尔值。合法边界由 MaskModel.limits 给出。
 - follow 为 clip 时使用所在画面的最终矩形，screen 使用固定画布，运镜 ID 使用整段构图加一次指定运镜。按所属片段局部帧加可选 offset 取样，超出时固定在首尾，分割保留右段偏移。移动和删除由模型维护引用。已应用的背景闪色在更新颜色与时长时保留该实例。时间轴连线和选框不写工程。
 
+### 0.5.10 多轨
+
+- 工程版本 `rift-ui/0.5.10`。首次手动管理轨道时保存 lanes。video 数组的 ID 为 ov、ov2 至 ov12，text 为 t、t2 至 t8，均按从下到上的顺序合成。audio 是 a1 至 a16 的子集，按界面从上到下排列。names 只存自定义名称。画面、音乐可以全部移除，保留主画面 v、运镜 fx 与文字 t。轨道顺序和 ID 独立，hide、lock 按 ID 保存。
+- `Tracks.manage(doc,layout,action,id,name)` 返回 {doc,id} 或 {error}。add 的 id 用 video、audio 或 text。up、down、rename、remove 使用已有 ID。Tracks.place 可在同类附加轨道间移动。EditModel.duplicate 复制到一条新轨道。标题可单独分割。主画面副本绑定原片，保留构图，默认静音。
+- 旧画中画保留 box，新增全画面轨可用 pose。解码结果按轨道 ID 分配独立 slot。音视频的源入点、混音与时间范围沿用原规则。不为声明式工具增加管理轨道或导出权限。
+
 ## 工具定义
 
 `.rift-tool.json` 是 UTF-8 JSON。每个文件最多 64 KB，只声明一个动作。宿主根据参数顺序生成滑杆、数值框和开关。下面是一个可直接导入的例子。

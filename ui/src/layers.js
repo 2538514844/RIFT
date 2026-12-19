@@ -1,8 +1,9 @@
 // Stable source and marker IDs keep effects independent of array order.
 const Layers=(()=>{
+ const lanes=typeof module!=='undefined'?require('./lanes.js'):LaneModel;
  const geometry=typeof module!=='undefined'?require('./geometry.js'):Geometry;
  const masks=typeof module!=='undefined'?require('./mask.js'):MaskModel;
- const versions=['rift-ui/0.5','rift-ui/0.5.8','rift-ui/0.5.9'];
+ const versions=['rift-ui/0.5','rift-ui/0.5.8','rift-ui/0.5.9','rift-ui/0.5.10'];
  const version=versions.at(-1),supports=(doc,n)=>versions.indexOf(doc.schema)>=n;
  const modern=doc=>supports(doc,0);
  const mediaSchema=doc=>modern(doc)?doc.schema:'rift-ui/0.5';
@@ -11,11 +12,11 @@ const Layers=(()=>{
  const id=n=>Number.isSafeInteger(n)&&n>0&&n<=1e9;
  const validColor=s=>typeof s==='string'&&/^#[a-f0-9]{6}$/i.test(s);
  function validBox(c){
-  return c.box===undefined||c.lane==='ov'&&geometry.valid(c.box,'ov')
+  return c.box===undefined||lanes.isOverlay(c.lane)&&geometry.valid(c.box,'ov')
  }
  function validPlacement(doc,c){
-  if(c.pose!==undefined&&(!supports(doc,1)||c.lane||!geometry.valid(c.pose,'v')))return false;
-  if(c.titlePose!==undefined&&(!supports(doc,1)||!c.title||(c.lane&&c.lane!=='t')||!geometry.valid(c.titlePose,'t')))return false;
+  if(c.pose!==undefined&&(!supports(doc,1)||c.lane&&(!supports(doc,3)||!lanes.isOverlay(c.lane)||c.box!==undefined)||!geometry.valid(c.pose,'v')))return false;
+  if(c.titlePose!==undefined&&(!supports(doc,1)||!c.title||(c.lane&&!lanes.isTitle(c.lane))||!geometry.valid(c.titlePose,'t')))return false;
   if(c.box!==undefined&&(!validBox(c)||!supports(doc,1)&&
     Object.keys(c.box).some(k=>!Object.hasOwn(geometry.pip,k)||!Number.isInteger(c.box[k]))))return false;
   return true

@@ -67,10 +67,13 @@
 </aside>
 </div>
 <section id="bottom" class="panel">
+  <div id="resizeTimeline" role="separator" aria-label="调整时间轴高度" tabindex="0" title="上下拖动调整时间轴高度，双击还原"></div>
   <div class="row tools">
     <div class="row">
+      <button id="addLane" class="subbtn" title="添加画面、音乐或文字轨道"><i data-i="Plus"></i><span>轨道</span></button>
       <button id="cursor" data-i="MousePointer2" title="选择工具（V）" class="on"></button>
       <button id="split" data-i="Scissors" title="在播放头分割（S）"></button>
+      <button id="duplicate" title="复制到新轨道（Ctrl+D）" data-i="Copy"></button>
       <button id="cutDelete" data-i="Trash2" title="删除选中片段并合拢（Delete）"></button>
       <i class="sep"></i>
       <button id="snap" data-i="Magnet" title="吸附到节拍（N）" class="on"></button>
@@ -89,17 +92,18 @@
         <button id="partClose" data-i="X" title="取消选择"></button>
       </div>
     </div>
-    <div class="row" id="zoomgroup"><button id="fit" data-i="MoveHorizontal" title="适应时间轴"></button><i class="sep"></i><button id="smaller" data-i="Minus" title="缩小"></button>
-    <input type="range" min="100" max="400" step="10" value="100" id="zoom" aria-label="时间轴缩放"><button id="bigger" data-i="Plus" title="放大"></button></div>
+    <div class="row" id="zoomgroup"><button id="zoomLabel" aria-label="放大到选中片段">全片</button><button id="fit" data-i="MoveHorizontal" title="适应时间轴"></button><i class="sep"></i><button id="smaller" data-i="Minus" title="缩小"></button>
+    <input type="range" min="0" max="1000" step="1" value="0" id="zoom" aria-label="时间轴缩放"><button id="bigger" data-i="Plus" title="放大"></button></div>
   </div>
   <div id="arrange"><div id="lanes"></div><div id="viewport"><div id="tracks"></div></div></div>
 </section>
-<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.9</span></span></footer>
+<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.10</span></span></footer>
 <nav class="mobile" id="mob"><button data-dock="left"><i data-i="Film"></i>素材</button><button data-dock="main" class="active"><i data-i="Layers3"></i>剪辑</button><button data-dock="right"><i data-i="SlidersHorizontal"></i>属性</button><button data-dock="agent"><i data-i="Sparkles"></i>AI</button></nav>
 </main>
 <div id="partTip" hidden></div>
 <div id="shade" hidden><div id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle"></div></div><div id="toast" role="status" hidden></div>
 <script src="src/icons.js"></script>
+<script src="src/lanes.js"></script>
 <script src="src/geometry.js"></script>
 <script src="src/mask.js"></script>
 <script src="src/layers.js"></script>
@@ -131,6 +135,9 @@
 <script src="src/edit-model.js"></script>
 <script src="src/trim-ui.js"></script>
 <script src="src/library-ui.js"></script>
+<script src="src/lanes-ui.js"></script>
+<script src="src/time-scale.js"></script>
+<script src="src/zoom-ui.js"></script>
 <script src="src/timeline-ui.js"></script>
 <script src="src/placement-ui.js"></script>
 <script src="src/mask-ui.js"></script>
