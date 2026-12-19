@@ -22,6 +22,7 @@ const Movie=(()=>{
   if(!project.hide.v){
    for(const id of new Set(project.clips.map(c=>c.asset))){
     signal.throwIfAborted();
+    if(assets[id].kind==='video')continue;
     try{await assets[id].img.decode()}
     catch{throw new ExportError('图片「'+assets[id].name+'」无法读取，请替换后重试。')}
    }
@@ -35,6 +36,7 @@ const Movie=(()=>{
   const audio=volume?new M.AudioSampleSource(audioConfig):null;
   output.addVideoTrack(video,{frameRate:FPS});
   if(audio)output.addAudioTrack(audio);
+  const reader=createFrameReader();
   try{
    await output.start();
    for(let frame=0;frame<total;frame++){
@@ -45,7 +47,9 @@ const Movie=(()=>{
      try{await audio.add(sample)}finally{sample.close()}
     }
     if(ctx.isContextLost())throw new ExportError('画面渲染中断，请关闭其他占用内存的页面后重试。');
-    drawFrame(ctx,project,frame,assets);
+    const decoded=await reader.read(videoSources(project,frame,assets));
+    signal.throwIfAborted();
+    drawFrame(ctx,project,frame,assets,null,false,decoded);
     await video.add(frame/FPS,1/FPS);
     if(frame%6===0||frame===total-1){
      progress(frame+1,total);
@@ -57,6 +61,7 @@ const Movie=(()=>{
    signal.throwIfAborted();
    return new Blob([output.target.buffer],{type:container.mimeType})
   }finally{
+   await reader.close();
    if(output.state!=='finalized')await output.cancel();
    surface.width=surface.height=0
   }

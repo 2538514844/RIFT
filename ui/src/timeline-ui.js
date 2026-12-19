@@ -18,7 +18,7 @@ function timeline(){
     layer.fx+='<div class="clip fx"'+piece+motionLabel(live(c))+'</div>'
    }
    const count=clamp(Math.round(w*c.d/total/76),1,16);
-   layer.v+='<div class="clip vid" draggable="true"'+piece+'<div class="strip" data-src="'+c.asset+'">'+'<img draggable="false">'.repeat(count)+'</div><span class="vlabel">'+esc(pool[c.asset].name)+'</span><div class="handles"></div></div>';s+=c.d
+   layer.v+='<div class="clip vid" draggable="true"'+piece+'<div class="strip" data-src="'+c.asset+'" data-start="'+(c.sourceIn||0)+'" data-duration="'+c.d+'">'+'<img draggable="false">'.repeat(count)+'</div><span class="vlabel">'+esc(pool[c.asset].name)+'</span><div class="handles"></div></div>';s+=c.d
  }
  for(let [id,label,icon,color] of [['t','文字','Type','#c3abf2'],['fx','运镜','Spline','#a5b9ff'],['v','画面','Film','#d7dce6'],['a','音乐','AudioLines','#68dfbf']]){
    let h=id==='a'?doc.mute:doc.hide[id];
@@ -29,7 +29,7 @@ function timeline(){
  if(bpm&&w*BEAT/total>5)for(let t=audio;t<total;t+=BEAT)if(t>0)shape+='<i class="beat '+((t-audio)%60===0?'strong':'')+'" style="left:'+pct(t)+'"></i>';
  shape+='<div class="playhead" id="ph"><b></b></div>';
  html('lanes',lanes);html('tracks',shape);$('tracks').style.width=zoom*100+'%';
- all('.strip').forEach(s=>{const src=filesFor(+s.dataset.src);for(let img of s.children)img.src=src});
+ thumbnails.mount();
  all('[data-hide]').forEach(b=>b.onclick=()=>{let n=b.dataset.hide;mutate(()=>{if(n==='a')doc.mute=!doc.mute;else doc.hide[n]=!doc.hide[n]},n)});
  all('[data-lock]').forEach(b=>b.onclick=()=>{let n=b.dataset.lock;mutate(()=>doc.lock[n]=!doc.lock[n])});
  all('.tr').forEach(e=>e.onclick=ev=>{
@@ -52,7 +52,11 @@ function timeline(){
      if(result?.error){drag=null;return tell(result.error)}
      mutate(()=>{
       if(result)doc=result.doc;
-      else doc.clips.find(c=>c.id===id).asset=drag.asset;
+      else {
+       const c=doc.clips.find(c=>c.id===id);
+       c.asset=drag.asset;
+       delete c.sourceIn
+      }
       f=result?result.start:Tracks.starts(doc).map.get(id);trackUI.selection=null;keySelection=null
      },'v');drag=null
    }

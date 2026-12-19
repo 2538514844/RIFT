@@ -596,3 +596,8 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 #dialog .media-note,#mediaStatus { overflow-wrap:anywhere; margin:12px 0 }
 #sourcePreview,#imagePreview { width:100%; max-height:36vh; background:#101115; object-fit:contain; border-radius:6px }
 #removeAsset:disabled { opacity:.62 }
+.project b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:clamp(75px,13vw,230px) }
+#frameError { position:absolute; inset:0; background:#111c; display:grid; place-items:center; padding:16px; color:var(--hot) }
+#mediaActions button { width:100%; margin-bottom:6px; height:36px }
+.frame-number { display:flex; gap:4px; align-items:center; font-size:11px; color:var(--dim) }
+#jumpFrame { padding:2px 3px; border-radius:4px; color:var(--a); width:63px; font:12px var(--mono); background:var(--surface) }

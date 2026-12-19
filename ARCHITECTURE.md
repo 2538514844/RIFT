@@ -8,6 +8,7 @@
 - tracks.js 处理位置、绑定、锁和同轨冲突。model.js 处理帧、插值、曲线、分割、示例、工程校验。keyframes.js 和 tool-engine.js 接收只读工程并返回草稿或错误。模型只依赖计算模块。
 - history.js 保存最多 80 次可回退操作。编辑器通过 checkpoint、mutate、historyStep 统一提交、撤销、重做。异步导入先完成探测与校验，再一次性替换数据。取消和失败保留旧工程。
 - media.js 负责探测、帧率校验和解码，media-ui.js 处理导入和详情。project-file.js 保存可携带工程，加载时重新探测二进制素材，再交由宿主整体替换。禁止把文件内容当作脚本或远端地址。
+- video.js 每个可见图层使用独立、有界的连续读取器，跳转后核对解码时间；预览合并重复请求，导出独立读取所有帧。thumbnail-ui.js 维护最多 240 张缩略图，当前工程以外的旧请求不更新界面。
 - audio.js 与 render.js 提供时间采样及绘制。导出模块使用独立画布和已提交工程快照。分屏、参考线和工具临时态仅用于预览。耗时资源在成功、取消和失败时都要释放。
 - editor.js 负责装配、选择、传输和命令。library-ui.js、timeline-ui.js、track-ui.js、inspector-ui.js、tools.js、project-ui.js、export-ui.js 各管一个界面区域或交互。保留经典脚本共享的编辑器上下文，新计算逻辑独立导出，避免在按钮回调复制计算。
 - toolbox.js 管理本机工具与参数。外来工具是声明数据，由宿主校验后生成控件，不能执行任意脚本、读文件、发网络请求或操作保存与发布。

@@ -46,6 +46,7 @@ function seed(){
 function cutClip(doc,f,id){
  const {c,local}=locate(doc,f);if(local<3||c.d-local<3)return false;
  const r=copy(c);r.id=id;r.d-=local;
+ if(c.sourceIn!==undefined)r.sourceIn+=local;
  for(let k of Object.keys(c.keys)){
    let a=at(c,k,local-1),b=at(c,k,local);
    r.keys[k]=c.keys[k].filter(x=>x[0]>=local).map(([t,v])=>[t-local,v]);
@@ -84,6 +85,7 @@ function validate(doc,assets){
  if(!isRecord(doc)||typeof doc.mute!=='boolean'||!flags(doc.lock)||!flags(doc.hide))return false;
  if(!['rift-ui/0.1','rift-ui/0.3.1','rift-ui/0.5'].includes(doc.schema)||doc.fps!==FPS||!Array.isArray(doc.clips)||!doc.clips.length||doc.clips.length>120||!Array.isArray(doc.marks)||!doc.lock||!doc.hide||!Array.isArray(assets)||assets.length>24)return false;
  const modern=doc.schema==='rift-ui/0.5';
+ if(doc.practice!==undefined&&(!modern||typeof doc.practice!=='boolean'))return false;
  for(const a of assets){
   if(!isRecord(a)||typeof a.name!=='string'||a.name.length>512)return false;
   if(a.kind!==undefined){
@@ -95,7 +97,10 @@ function validate(doc,assets){
  for(let c of doc.clips){
   if(!isRecord(c)||c.lane!==undefined||c.id>1e9||!Number.isSafeInteger(c.id)||c.id<=0||ids.has(c.id)||!Number.isInteger(c.d)||c.d<3||c.d>18000||!Number.isInteger(c.asset)||c.asset<0||c.asset>=8+assets.length||typeof c.title!=='string'||typeof c.fx!=='string')return false;
   const source=assets[c.asset-8];
-  if(source?.kind==='audio'||(source?.kind==='video'&&c.d>source.frames))return false;
+  if(source?.kind==='audio')return false;
+  if(source?.kind==='video'){
+   if(!Number.isInteger(c.sourceIn??0)||(c.sourceIn??0)<0||(c.sourceIn??0)+c.d>source.frames)return false;
+  }else if(c.sourceIn!==undefined)return false;
   ids.add(c.id);
   if(!validCurves(c))return false;
  }

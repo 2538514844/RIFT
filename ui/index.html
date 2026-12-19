@@ -33,14 +33,14 @@
 </aside>
 <section class="stage panel">
   <div class="stripe row">
-    <div class="row"><strong id="viewName">预览</strong><span class="dim" id="viewType">16:9</span></div>
+    <div class="row"><strong id="viewName">预览</strong><span class="dim" id="viewType">16:9</span><label class="frame-number">帧<input id="jumpFrame" type="number" min="0" step="1" aria-label="跳转到工程帧" title="输入工程帧号，按回车跳转"></label></div>
     <div class="row"><button id="original" title="开关原片预览（O）"><i data-i="ScanEye"></i>原片</button><i class="sep"></i>
     <button id="safe" data-i="Scan" title="安全框"></button><button id="expand" data-i="Maximize2" title="专注预览（F）"></button></div>
   </div>
   <div id="monitor"><div id="screen"><canvas id="canvas" width="1280" height="720" aria-label="画面预览"></canvas>
     <div id="guides" hidden></div><div class="flag" id="leftTag" hidden>原片</div><div class="flag" id="rightTag" hidden>当前</div>
     <div id="wipe" hidden><b>‹ ›</b></div>
-    <div id="nosrc" hidden>画面轨已隐藏</div>
+    <div id="frameError" hidden></div><div id="nosrc" hidden>画面轨已隐藏</div>
   </div></div>
   <div class="row transport"><div class="counter"><b id="now"></b><span> / </span><span id="total"></span></div>
     <div class="row playgroup"><button id="loop" data-i="Repeat" title="选段循环（L）"></button><button id="back" data-i="StepBack" title="上一帧（←）"></button>
@@ -85,7 +85,7 @@
   </div>
   <div id="arrange"><div id="lanes"></div><div id="viewport"><div id="tracks"></div></div></div>
 </section>
-<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.1</span></span></footer>
+<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.2</span></span></footer>
 <nav class="mobile" id="mob"><button data-dock="left"><i data-i="Film"></i>素材</button><button data-dock="main" class="active"><i data-i="Layers3"></i>剪辑</button><button data-dock="right"><i data-i="SlidersHorizontal"></i>属性</button><button data-dock="agent"><i data-i="Sparkles"></i>AI</button></nav>
 </main>
 <div id="partTip" hidden></div>
@@ -103,6 +103,8 @@
 <script src="src/media.js"></script>
 <script src="src/project-file.js"></script>
 <script src="src/media-ui.js"></script>
+<script src="src/video.js"></script>
+<script src="src/thumbnail-ui.js"></script>
 <script src="src/render.js"></script>
 <script src="src/export.js"></script>
 <script src="src/export-ui.js"></script>

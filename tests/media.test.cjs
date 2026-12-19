@@ -16,6 +16,8 @@ test('素材元数据必须与工程版本、时长和片段类型一致，移�
  assert.equal(validate(doc,[asset]),false);
  doc.schema='rift-ui/0.5';
  assert.ok(validate(doc,[asset]));
+ doc.clips[3].sourceIn=1;assert.equal(validate(doc,[asset]),false);
+ doc.clips[3].sourceIn=0;
  for(const fields of [{frames:119},{frames:NaN},{bytes:0},{bytes:1.5},{kind:'audio'},{kind:'text'},{type:[]}]){
   assert.equal(validate(doc,[{...asset,...fields}]),false)
  }

@@ -23,7 +23,7 @@ const TrackModel=(()=>{
   }
   for(const p of doc.parts||[])result.push({lane:p.lane,id:p.id,d:p.d,bind:p.bind,source:p,start:absolute(map,p)});
   const music=doc.music||{bind:null,start:0};
-  result.push({lane:'a',id:0,d:total,bind:music.bind,start:absolute(map,music)});
+  if(doc.practice!==false)result.push({lane:'a',id:0,d:total,bind:music.bind,start:absolute(map,music)});
   if(includeMarks)doc.marks.forEach((mark,id)=>{
    const pos=typeof mark==='number'?{start:mark,bind:null}:mark;
    result.push({lane:'m',id,d:1,bind:pos.bind,start:absolute(map,pos)});

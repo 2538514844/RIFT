@@ -1,0 +1,80 @@
+// One sequential decoder per visible layer. A jump restarts at the requested frame.
+function createVideoReader(){
+ let asset,input,sink,stream,index=-1,canvas;
+ async function close(){
+  try{await stream?.return()}finally{
+   input?.dispose();
+   asset=input=sink=stream=canvas=null;index=-1
+  }
+ }
+ async function read(source,frame){
+  if(!Number.isInteger(frame)||frame<0||frame>=source.frames)throw Error('素材帧号越界');
+  if(source!==asset){
+   await close();
+   input=MediaFiles.inputFor(source.file);
+   sink=new Mediabunny.CanvasSink(await input.getPrimaryVideoTrack(),{poolSize:2});
+   asset=source
+  }
+  if(frame===index)return canvas;
+  if(!stream||frame<index||frame-index>5){
+   await stream?.return();
+   stream=sink.canvases(asset.origin+Math.max(0,frame-.01)/FPS);
+   index=frame-1
+  }
+  while(index<frame){
+   const {value}=await stream.next();
+   if(!value)throw Error('视频提前结束');
+   const actual=Math.round((value.timestamp-asset.origin)*FPS);
+   if(actual<index+1)continue;
+   if(actual!==index+1)throw Error('视频源缺少第 '+(index+1)+' 帧');
+   canvas=value.canvas;index=actual
+  }
+  return canvas
+ }
+ return {read,close}
+}
+function videoSources(project,frame,assets){
+ const {c,local}=locate(project,frame),asset=assets[c.asset],out=[];
+ if(!project.hide.v&&asset.kind==='video')out.push({slot:'main',asset,frame:(c.sourceIn||0)+local});
+ return out
+}
+function createFrameReader(){
+ const readers=new Map();
+ async function read(sources){
+  const decoded={};
+  for(const [key,reader] of readers){
+   if(!sources.some(s=>s.slot===key)){await reader.close();readers.delete(key)}
+  }
+  for(const {slot,asset,frame} of sources){
+   if(!readers.has(slot))readers.set(slot,createVideoReader());
+   decoded[slot]=await readers.get(slot).read(asset,frame)
+  }
+  return decoded
+ }
+ return {read,close:()=>read([])}
+}
+// Coalesce pointer moves. Still images render synchronously, including in the offline demo.
+function createPreviewQueue(showError){
+ const reader=createFrameReader();
+ let next,task,revision=0;
+ async function pump(){
+  while(next){
+   const request=next;next=null;
+   try{
+    const frames=await reader.read(request.sources);
+    if(request.id===revision||(request.running&&next?.running))request.draw(frames)
+   }catch(error){
+    await reader.close();
+    if(request.id===revision)showError(error)
+   }
+  }
+  task=null
+ }
+ function request(sources,draw,running){
+  const id=++revision;
+  if(!sources.length)draw({});
+  next={id,sources,draw:sources.length?draw:()=>{},running};
+  if(!task)task=pump()
+ }
+ return {request,ready:()=>task}
+}

@@ -106,10 +106,21 @@ function fit(){
  const w=$('monitor').clientWidth-(innerWidth<=880?12:28),h=$('monitor').clientHeight;
  const size=Math.min(w,h*16/9);$('screen').style.width=Math.max(0,size)+'px';$('screen').style.height=Math.max(0,size*9/16)+'px'
 }
+const previewFrames=createPreviewQueue(error=>{
+ stop();set('frameError','无法读取视频帧 · '+error.message);toggle('frameError',true)
+});
 function paint(project=doc,frame=f){
+ const sources=videoSources(project,frame,pool);
+ previewFrames.request(sources,decoded=>{
+  toggle('frameError',false);
+  paintResolved(project,frame,decoded);
+  canvas.dataset.frame=frame
+ },playing)
+}
+function paintResolved(project,frame,decoded){
  const {c:motion}=motionAt(project,frame),w=canvas.width,h=canvas.height;
  const peek=mode==='compare'&&!raw,comparePrev=proposal&&proposal.id===motion.id;
- const layer=(src,plain)=>drawFrame(g,project,frame,pool,src,plain);
+ const layer=(src,plain)=>drawFrame(g,project,frame,pool,src,plain,decoded);
  layer(peek&&comparePrev?patched(motion,proposal):live(motion),raw);
  if(peek){g.save();g.beginPath();g.rect(0,0,w*wipe,h);g.clip();layer(motion,!comparePrev&&!previewClip);g.restore()}
  toggle('leftTag',peek||raw);toggle('rightTag',peek);toggle('wipe',peek);toggle('nosrc',doc.hide.v);
@@ -125,6 +136,9 @@ function pointer(el,down,move,end){
 pointer($('wipe'),()=>true,e=>{let r=canvas.getBoundingClientRect();wipe=clamp((e.clientX-r.left)/r.width,.03,.97);paint()});
 function updateTime(){
  toolPanel.syncTime();
+ const jump=$('jumpFrame');
+ jump.max=span(doc)-1;
+ if(document.activeElement!==jump)jump.value=f;
  const code=tc(f);set('now',code);set('total',tc(span(doc)));set('timecode',code);
  const p=$('ph');if(p){p.style.left=f/span(doc)*100+'%';let v=$('viewport'),x=p.offsetLeft;
   if(x<v.scrollLeft||x>=v.scrollLeft+v.clientWidth)v.scrollLeft=Math.max(0,x-v.clientWidth*.25)
@@ -140,6 +154,17 @@ function go(frame){
  if($('caption') && document.activeElement!==$('caption'))$('caption').value=titleAt(doc,f);
  updateTime();paint();syncParams()
 }
+$('jumpFrame').onfocus=()=>stop();
+$('jumpFrame').onkeydown=e=>{
+ if(e.key==='Escape'){e.stopPropagation();e.target.value=f;e.target.blur()}
+ if(e.key==='Enter')e.target.blur()
+};
+$('jumpFrame').onchange=e=>{
+ const n=e.target.valueAsNumber;
+ if(Number.isInteger(n)&&n>=0&&n<span(doc)){trackUI.select(null);go(n)}
+ else tell('请输入 0 到 '+(span(doc)-1)+' 之间的整数帧');
+ e.target.value=f
+};
 let animFrame;
 function stop(){playing=false;cancelAnimationFrame(animFrame);Music.stop();icon('play','Play')}
 function play(scope){
@@ -148,12 +173,12 @@ function play(scope){
  const p=scope||toolPanel.pending?current():loop?picture():null;
  seqStart=p?p.start:0;seqEnd=p?p.start+p.c.d:span(doc);
  if(scope)go(seqStart);
- playing=true;icon('play','Pause');base=f;Music.play(f,volume(),Tracks.audioStart(doc));ts=performance.now();animFrame=requestAnimationFrame(animate)
+ playing=true;icon('play','Pause');base=f;if(doc.practice!==false)Music.play(f,volume(),Tracks.audioStart(doc));ts=performance.now();animFrame=requestAnimationFrame(animate)
 }
 function animate(t){
  if(!playing)return;let dst=base+Math.floor(Math.max(0,t-ts)*FPS/1000);
  if(dst>=seqEnd){
-  if(loop){ts=t;base=dst=seqStart;Music.play(dst,volume(),Tracks.audioStart(doc))}
+  if(loop){ts=t;base=dst=seqStart;if(doc.practice!==false)Music.play(dst,volume(),Tracks.audioStart(doc))}
   else{stop();go(seqEnd-1);return}
  }
  if(dst!==f)go(dst);animFrame=requestAnimationFrame(animate)
@@ -175,7 +200,11 @@ function selectClip(id){
  if(part)return go(Tracks.find(doc,part).start+Math.floor(part.d*.42));
  let a=0;for(let c of doc.clips){if(c.id===id){go(a+Math.floor(c.d*.42));break}a+=c.d}
 }
-function render(){buttons();library();fit();inspect();timeline();paint()}
+function render(){
+ const name=doc.practice===false?pool[doc.clips[0].asset].name:'夏夜漫游';
+ document.querySelector('#projectMenu b').textContent=name;
+ document.title='RIFT · '+name;
+ buttons();library();fit();inspect();timeline();paint()}
 function changeZoom(v){zoom=clamp(v,1,4);$('zoom').value=zoom*100;rangePaint($('zoom'));timeline()}
 function markFrame(){
  mutate(()=>{const mark=Tracks.active(doc,'m',f);if(mark)doc.marks.splice(mark.id,1);else doc.marks.push(f);trackUI.selection=null},'a')

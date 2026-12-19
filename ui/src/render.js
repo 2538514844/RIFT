@@ -5,15 +5,16 @@ function motionAt(project,frame){
 const titleAt=(project,frame)=>Tracks.active(project,'t',frame)?.source.title||'';
 
 // Only the preview may supply a draft motion or request the original picture.
-function drawFrame(ctx,project,frame,assets,override,plain=false){
+function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
  const {width:w,height:h}=ctx.canvas, {hide}=project;
- const {c}=locate(project,frame), im=assets[c.asset].img;
+ const {c}=locate(project,frame), im=decoded.main||assets[c.asset].img;
  ctx.save();
  ctx.fillStyle='#090b0d';
  ctx.fillRect(0,0,w,h);
- if(im.naturalWidth&&!hide.v){
+ if(!hide.v&&im&&(im.width||im.naturalWidth)){
   ctx.save();
-  const ratio=Math.max(w/im.naturalWidth,h/im.naturalHeight),x=im.naturalWidth*ratio,y=im.naturalHeight*ratio;
+  const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height;
+  const ratio=(decoded.main?Math.min:Math.max)(w/iw,h/ih),x=iw*ratio,y=ih*ratio;
   if(!plain&&!hide.fx){
    const {c:motion,local}=motionAt(project,frame), src=override||motion;
    const sc=at(src,'scale',local)/100;
@@ -23,7 +24,7 @@ function drawFrame(ctx,project,frame,assets,override,plain=false){
    ctx.translate(-w/2,-h/2);
    ctx.globalAlpha=at(src,'opacity',local)/100
   }
-  ctx.drawImage(im,(w-x)/2,(h-y)*(c.asset===5?.68:.51),x,y);
+  ctx.drawImage(im,(w-x)/2,(h-y)*(decoded.main ? .5 : c.asset===5 ? .68 : .51),x,y);
   ctx.restore()
  }
  const title=!plain&&!hide.t&&titleAt(project,frame);

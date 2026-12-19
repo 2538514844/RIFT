@@ -1,6 +1,6 @@
 let movieJob=null;
 function openMovieDialog(){
- const total=span(doc), vol=volume();
+ const total=span(doc), vol=doc.practice===false?0:volume();
  const choices=Object.entries(Movie.formats).map(([key,v])=>
   '<label><input type="radio" name="format" value="'+key+'" '+(key==='mp4'?'checked':'')+'>'+
   '<span><b>'+v.name+'</b>'+v.detail+'</span></label>').join('');

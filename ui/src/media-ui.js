@@ -73,6 +73,12 @@ function showAsset(i){
   entry('removeAsset','Trash2',inUse?'使用中 · '+inUse+' 处引用':'从工程移除'));
  if(a.file){previewUrl=URL.createObjectURL(a.file);$('sourcePreview').src=previewUrl}
  else $('imagePreview').src=a.src;
+ if(!audio){
+  html('mediaActions','<button class="accent" id="startAsset">用它开始剪辑</button>'+
+   '<p>替换整条时间轴，保留素材库，可撤销。</p>'+entry('appendAsset','Plus','追加到末尾'));
+  click('startAsset',()=>startWith(i));
+  click('appendAsset',()=>{closeDlg();append(i)})
+ }
  $('removeAsset').disabled=!!inUse;
  click('removeAsset',()=>removeAsset(i))
 }
@@ -84,7 +90,7 @@ function mediaCard(item,i){
  const iconName=audio?'Music2':video?'Film':'Image';
  item.innerHTML='<div class="thumb">'+(audio?'<div class="sound-card">'+ico('AudioLines')+'</div>':'<img draggable="false">')+
   ico(iconName)+'<span class="length">'+tc(a.frames||c?.d||90).slice(3)+'</span>'+
-  (a.file?'':'<button title="追加到末尾">'+ico('Plus')+'</button>')+'</div>'+
+  (audio?'':'<button title="追加到末尾">'+ico('Plus')+'</button>')+'</div>'+
   '<div class="name">'+esc(a.name)+'</div>'+
   (imported?'<button class="asset-info" title="素材详情与移除">详情</button>':'');
  if(!audio)item.querySelector('img').src=a.src;
@@ -95,9 +101,9 @@ function mediaCard(item,i){
   if(!c){append(i);return}
   selectClip(c.id);dock('main')
  };
- if(!a.file){
+ if(!audio){
   item.querySelector('.thumb button').onclick=e=>{e.stopPropagation();append(i)};
-  item.ondblclick=()=>{if(c)append(i)};
+  if(!a.file)item.ondblclick=()=>{if(c)append(i)};
   item.ondragstart=e=>{drag={asset:i};e.dataTransfer.setData('text/plain','asset'+i)};
   item.ondragend=()=>drag=null
  }

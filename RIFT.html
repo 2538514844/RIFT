@@ -603,6 +603,11 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 #dialog .media-note,#mediaStatus { overflow-wrap:anywhere; margin:12px 0 }
 #sourcePreview,#imagePreview { width:100%; max-height:36vh; background:#101115; object-fit:contain; border-radius:6px }
 #removeAsset:disabled { opacity:.62 }
+.project b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:clamp(75px,13vw,230px) }
+#frameError { position:absolute; inset:0; background:#111c; display:grid; place-items:center; padding:16px; color:var(--hot) }
+#mediaActions button { width:100%; margin-bottom:6px; height:36px }
+.frame-number { display:flex; gap:4px; align-items:center; font-size:11px; color:var(--dim) }
+#jumpFrame { padding:2px 3px; border-radius:4px; color:var(--a); width:63px; font:12px var(--mono); background:var(--surface) }
 </style>
 </head>
 <body>
@@ -631,14 +636,14 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 </aside>
 <section class="stage panel">
   <div class="stripe row">
-    <div class="row"><strong id="viewName">预览</strong><span class="dim" id="viewType">16:9</span></div>
+    <div class="row"><strong id="viewName">预览</strong><span class="dim" id="viewType">16:9</span><label class="frame-number">帧<input id="jumpFrame" type="number" min="0" step="1" aria-label="跳转到工程帧" title="输入工程帧号，按回车跳转"></label></div>
     <div class="row"><button id="original" title="开关原片预览（O）"><i data-i="ScanEye"></i>原片</button><i class="sep"></i>
     <button id="safe" data-i="Scan" title="安全框"></button><button id="expand" data-i="Maximize2" title="专注预览（F）"></button></div>
   </div>
   <div id="monitor"><div id="screen"><canvas id="canvas" width="1280" height="720" aria-label="画面预览"></canvas>
     <div id="guides" hidden></div><div class="flag" id="leftTag" hidden>原片</div><div class="flag" id="rightTag" hidden>当前</div>
     <div id="wipe" hidden><b>‹ ›</b></div>
-    <div id="nosrc" hidden>画面轨已隐藏</div>
+    <div id="frameError" hidden></div><div id="nosrc" hidden>画面轨已隐藏</div>
   </div></div>
   <div class="row transport"><div class="counter"><b id="now"></b><span> / </span><span id="total"></span></div>
     <div class="row playgroup"><button id="loop" data-i="Repeat" title="选段循环（L）"></button><button id="back" data-i="StepBack" title="上一帧（←）"></button>
@@ -683,7 +688,7 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
   </div>
   <div id="arrange"><div id="lanes"></div><div id="viewport"><div id="tracks"></div></div></div>
 </section>
-<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.1</span></span></footer>
+<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.2</span></span></footer>
 <nav class="mobile" id="mob"><button data-dock="left"><i data-i="Film"></i>素材</button><button data-dock="main" class="active"><i data-i="Layers3"></i>剪辑</button><button data-dock="right"><i data-i="SlidersHorizontal"></i>属性</button><button data-dock="agent"><i data-i="Sparkles"></i>AI</button></nav>
 </main>
 <div id="partTip" hidden></div>
@@ -858,7 +863,7 @@ const TrackModel=(()=>{
   }
   for(const p of doc.parts||[])result.push({lane:p.lane,id:p.id,d:p.d,bind:p.bind,source:p,start:absolute(map,p)});
   const music=doc.music||{bind:null,start:0};
-  result.push({lane:'a',id:0,d:total,bind:music.bind,start:absolute(map,music)});
+  if(doc.practice!==false)result.push({lane:'a',id:0,d:total,bind:music.bind,start:absolute(map,music)});
   if(includeMarks)doc.marks.forEach((mark,id)=>{
    const pos=typeof mark==='number'?{start:mark,bind:null}:mark;
    result.push({lane:'m',id,d:1,bind:pos.bind,start:absolute(map,pos)});
@@ -1016,6 +1021,7 @@ function seed(){
 function cutClip(doc,f,id){
  const {c,local}=locate(doc,f);if(local<3||c.d-local<3)return false;
  const r=copy(c);r.id=id;r.d-=local;
+ if(c.sourceIn!==undefined)r.sourceIn+=local;
  for(let k of Object.keys(c.keys)){
    let a=at(c,k,local-1),b=at(c,k,local);
    r.keys[k]=c.keys[k].filter(x=>x[0]>=local).map(([t,v])=>[t-local,v]);
@@ -1054,6 +1060,7 @@ function validate(doc,assets){
  if(!isRecord(doc)||typeof doc.mute!=='boolean'||!flags(doc.lock)||!flags(doc.hide))return false;
  if(!['rift-ui/0.1','rift-ui/0.3.1','rift-ui/0.5'].includes(doc.schema)||doc.fps!==FPS||!Array.isArray(doc.clips)||!doc.clips.length||doc.clips.length>120||!Array.isArray(doc.marks)||!doc.lock||!doc.hide||!Array.isArray(assets)||assets.length>24)return false;
  const modern=doc.schema==='rift-ui/0.5';
+ if(doc.practice!==undefined&&(!modern||typeof doc.practice!=='boolean'))return false;
  for(const a of assets){
   if(!isRecord(a)||typeof a.name!=='string'||a.name.length>512)return false;
   if(a.kind!==undefined){
@@ -1065,7 +1072,10 @@ function validate(doc,assets){
  for(let c of doc.clips){
   if(!isRecord(c)||c.lane!==undefined||c.id>1e9||!Number.isSafeInteger(c.id)||c.id<=0||ids.has(c.id)||!Number.isInteger(c.d)||c.d<3||c.d>18000||!Number.isInteger(c.asset)||c.asset<0||c.asset>=8+assets.length||typeof c.title!=='string'||typeof c.fx!=='string')return false;
   const source=assets[c.asset-8];
-  if(source?.kind==='audio'||(source?.kind==='video'&&c.d>source.frames))return false;
+  if(source?.kind==='audio')return false;
+  if(source?.kind==='video'){
+   if(!Number.isInteger(c.sourceIn??0)||(c.sourceIn??0)<0||(c.sourceIn??0)+c.d>source.frames)return false;
+  }else if(c.sourceIn!==undefined)return false;
   ids.add(c.id);
   if(!validCurves(c))return false;
  }
@@ -2194,6 +2204,12 @@ function showAsset(i){
   entry('removeAsset','Trash2',inUse?'使用中 · '+inUse+' 处引用':'从工程移除'));
  if(a.file){previewUrl=URL.createObjectURL(a.file);$('sourcePreview').src=previewUrl}
  else $('imagePreview').src=a.src;
+ if(!audio){
+  html('mediaActions','<button class="accent" id="startAsset">用它开始剪辑</button>'+
+   '<p>替换整条时间轴，保留素材库，可撤销。</p>'+entry('appendAsset','Plus','追加到末尾'));
+  click('startAsset',()=>startWith(i));
+  click('appendAsset',()=>{closeDlg();append(i)})
+ }
  $('removeAsset').disabled=!!inUse;
  click('removeAsset',()=>removeAsset(i))
 }
@@ -2205,7 +2221,7 @@ function mediaCard(item,i){
  const iconName=audio?'Music2':video?'Film':'Image';
  item.innerHTML='<div class="thumb">'+(audio?'<div class="sound-card">'+ico('AudioLines')+'</div>':'<img draggable="false">')+
   ico(iconName)+'<span class="length">'+tc(a.frames||c?.d||90).slice(3)+'</span>'+
-  (a.file?'':'<button title="追加到末尾">'+ico('Plus')+'</button>')+'</div>'+
+  (audio?'':'<button title="追加到末尾">'+ico('Plus')+'</button>')+'</div>'+
   '<div class="name">'+esc(a.name)+'</div>'+
   (imported?'<button class="asset-info" title="素材详情与移除">详情</button>':'');
  if(!audio)item.querySelector('img').src=a.src;
@@ -2216,14 +2232,156 @@ function mediaCard(item,i){
   if(!c){append(i);return}
   selectClip(c.id);dock('main')
  };
- if(!a.file){
+ if(!audio){
   item.querySelector('.thumb button').onclick=e=>{e.stopPropagation();append(i)};
-  item.ondblclick=()=>{if(c)append(i)};
+  if(!a.file)item.ondblclick=()=>{if(c)append(i)};
   item.ondragstart=e=>{drag={asset:i};e.dataTransfer.setData('text/plain','asset'+i)};
   item.ondragend=()=>drag=null
  }
  item.onkeydown=e=>{if(e.target===item&&e.key==='Enter')item.click()}
 }
+
+</script>
+<script>
+// One sequential decoder per visible layer. A jump restarts at the requested frame.
+function createVideoReader(){
+ let asset,input,sink,stream,index=-1,canvas;
+ async function close(){
+  try{await stream?.return()}finally{
+   input?.dispose();
+   asset=input=sink=stream=canvas=null;index=-1
+  }
+ }
+ async function read(source,frame){
+  if(!Number.isInteger(frame)||frame<0||frame>=source.frames)throw Error('素材帧号越界');
+  if(source!==asset){
+   await close();
+   input=MediaFiles.inputFor(source.file);
+   sink=new Mediabunny.CanvasSink(await input.getPrimaryVideoTrack(),{poolSize:2});
+   asset=source
+  }
+  if(frame===index)return canvas;
+  if(!stream||frame<index||frame-index>5){
+   await stream?.return();
+   stream=sink.canvases(asset.origin+Math.max(0,frame-.01)/FPS);
+   index=frame-1
+  }
+  while(index<frame){
+   const {value}=await stream.next();
+   if(!value)throw Error('视频提前结束');
+   const actual=Math.round((value.timestamp-asset.origin)*FPS);
+   if(actual<index+1)continue;
+   if(actual!==index+1)throw Error('视频源缺少第 '+(index+1)+' 帧');
+   canvas=value.canvas;index=actual
+  }
+  return canvas
+ }
+ return {read,close}
+}
+function videoSources(project,frame,assets){
+ const {c,local}=locate(project,frame),asset=assets[c.asset],out=[];
+ if(!project.hide.v&&asset.kind==='video')out.push({slot:'main',asset,frame:(c.sourceIn||0)+local});
+ return out
+}
+function createFrameReader(){
+ const readers=new Map();
+ async function read(sources){
+  const decoded={};
+  for(const [key,reader] of readers){
+   if(!sources.some(s=>s.slot===key)){await reader.close();readers.delete(key)}
+  }
+  for(const {slot,asset,frame} of sources){
+   if(!readers.has(slot))readers.set(slot,createVideoReader());
+   decoded[slot]=await readers.get(slot).read(asset,frame)
+  }
+  return decoded
+ }
+ return {read,close:()=>read([])}
+}
+// Coalesce pointer moves. Still images render synchronously, including in the offline demo.
+function createPreviewQueue(showError){
+ const reader=createFrameReader();
+ let next,task,revision=0;
+ async function pump(){
+  while(next){
+   const request=next;next=null;
+   try{
+    const frames=await reader.read(request.sources);
+    if(request.id===revision||(request.running&&next?.running))request.draw(frames)
+   }catch(error){
+    await reader.close();
+    if(request.id===revision)showError(error)
+   }
+  }
+  task=null
+ }
+ function request(sources,draw,running){
+  const id=++revision;
+  if(!sources.length)draw({});
+  next={id,sources,draw:sources.length?draw:()=>{},running};
+  if(!task)task=pump()
+ }
+ return {request,ready:()=>task}
+}
+
+</script>
+<script>
+// Keep a small, reusable set of low-resolution JPEGs. Never decode a full strip per frame.
+const thumbnails=(()=>{
+ const cache=new Map();
+ let work=[],busy=false;
+ function apply(img,url,frame){
+  img.src=url;img.dataset.frame=frame
+ }
+ async function fill(asset,jobs){
+  const input=MediaFiles.inputFor(asset.file);
+  try{
+   const sink=new Mediabunny.CanvasSink(await input.getPrimaryVideoTrack(),{width:160,height:90,fit:'cover',poolSize:1});
+   const frames=[...jobs.keys()].sort((a,b)=>a-b);
+   let i=0;
+   for await(const result of sink.canvasesAtTimestamps(frames.map(n=>asset.origin+(n+.5)/FPS))){
+    const frame=frames[i++],{key,imgs}=jobs.get(frame);
+    if(!imgs[0].isConnected)break;
+    if(!result||Math.round((result.timestamp-asset.origin)*FPS)!==frame)continue;
+    const url=MediaFiles.thumbnail(result.canvas);
+    cache.set(key,url);if(cache.size>240)cache.delete(cache.keys().next().value);
+    for(const img of imgs)apply(img,url,frame)
+   }
+  }finally{input.dispose()}
+ }
+ async function run(){
+  busy=true;
+  while(work.length){
+   try{await fill(...work.shift())}catch(error){console.warn('缩略图读取失败',error)}
+  }
+  busy=false
+ }
+ let sequence=0;
+ const ids=new WeakMap();
+ function mount(){
+  const groups=new Map();
+  for(const strip of all('.strip')){
+   const asset=pool[+strip.dataset.src];
+   if(!ids.has(asset))ids.set(asset,++sequence);
+   const count=strip.children.length;
+   for(let i=0;i<count;i++){
+    const img=strip.children[i];
+    img.src=asset.src;
+    if(asset.kind!=='video')continue;
+    const frame=+strip.dataset.start+Math.floor(+strip.dataset.duration*i/count);
+    const key=ids.get(asset)+'-'+frame;
+    if(cache.has(key)){apply(img,cache.get(key),frame);continue}
+    if(!groups.has(asset))groups.set(asset,new Map());
+    const jobs=groups.get(asset);
+    if(!jobs.has(frame))jobs.set(frame,{key,imgs:[]});
+    jobs.get(frame).imgs.push(img)
+   }
+  }
+  work=Array.from(groups);
+  if(!busy)run()
+ }
+ return {mount,clear(){cache.clear();work=[]},get size(){return cache.size}}
+})();
 
 </script>
 <script>
@@ -2234,15 +2392,16 @@ function motionAt(project,frame){
 const titleAt=(project,frame)=>Tracks.active(project,'t',frame)?.source.title||'';
 
 // Only the preview may supply a draft motion or request the original picture.
-function drawFrame(ctx,project,frame,assets,override,plain=false){
+function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
  const {width:w,height:h}=ctx.canvas, {hide}=project;
- const {c}=locate(project,frame), im=assets[c.asset].img;
+ const {c}=locate(project,frame), im=decoded.main||assets[c.asset].img;
  ctx.save();
  ctx.fillStyle='#090b0d';
  ctx.fillRect(0,0,w,h);
- if(im.naturalWidth&&!hide.v){
+ if(!hide.v&&im&&(im.width||im.naturalWidth)){
   ctx.save();
-  const ratio=Math.max(w/im.naturalWidth,h/im.naturalHeight),x=im.naturalWidth*ratio,y=im.naturalHeight*ratio;
+  const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height;
+  const ratio=(decoded.main?Math.min:Math.max)(w/iw,h/ih),x=iw*ratio,y=ih*ratio;
   if(!plain&&!hide.fx){
    const {c:motion,local}=motionAt(project,frame), src=override||motion;
    const sc=at(src,'scale',local)/100;
@@ -2252,7 +2411,7 @@ function drawFrame(ctx,project,frame,assets,override,plain=false){
    ctx.translate(-w/2,-h/2);
    ctx.globalAlpha=at(src,'opacity',local)/100
   }
-  ctx.drawImage(im,(w-x)/2,(h-y)*(c.asset===5?.68:.51),x,y);
+  ctx.drawImage(im,(w-x)/2,(h-y)*(decoded.main ? .5 : c.asset===5 ? .68 : .51),x,y);
   ctx.restore()
  }
  const title=!plain&&!hide.t&&titleAt(project,frame);
@@ -2293,6 +2452,7 @@ const Movie=(()=>{
   if(!project.hide.v){
    for(const id of new Set(project.clips.map(c=>c.asset))){
     signal.throwIfAborted();
+    if(assets[id].kind==='video')continue;
     try{await assets[id].img.decode()}
     catch{throw new ExportError('图片「'+assets[id].name+'」无法读取，请替换后重试。')}
    }
@@ -2306,6 +2466,7 @@ const Movie=(()=>{
   const audio=volume?new M.AudioSampleSource(audioConfig):null;
   output.addVideoTrack(video,{frameRate:FPS});
   if(audio)output.addAudioTrack(audio);
+  const reader=createFrameReader();
   try{
    await output.start();
    for(let frame=0;frame<total;frame++){
@@ -2316,7 +2477,9 @@ const Movie=(()=>{
      try{await audio.add(sample)}finally{sample.close()}
     }
     if(ctx.isContextLost())throw new ExportError('画面渲染中断，请关闭其他占用内存的页面后重试。');
-    drawFrame(ctx,project,frame,assets);
+    const decoded=await reader.read(videoSources(project,frame,assets));
+    signal.throwIfAborted();
+    drawFrame(ctx,project,frame,assets,null,false,decoded);
     await video.add(frame/FPS,1/FPS);
     if(frame%6===0||frame===total-1){
      progress(frame+1,total);
@@ -2328,6 +2491,7 @@ const Movie=(()=>{
    signal.throwIfAborted();
    return new Blob([output.target.buffer],{type:container.mimeType})
   }finally{
+   await reader.close();
    if(output.state!=='finalized')await output.cancel();
    surface.width=surface.height=0
   }
@@ -2339,7 +2503,7 @@ const Movie=(()=>{
 <script>
 let movieJob=null;
 function openMovieDialog(){
- const total=span(doc), vol=volume();
+ const total=span(doc), vol=doc.practice===false?0:volume();
  const choices=Object.entries(Movie.formats).map(([key,v])=>
   '<label><input type="radio" name="format" value="'+key+'" '+(key==='mp4'?'checked':'')+'>'+
   '<span><b>'+v.name+'</b>'+v.detail+'</span></label>').join('');
@@ -2670,9 +2834,24 @@ function setTitle(s){
   else (active?.source||picture().c).title=s
  },'t'))dock('main')
 }
+function newPicture(asset,id){
+ const source=pool[asset];
+ return {id,asset,d:source.frames||90,keys:{},ease:'smooth',fx:'',title:'',
+  ...(source.kind==='video'?{sourceIn:0}:{})}
+}
+function startWith(asset){
+ if(blocked('v','t','fx','a')||toolPanel.pending)return tell('请先处理预览或解锁轨道');
+ const first=newPicture(asset,1);
+ closeDlg();
+ if(mutate(()=>{
+  doc={schema:'rift-ui/0.5',fps:FPS,clips:[first],marks:[],mute:false,hide:{},lock:{},practice:false};
+  f=0;trackUI.selection=null;keySelection=null;raw=false;mode='edit';panel='controls'
+ },'v')){dock('main');tell('已从这份素材开始剪辑 · 可撤销')}
+}
 function append(asset){
- if(doc.clips.length>=120||span(doc)>17910)return tell('已达到原型的工程上限');
- if(mutate(()=>{f=span(doc);doc.clips.push({id:Tracks.nextId(doc),asset,d:90,keys:{},ease:'smooth',fx:'',title:''})},'v','t','fx'))dock('main')
+ const c=newPicture(asset,Tracks.nextId(doc));
+ if(doc.clips.length>=120||span(doc)+c.d>18000)return tell('工程最多 120 个片段、10 分钟');
+ if(mutate(()=>{f=span(doc);doc.clips.push(c);trackUI.selection=null},'v'))dock('main')
 }
 
 </script>
@@ -2697,7 +2876,7 @@ function timeline(){
     layer.fx+='<div class="clip fx"'+piece+motionLabel(live(c))+'</div>'
    }
    const count=clamp(Math.round(w*c.d/total/76),1,16);
-   layer.v+='<div class="clip vid" draggable="true"'+piece+'<div class="strip" data-src="'+c.asset+'">'+'<img draggable="false">'.repeat(count)+'</div><span class="vlabel">'+esc(pool[c.asset].name)+'</span><div class="handles"></div></div>';s+=c.d
+   layer.v+='<div class="clip vid" draggable="true"'+piece+'<div class="strip" data-src="'+c.asset+'" data-start="'+(c.sourceIn||0)+'" data-duration="'+c.d+'">'+'<img draggable="false">'.repeat(count)+'</div><span class="vlabel">'+esc(pool[c.asset].name)+'</span><div class="handles"></div></div>';s+=c.d
  }
  for(let [id,label,icon,color] of [['t','文字','Type','#c3abf2'],['fx','运镜','Spline','#a5b9ff'],['v','画面','Film','#d7dce6'],['a','音乐','AudioLines','#68dfbf']]){
    let h=id==='a'?doc.mute:doc.hide[id];
@@ -2708,7 +2887,7 @@ function timeline(){
  if(bpm&&w*BEAT/total>5)for(let t=audio;t<total;t+=BEAT)if(t>0)shape+='<i class="beat '+((t-audio)%60===0?'strong':'')+'" style="left:'+pct(t)+'"></i>';
  shape+='<div class="playhead" id="ph"><b></b></div>';
  html('lanes',lanes);html('tracks',shape);$('tracks').style.width=zoom*100+'%';
- all('.strip').forEach(s=>{const src=filesFor(+s.dataset.src);for(let img of s.children)img.src=src});
+ thumbnails.mount();
  all('[data-hide]').forEach(b=>b.onclick=()=>{let n=b.dataset.hide;mutate(()=>{if(n==='a')doc.mute=!doc.mute;else doc.hide[n]=!doc.hide[n]},n)});
  all('[data-lock]').forEach(b=>b.onclick=()=>{let n=b.dataset.lock;mutate(()=>doc.lock[n]=!doc.lock[n])});
  all('.tr').forEach(e=>e.onclick=ev=>{
@@ -2731,7 +2910,11 @@ function timeline(){
      if(result?.error){drag=null;return tell(result.error)}
      mutate(()=>{
       if(result)doc=result.doc;
-      else doc.clips.find(c=>c.id===id).asset=drag.asset;
+      else {
+       const c=doc.clips.find(c=>c.id===id);
+       c.asset=drag.asset;
+       delete c.sourceIn
+      }
       f=result?result.start:Tracks.starts(doc).map.get(id);trackUI.selection=null;keySelection=null
      },'v');drag=null
    }
@@ -2937,7 +3120,7 @@ function exportDoc(){
 }
 function newDoc(newProject,assets,frame){
  toolPanel.reset();keySelection=null;
- stop();draft=true;pool=pool.slice(0,8).concat(assets);doc=newProject;
+ stop();draft=true;thumbnails.clear();pool=pool.slice(0,8).concat(assets);doc=newProject;
  trackUI.selection=null;
  edits.clear();f=clamp(frame,0,span(doc)-1);proposal=null;point=null;mode='edit';zoom=1;$('zoom').value=100;
  prop='scale';tab='media';panel='controls';raw=false;$('filter').value='';closeDlg();render();dock('main')
@@ -2951,14 +3134,17 @@ function help(){
 }
 function bindProjectUI(){
 click('projectMenu',()=>{
- dialog('夏夜漫游','<p>1920 × 1080 · 30 fps · 本地工程<br>打开或重置会替换当前工程，请先保存修改。</p>'+entry('saveJson','Save','保存工程副本')+entry('openJson','FolderOpen','打开工程文件')+entry('restore','RotateCcw','恢复示例工程'));
+ dialog(esc(document.querySelector('#projectMenu b').textContent),'<p>1920 × 1080 · 30 fps · 本地工程<br>打开或重置会替换当前工程，请先保存修改。</p>'+entry('saveJson','Save','保存工程副本')+entry('openJson','FolderOpen','打开工程文件')+entry('restore','RotateCcw','恢复示例工程'));
  click('saveJson',exportDoc);click('openJson',()=>$('load').click());click('restore',()=>{newDoc(seed(),[],270);set('saveState','演示工程')})
 });
 click('export',()=>{
  if(toolPanel.pending)return tell('请先应用工具或按 Esc 取消预览');
  if(proposal)return tell('请先应用或放弃 AI 提案，再导出');
  openMovieDialog();
- click('saveJson',exportDoc);click('png',()=>{
+ click('saveJson',exportDoc);click('png',async()=>{
+  await previewFrames.ready();
+  if($('shade').hidden||movieJob)return;
+  if(!$('frameError').hidden)return tell('当前帧无法读取');
   try{download(canvas.toDataURL(),'RIFT-'+f+'.png')}
   catch(error){
    if(error.name!=='SecurityError')throw error;
@@ -3085,10 +3271,21 @@ function fit(){
  const w=$('monitor').clientWidth-(innerWidth<=880?12:28),h=$('monitor').clientHeight;
  const size=Math.min(w,h*16/9);$('screen').style.width=Math.max(0,size)+'px';$('screen').style.height=Math.max(0,size*9/16)+'px'
 }
+const previewFrames=createPreviewQueue(error=>{
+ stop();set('frameError','无法读取视频帧 · '+error.message);toggle('frameError',true)
+});
 function paint(project=doc,frame=f){
+ const sources=videoSources(project,frame,pool);
+ previewFrames.request(sources,decoded=>{
+  toggle('frameError',false);
+  paintResolved(project,frame,decoded);
+  canvas.dataset.frame=frame
+ },playing)
+}
+function paintResolved(project,frame,decoded){
  const {c:motion}=motionAt(project,frame),w=canvas.width,h=canvas.height;
  const peek=mode==='compare'&&!raw,comparePrev=proposal&&proposal.id===motion.id;
- const layer=(src,plain)=>drawFrame(g,project,frame,pool,src,plain);
+ const layer=(src,plain)=>drawFrame(g,project,frame,pool,src,plain,decoded);
  layer(peek&&comparePrev?patched(motion,proposal):live(motion),raw);
  if(peek){g.save();g.beginPath();g.rect(0,0,w*wipe,h);g.clip();layer(motion,!comparePrev&&!previewClip);g.restore()}
  toggle('leftTag',peek||raw);toggle('rightTag',peek);toggle('wipe',peek);toggle('nosrc',doc.hide.v);
@@ -3104,6 +3301,9 @@ function pointer(el,down,move,end){
 pointer($('wipe'),()=>true,e=>{let r=canvas.getBoundingClientRect();wipe=clamp((e.clientX-r.left)/r.width,.03,.97);paint()});
 function updateTime(){
  toolPanel.syncTime();
+ const jump=$('jumpFrame');
+ jump.max=span(doc)-1;
+ if(document.activeElement!==jump)jump.value=f;
  const code=tc(f);set('now',code);set('total',tc(span(doc)));set('timecode',code);
  const p=$('ph');if(p){p.style.left=f/span(doc)*100+'%';let v=$('viewport'),x=p.offsetLeft;
   if(x<v.scrollLeft||x>=v.scrollLeft+v.clientWidth)v.scrollLeft=Math.max(0,x-v.clientWidth*.25)
@@ -3119,6 +3319,17 @@ function go(frame){
  if($('caption') && document.activeElement!==$('caption'))$('caption').value=titleAt(doc,f);
  updateTime();paint();syncParams()
 }
+$('jumpFrame').onfocus=()=>stop();
+$('jumpFrame').onkeydown=e=>{
+ if(e.key==='Escape'){e.stopPropagation();e.target.value=f;e.target.blur()}
+ if(e.key==='Enter')e.target.blur()
+};
+$('jumpFrame').onchange=e=>{
+ const n=e.target.valueAsNumber;
+ if(Number.isInteger(n)&&n>=0&&n<span(doc)){trackUI.select(null);go(n)}
+ else tell('请输入 0 到 '+(span(doc)-1)+' 之间的整数帧');
+ e.target.value=f
+};
 let animFrame;
 function stop(){playing=false;cancelAnimationFrame(animFrame);Music.stop();icon('play','Play')}
 function play(scope){
@@ -3127,12 +3338,12 @@ function play(scope){
  const p=scope||toolPanel.pending?current():loop?picture():null;
  seqStart=p?p.start:0;seqEnd=p?p.start+p.c.d:span(doc);
  if(scope)go(seqStart);
- playing=true;icon('play','Pause');base=f;Music.play(f,volume(),Tracks.audioStart(doc));ts=performance.now();animFrame=requestAnimationFrame(animate)
+ playing=true;icon('play','Pause');base=f;if(doc.practice!==false)Music.play(f,volume(),Tracks.audioStart(doc));ts=performance.now();animFrame=requestAnimationFrame(animate)
 }
 function animate(t){
  if(!playing)return;let dst=base+Math.floor(Math.max(0,t-ts)*FPS/1000);
  if(dst>=seqEnd){
-  if(loop){ts=t;base=dst=seqStart;Music.play(dst,volume(),Tracks.audioStart(doc))}
+  if(loop){ts=t;base=dst=seqStart;if(doc.practice!==false)Music.play(dst,volume(),Tracks.audioStart(doc))}
   else{stop();go(seqEnd-1);return}
  }
  if(dst!==f)go(dst);animFrame=requestAnimationFrame(animate)
@@ -3154,7 +3365,11 @@ function selectClip(id){
  if(part)return go(Tracks.find(doc,part).start+Math.floor(part.d*.42));
  let a=0;for(let c of doc.clips){if(c.id===id){go(a+Math.floor(c.d*.42));break}a+=c.d}
 }
-function render(){buttons();library();fit();inspect();timeline();paint()}
+function render(){
+ const name=doc.practice===false?pool[doc.clips[0].asset].name:'夏夜漫游';
+ document.querySelector('#projectMenu b').textContent=name;
+ document.title='RIFT · '+name;
+ buttons();library();fit();inspect();timeline();paint()}
 function changeZoom(v){zoom=clamp(v,1,4);$('zoom').value=zoom*100;rangePaint($('zoom'));timeline()}
 function markFrame(){
  mutate(()=>{const mark=Tracks.active(doc,'m',f);if(mark)doc.marks.splice(mark.id,1);else doc.marks.push(f);trackUI.selection=null},'a')

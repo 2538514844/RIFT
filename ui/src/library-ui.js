@@ -43,7 +43,22 @@ function setTitle(s){
   else (active?.source||picture().c).title=s
  },'t'))dock('main')
 }
+function newPicture(asset,id){
+ const source=pool[asset];
+ return {id,asset,d:source.frames||90,keys:{},ease:'smooth',fx:'',title:'',
+  ...(source.kind==='video'?{sourceIn:0}:{})}
+}
+function startWith(asset){
+ if(blocked('v','t','fx','a')||toolPanel.pending)return tell('请先处理预览或解锁轨道');
+ const first=newPicture(asset,1);
+ closeDlg();
+ if(mutate(()=>{
+  doc={schema:'rift-ui/0.5',fps:FPS,clips:[first],marks:[],mute:false,hide:{},lock:{},practice:false};
+  f=0;trackUI.selection=null;keySelection=null;raw=false;mode='edit';panel='controls'
+ },'v')){dock('main');tell('已从这份素材开始剪辑 · 可撤销')}
+}
 function append(asset){
- if(doc.clips.length>=120||span(doc)>17910)return tell('已达到原型的工程上限');
- if(mutate(()=>{f=span(doc);doc.clips.push({id:Tracks.nextId(doc),asset,d:90,keys:{},ease:'smooth',fx:'',title:''})},'v','t','fx'))dock('main')
+ const c=newPicture(asset,Tracks.nextId(doc));
+ if(doc.clips.length>=120||span(doc)+c.d>18000)return tell('工程最多 120 个片段、10 分钟');
+ if(mutate(()=>{f=span(doc);doc.clips.push(c);trackUI.selection=null},'v'))dock('main')
 }

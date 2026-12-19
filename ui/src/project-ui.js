@@ -24,7 +24,7 @@ function exportDoc(){
 }
 function newDoc(newProject,assets,frame){
  toolPanel.reset();keySelection=null;
- stop();draft=true;pool=pool.slice(0,8).concat(assets);doc=newProject;
+ stop();draft=true;thumbnails.clear();pool=pool.slice(0,8).concat(assets);doc=newProject;
  trackUI.selection=null;
  edits.clear();f=clamp(frame,0,span(doc)-1);proposal=null;point=null;mode='edit';zoom=1;$('zoom').value=100;
  prop='scale';tab='media';panel='controls';raw=false;$('filter').value='';closeDlg();render();dock('main')
@@ -38,14 +38,17 @@ function help(){
 }
 function bindProjectUI(){
 click('projectMenu',()=>{
- dialog('夏夜漫游','<p>1920 × 1080 · 30 fps · 本地工程<br>打开或重置会替换当前工程，请先保存修改。</p>'+entry('saveJson','Save','保存工程副本')+entry('openJson','FolderOpen','打开工程文件')+entry('restore','RotateCcw','恢复示例工程'));
+ dialog(esc(document.querySelector('#projectMenu b').textContent),'<p>1920 × 1080 · 30 fps · 本地工程<br>打开或重置会替换当前工程，请先保存修改。</p>'+entry('saveJson','Save','保存工程副本')+entry('openJson','FolderOpen','打开工程文件')+entry('restore','RotateCcw','恢复示例工程'));
  click('saveJson',exportDoc);click('openJson',()=>$('load').click());click('restore',()=>{newDoc(seed(),[],270);set('saveState','演示工程')})
 });
 click('export',()=>{
  if(toolPanel.pending)return tell('请先应用工具或按 Esc 取消预览');
  if(proposal)return tell('请先应用或放弃 AI 提案，再导出');
  openMovieDialog();
- click('saveJson',exportDoc);click('png',()=>{
+ click('saveJson',exportDoc);click('png',async()=>{
+  await previewFrames.ready();
+  if($('shade').hidden||movieJob)return;
+  if(!$('frameError').hidden)return tell('当前帧无法读取');
   try{download(canvas.toDataURL(),'RIFT-'+f+'.png')}
   catch(error){
    if(error.name!=='SecurityError')throw error;

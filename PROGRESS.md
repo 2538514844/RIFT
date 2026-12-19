@@ -1,5 +1,11 @@
 # RIFT 开发进度
 
+## v0.5.2 准确寻帧、上轨与视频缩略图
+
+新增 video.js、thumbnail-ui.js 和 tests/video.e2e.cjs。更新模型、素材卡片、预览与导出、工程读写、时间轴和样式。可从视频开始、追加、分割、输入工程帧号；分割保留原始入点，解码和缩略图以显示时间为准。
+
+node build.mjs、node --test tests/*.test.cjs 32 项、设置 RIFT_FFMPEG 后 node --test --test-concurrency=3 tests/*.e2e.cjs 6 套 Chrome 断网通过。MP4、MOV、WebM 逐项核对帧号、速跳 150 次、播放、缩略图、切点两侧、撤销、重开。回退 v0.5.1。后续处理多轨修剪，真实原声与音乐混合在 0.5.4 交付。
+
 ## v0.5.1 真实素材导入、管理与可携带工程
 
 新增 media.js、media-ui.js、project-file.js 和 tests/{fixtures,browser,media.*}.cjs。更新模型、轨道、工程和素材库界面、离线入口与文档。全片按显示时间校验 30 fps，对 B 帧排序，兼容毫秒量化。解码单双声道音频，保存 .rift 原始字节，重开时重新验证，保留图片 JSON。
