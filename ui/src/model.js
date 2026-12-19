@@ -1,5 +1,6 @@
 /* RIFT interaction model 0.1 · integer frames, [start, end). No IO here. */
 const LayerModel=typeof module!=='undefined'?require('./layers.js'):Layers;
+const CurveModel=typeof module!=='undefined'?require('./curves.js'):Curves;
 const FPS=30, BEAT=15;
 const Tracks=typeof module!=='undefined'?require('./tracks.js'):TrackModel;
 const PARAMS={
@@ -17,13 +18,22 @@ function locate(doc,f){
  const c=doc.clips[doc.clips.length-1];return {c,start:start-c.d,local:c.d-1}
 }
 function at(c,k,f){
- const a=c.keys[k];if(!a||!a.length)return PARAMS[k][3];
- let b=a.findIndex(p=>p[0]>=f);if(b===0)return a[0][1];if(b<0)return a[a.length-1][1];
- let [u,x]=a[b-1],[v,y]=a[b],p=(f-u)/(v-u);return x+(y-x)*(c.ease==='linear'?p:p*p*(3-2*p))
+ const [,lo,hi,initial]=PARAMS[k];
+ return CurveModel.sample(c.keys[k],f,c.ease,initial,lo,hi)
 }
+function sliceKeys(c,start,d){
+ const keys={};
+ for(const [k,points] of Object.entries(c.keys)){
+  const [,lo,hi,initial]=PARAMS[k];
+  if(points.length)keys[k]=CurveModel.slice(points,start,d,c.ease,initial,lo,hi)
+ }
+ return keys
+}
+function extendedKeys(keys){return Object.values(keys).some(a=>a.some(p=>p.length>2))}
 function put(c,k,f,v){
  const points=c.keys[k]||[],op=PARAMS[k];
- c.keys[k]=points.filter(p=>p[0]!==f).concat([[f,clamp(Math.round(v*10)/10,op[1],op[2])]]).sort((a,b)=>a[0]-b[0])
+ const point=points.find(p=>p[0]===f);
+ c.keys[k]=points.filter(p=>p[0]!==f).concat([[f,clamp(Math.round(v*10)/10,op[1],op[2]),...(point?.slice(2)||[])]]).sort((a,b)=>a[0]-b[0])
 }
 function seq(c,k,values){
  c.keys[k]=[];values.forEach((v,i)=>put(c,k,Math.round(i*(c.d-1)/(values.length-1)),v))
@@ -53,14 +63,9 @@ function cutClip(doc,f,id){
  else r=LayerModel.masks.offset(r,local);
  r.id=id;r.d-=local;
  if(c.sourceIn!==undefined)r.sourceIn+=local;
- for(let k of Object.keys(c.keys)){
-   let a=at(c,k,local-1),b=at(c,k,local);
-   r.keys[k]=c.keys[k].filter(x=>x[0]>=local).map(([t,v])=>[t-local,v]);
-   c.keys[k]=c.keys[k].filter(x=>x[0]<local);
-   // When the cut lies beyond every point on one side, the curve already holds its end value.
-   if(c.keys[k].length<5000)put(c,k,local-1,a);
-   if(r.keys[k].length<5000)put(r,k,0,b)
- }
+ r.keys=sliceKeys(c,local,r.d);
+ c.keys=sliceKeys(c,0,local);
+ if(extendedKeys(r.keys)||extendedKeys(c.keys))doc.schema=LayerModel.version;
  Tracks.splitLinks(doc,c.id,r.id,local);
  if(doc.flashes)doc.flashes=doc.flashes.map(e=>e.clipId===id&&e.mask?.follow===c.id?{...e,mask:{...e.mask,follow:id}}:e);
  c.d=local;doc.clips.splice(doc.clips.indexOf(c)+1,0,r);return r
@@ -71,7 +76,7 @@ function suggest(c,query){
  if(/摇|平移|晃|左右/.test(query)){
    k='x';const existing=c.keys.x||[];
    change=/减半|一半|50%/.test(query)? .5 :/轻|收|弱|少|小/.test(query)? .7 :/大|强|猛/.test(query)?1.4:1;
-   if(existing.length>1&&change!==1)next.keys.x=existing.map(([t,v])=>[t,clamp(Math.round(v*change*10)/10,-400,400)]);
+   if(existing.length>1&&change!==1)next.keys.x=existing.map(([t,v,...info])=>[t,clamp(Math.round(v*change*10)/10,-400,400),...info]);
    else seq(next,k,[0,-60*change,46*change,-22*change,0]);
    note='只调整水平位移，保留缩放、旋转和切点。'
  }else if(/推|缩放|拉近|放大|呼吸/.test(query)){
@@ -89,7 +94,7 @@ function suggest(c,query){
 function patched(c,p){return !p||p.id!==c.id?c:{...c,fx:'AI · '+PARAMS[p.k][0],keys:{...c.keys,[p.k]:p.keys}}}
 function validCurve(k,pts,d){
  if(!Object.hasOwn(PARAMS,k)||!Array.isArray(pts)||pts.length>5000)return false;
- return pts.every((p,i)=>Array.isArray(p)&&p.length===2&&Number.isInteger(p[0])&&p[0]>=0&&p[0]<d&&
+ return pts.every((p,i)=>Array.isArray(p)&&CurveModel.valid(p,PARAMS[k][2]-PARAMS[k][1])&&Number.isInteger(p[0])&&p[0]>=0&&p[0]<d&&
   (!i||p[0]>pts[i-1][0])&&Number.isFinite(p[1])&&p[1]>=PARAMS[k][1]&&p[1]<=PARAMS[k][2])
 }
 // Validate JSON before building a project. Unknown media and invalid key orders are rejected.
@@ -128,8 +133,8 @@ function validate(doc,assets){
  }
  function validCurves(c){
   if(!isRecord(c.keys)||!['linear','smooth'].includes(c.ease))return false;
-  return Object.entries(c.keys).every(([k,pts])=>validCurve(k,pts,c.d));
+  return (LayerModel.supports(doc,4)||!Object.values(c.keys).some(a=>Array.isArray(a)&&a.some(p=>p?.length>2)))&&Object.entries(c.keys).every(([k,pts])=>validCurve(k,pts,c.d));
  }
  return span(doc)<=18000&&doc.marks.length<20000&&Tracks.validate(doc,ids,validCurves,validMedia)
 }
-if(typeof module!=='undefined')module.exports={seed,at,put,cutClip,suggest,patched,locate,span,validate,validCurve,tc,PARAMS}
+if(typeof module!=='undefined')module.exports={seed,at,sliceKeys,extendedKeys,put,cutClip,suggest,patched,locate,span,validate,validCurve,tc,PARAMS}

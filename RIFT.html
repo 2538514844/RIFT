@@ -769,6 +769,16 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .move-summary #moveStatus { white-space:normal; overflow-wrap:anywhere }
 .move-summary #localFrame { flex:none }
 .group-review+.tool-actions { margin:4px 0 9px }
+
+.curve-mode,.curve-tools { gap:5px; margin-top:7px; justify-content:space-between }
+.curve-mode select { flex:1; min-width:78px }
+.curve-mode button,.curve-tools button,.curve-mode select,.curve-tools select,.curve-item button { background:var(--surface); height:26px; font-size:11px; padding:0 7px; border-radius:5px }
+.curve-mode .dim { font-size:11px; white-space:nowrap; min-width:46px; text-align:right }
+.curve-tools button { flex:1 }
+.curve-item { margin:8px 0 }
+.curve-item button:first-child { flex:1; justify-content:flex-start; text-overflow:ellipsis; overflow:hidden }
+.curve-mode button.on { color:var(--a); background:#24403e }
+.graph circle[data-h] { cursor:crosshair }
 </style>
 </head>
 <body>
@@ -1092,9 +1102,10 @@ if(typeof module!=='undefined')module.exports=LaneModel;
 // Scene coordinates use project pixels, with (0, 0) at the centre of a 1920 × 1080 frame.
 const Geometry=(()=>{
  const width=1920,height=1080;
- const limits={x:[-3840,3840],y:[-2160,2160],scale:[1,500],rot:[-180,180],opacity:[0,100]};
+ const anchors={anchorX:[-3840,3840],anchorY:[-2160,2160]};
+ const limits={...anchors,x:[-3840,3840],y:[-2160,2160],scale:[1,500],rot:[-180,180],opacity:[0,100]};
  const defaults={x:0,y:0,scale:100,rot:0,opacity:100};
- const pipLimits={x:[0,100],y:[0,100],size:[5,100],rot:limits.rot,opacity:limits.opacity};
+ const pipLimits={...anchors,x:[0,100],y:[0,100],size:[5,100],rot:limits.rot,opacity:limits.opacity};
  const pip={x:94,y:94,size:32,opacity:100};
  const pose=(source,lane)=>lane==='ov'?{...pip,...source.box}:
   {...defaults,...(lane==='t'?source.titlePose:source.pose)};
@@ -1142,6 +1153,12 @@ const Geometry=(()=>{
    Math.min(width/(w*a+h*b),height/(h*a+w*b));
   return clamp((cover?Math.ceil:Math.floor)(scale*1000+(cover?-1:1)*1e-8)/10,limits.scale)
  }
+ function anchored(rect,factor){
+  const ax=rect.anchorX||0,ay=rect.anchorY||0;
+  if(!ax&&!ay)return rect;
+  const offset=point(rect,-ax*factor,-ay*factor);
+  return {...rect,x:offset.x+ax,y:offset.y+ay}
+ }
  function picture(asset,clip,movement=defaults,plain=false){
   const p=plain?defaults:pose(clip,'v'),m=plain?defaults:movement;
   const {w,h}=base(asset,asset.kind!=='video');
@@ -1150,16 +1167,16 @@ const Geometry=(()=>{
    opacity:p.opacity*m.opacity/100};
   // Keep the horizon of the original photographs at its historical position.
   const bias=asset.kind==='video'||clip.asset>=8?0:clip.asset===5 ? .18 : .01;
-  return {...rect,...point(rect,0,(height-h)*factor*bias)}
+  return anchored({...rect,...point(rect,0,(height-h)*factor*bias)},factor)
  }
  function overlay(asset,clip){
   if(clip.pose)return picture(asset,clip);
   const p=pose(clip,'ov'),b=base(asset,false),w=b.w*p.size/100,h=b.h*p.size/100;
-  return {...p,x:(width-w)*(p.x-50)/100,y:(height-h)*(p.y-50)/100,w,h,rot:p.rot||0}
+  return anchored({...p,x:(width-w)*(p.x-50)/100,y:(height-h)*(p.y-50)/100,w,h,rot:p.rot||0},p.size/100)
  }
  function title(source,textWidth){
   const p=pose(source,'t');
-  return {...p,w:Math.min(width*.83,textWidth)*p.scale/100,h:105*p.scale/100}
+  return anchored({...p,w:Math.min(width*.83,textWidth)*p.scale/100,h:105*p.scale/100},p.scale/100)
  }
  function corners(box){
   return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>point(box,x*box.w/2,y*box.h/2))
@@ -1256,7 +1273,7 @@ const Layers=(()=>{
  const lanes=typeof module!=='undefined'?require('./lanes.js'):LaneModel;
  const geometry=typeof module!=='undefined'?require('./geometry.js'):Geometry;
  const masks=typeof module!=='undefined'?require('./mask.js'):MaskModel;
- const versions=['rift-ui/0.5','rift-ui/0.5.8','rift-ui/0.5.9','rift-ui/0.5.10'];
+ const versions=['rift-ui/0.5','rift-ui/0.5.8','rift-ui/0.5.9','rift-ui/0.5.10','rift-ui/0.6-edit'];
  const version=versions.at(-1),supports=(doc,n)=>versions.indexOf(doc.schema)>=n;
  const modern=doc=>supports(doc,0);
  const mediaSchema=doc=>modern(doc)?doc.schema:'rift-ui/0.5';
@@ -1269,6 +1286,7 @@ const Layers=(()=>{
   return c.box===undefined||lanes.isOverlay(c.lane)&&geometry.valid(c.box,'ov')
  }
  function validPlacement(doc,c){
+  if(!supports(doc,4)&&[c.pose,c.titlePose,c.box].some(p=>p&&(p.anchorX!==undefined||p.anchorY!==undefined)))return false;
   if(c.pose!==undefined&&(!supports(doc,1)||c.lane&&(!supports(doc,3)||!lanes.isOverlay(c.lane)||c.box!==undefined)||!geometry.valid(c.pose,'v')))return false;
   if(c.titlePose!==undefined&&(!supports(doc,1)||!c.title||(c.lane&&!lanes.isTitle(c.lane))||!geometry.valid(c.titlePose,'t')))return false;
   if(c.box!==undefined&&(!validBox(c)||!supports(doc,1)&&
@@ -1591,8 +1609,152 @@ if(typeof module!=='undefined')module.exports=TrackModel;
 
 </script>
 <script>
+// A point may carry [frame, value, {mode, in, out, linked}]. Time handles are
+// fractions of their adjacent span. Value handles are offsets in property units.
+const Curves=(()=>{
+ const modes={linear:'线性',hold:'保持',in:'缓入',out:'缓出',smooth:'缓入缓出',over:'过冲',back:'回弹',bezier:'贝塞尔'};
+ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+ const mix=(a,b,t)=>a+(b-a)*t;
+ const lerp=(a,b,t)=>[mix(a[0],b[0],t),mix(a[1],b[1],t)];
+ const presets={
+  linear:[1/3,1/3,2/3,2/3],smooth:[1/3,0,2/3,1],
+  in:[.42,0,1,1],out:[0,0,.58,1],over:[.25,.84,.48,1.56],back:[.32,-.65,.62,1.68]
+ };
+ function valid(p,range){
+  if(p.length===2)return true;
+  const meta=p[2];
+  return p.length===3&&!!meta&&typeof meta==='object'&&!Array.isArray(meta)&&
+   Object.entries(meta).every(([k,v])=>{
+    if(k==='mode')return typeof v==='string'&&Object.hasOwn(modes,v);
+    if(k==='linked')return typeof v==='boolean';
+    return (k==='in'||k==='out')&&Array.isArray(v)&&v.length===2&&v.every(Number.isFinite)&&v[0]>=0&&v[0]<=1&&Math.abs(v[1])<=range+1e-8
+   })
+ }
+ function controls(a,b,ease,lo,hi){
+  const mode=a[2]?.mode||ease,delta=b[1]-a[1],dt=b[0]-a[0];
+  const [u,p,v,q]=presets[mode]||presets.smooth;
+  const custom=mode==='bezier';
+  const [x,y]=custom&&a[2]?.out||[u,p*delta];
+  const [z,w]=custom&&b[2]?.in||[1-v,(q-1)*delta];
+  return [[a[0],a[1]],[a[0]+x*dt,clamp(a[1]+y,lo,hi)],[b[0]-z*dt,clamp(b[1]+w,lo,hi)],[b[0],b[1]]]
+ }
+ // Solve Bx(t) for a monotone cubic, including flat tangents and crossed handles.
+ function parameter(c,f){
+  const x=(f-c[0][0])/(c[3][0]-c[0][0]);
+  if(x<=0||x>=1)return clamp(x,0,1);
+  const u=(c[1][0]-c[0][0])/(c[3][0]-c[0][0]),v=(c[2][0]-c[0][0])/(c[3][0]-c[0][0]);
+  let l=0,h=1,t=x;
+  for(let i=0;i<48;i++){
+   const s=1-t,d=3*s*t*(s*u+t*v)+t*t*t-x;
+   if(d===0)return t;
+   if(d<0)l=t;else h=t;
+   t=(l+h)/2
+  }
+  return t
+ }
+ function split(c,t){
+  const p=lerp(c[0],c[1],t),q=lerp(c[1],c[2],t),r=lerp(c[2],c[3],t);
+  const s=lerp(p,q,t),u=lerp(q,r,t),m=lerp(s,u,t);
+  return [[c[0],p,s,m],[m,u,r,c[3]]]
+ }
+ function sample(points,f,ease,initial,lo,hi){
+  if(!points?.length)return initial;
+  if(f<=points[0][0])return points[0][1];
+  if(f>=points.at(-1)[0])return points.at(-1)[1];
+  let i=0,j=points.length-1;
+  while(j-i>1){const m=(i+j)>>1;if(points[m][0]<=f)i=m;else j=m}
+  const a=points[i],b=points[j],mode=a[2]?.mode||ease;
+  if(f===a[0]||mode==='hold')return a[1];
+  const t=(f-a[0])/(b[0]-a[0]);
+  if(mode==='linear'||mode==='smooth')return mix(a[1],b[1],mode==='linear'?t:t*t*(3-2*t));
+  const c=controls(a,b,ease,lo,hi),u=parameter(c,f),v=1-u;
+  return clamp(v*v*v*a[1]+3*v*u*(v*c[1][1]+u*c[2][1])+u*u*u*b[1],lo,hi)
+ }
+ function meta(p){return p[2]??={}}
+ function set(points,i,mode){
+  const a=points[i],b=points[i+1];
+  meta(a).mode=mode;
+  if(mode!=='bezier'){delete a[2].out;if(b?.[2])delete b[2].in}
+ }
+ // Write both controls when converting a preset to manual editing.
+ function assign(a,b,c){
+  const d=b[0]-a[0];
+  Object.assign(meta(a),{mode:'bezier',out:[clamp((c[1][0]-a[0])/d,0,1),c[1][1]-a[1]]});
+  meta(b).in=[clamp((b[0]-c[2][0])/d,0,1),c[2][1]-b[1]]
+ }
+ function handle(points,i,side,time,value,ease,lo,hi){
+  const pivot=points[i],right=side==='out';
+  const write=(out,x,y)=>{
+   const j=out?i:i-1,a=points[j],b=points[j+1];
+   if(!a||!b)return;
+   const c=controls(a,b,ease,lo,hi);
+   c[out?1:2]=[clamp(x,a[0],b[0]),clamp(y,lo,hi)];
+   assign(a,b,c)
+  };
+  write(right,time,value);
+  if(pivot[2]?.linked){
+   const h=pivot[2][side],dt=h[0]*Math.abs(points[i+(right?1:-1)][0]-pivot[0]);
+   const other=points[i+(right?-1:1)];
+   if(!other)return;
+   const dx=Math.min(Math.abs(other[0]-pivot[0]),dt);
+   const ratio=dt?dx/dt:1;
+   write(!right,pivot[0]+(right?-dx:dx),pivot[1]-h[1]*ratio)
+  }
+ }
+ // Rebase a time interval without re-easing its end points. Only boundary segments
+ // need subdivision. Full interior segments retain their original modes.
+ function slice(points,start,d,ease,initial,lo,hi){
+  if(!points?.length)return [];
+  const end=start+d-1;
+  const times=points.filter(p=>p[0]>=start&&p[0]<=end).map(p=>p[0]);
+  if(start>points[0][0]&&times[0]!==start)times.unshift(start);
+  if(end<points.at(-1)[0]&&times.at(-1)!==end)times.push(end);
+  let i=0;
+  const result=[];
+  for(const time of times){
+   while(points[i+1]?.[0]<=time)i++;
+   const p=points[i],prior=result.at(-1);
+   const next=p[0]===time?structuredClone(p):[time,sample(points,time,ease,initial,lo,hi)];
+   if(prior){
+    const j=time===p[0]?i-1:i,a=points[j],b=points[j+1];
+    if(a&&b&&(prior[0]!==a[0]||time!==b[0])){
+     const mode=a[2]?.mode||ease;
+     if(mode==='hold'||mode==='linear')meta(prior).mode=mode;
+     else{
+      let c=controls(a,b,ease,lo,hi);
+      if(time<b[0])c=split(c,parameter(c,time))[0];
+      if(prior[0]>a[0])c=split(c,parameter(c,prior[0]))[1];
+      assign(prior,next,c)
+     }
+    }
+   }
+   result.push(next)
+  }
+  for(const p of result)p[0]-=start;
+  return result
+ }
+ // Move a selection by a common amount. Neighbours constrain the entire set.
+ function move(points,selected,dt,dv,d,lo,hi){
+  const indices=new Set(selected);
+  let minT=-d,maxT=d,minV=lo-hi,maxV=hi-lo;
+  for(const i of indices){
+   const [t,v]=points[i];
+   if(!indices.has(i-1))minT=Math.max(minT,(points[i-1]?.[0]??-1)+1-t);
+   if(!indices.has(i+1))maxT=Math.min(maxT,(points[i+1]?.[0]??d)-1-t);
+   minV=Math.max(minV,lo-v);maxV=Math.min(maxV,hi-v)
+  }
+  dt=clamp(Math.round(dt),minT,maxT);dv=clamp(Math.round(dv*10)/10,minV,maxV);
+  return points.map((p,i)=>indices.has(i)?[p[0]+dt,clamp(p[1]+dv,lo,hi),...p.slice(2)]:p)
+ }
+ return {move,modes,controls,sample,valid,set,assign,handle,slice}
+})();
+if(typeof module!=='undefined')module.exports=Curves;
+
+</script>
+<script>
 /* RIFT interaction model 0.1 · integer frames, [start, end). No IO here. */
 const LayerModel=typeof module!=='undefined'?require('./layers.js'):Layers;
+const CurveModel=typeof module!=='undefined'?require('./curves.js'):Curves;
 const FPS=30, BEAT=15;
 const Tracks=typeof module!=='undefined'?require('./tracks.js'):TrackModel;
 const PARAMS={
@@ -1610,13 +1772,22 @@ function locate(doc,f){
  const c=doc.clips[doc.clips.length-1];return {c,start:start-c.d,local:c.d-1}
 }
 function at(c,k,f){
- const a=c.keys[k];if(!a||!a.length)return PARAMS[k][3];
- let b=a.findIndex(p=>p[0]>=f);if(b===0)return a[0][1];if(b<0)return a[a.length-1][1];
- let [u,x]=a[b-1],[v,y]=a[b],p=(f-u)/(v-u);return x+(y-x)*(c.ease==='linear'?p:p*p*(3-2*p))
+ const [,lo,hi,initial]=PARAMS[k];
+ return CurveModel.sample(c.keys[k],f,c.ease,initial,lo,hi)
 }
+function sliceKeys(c,start,d){
+ const keys={};
+ for(const [k,points] of Object.entries(c.keys)){
+  const [,lo,hi,initial]=PARAMS[k];
+  if(points.length)keys[k]=CurveModel.slice(points,start,d,c.ease,initial,lo,hi)
+ }
+ return keys
+}
+function extendedKeys(keys){return Object.values(keys).some(a=>a.some(p=>p.length>2))}
 function put(c,k,f,v){
  const points=c.keys[k]||[],op=PARAMS[k];
- c.keys[k]=points.filter(p=>p[0]!==f).concat([[f,clamp(Math.round(v*10)/10,op[1],op[2])]]).sort((a,b)=>a[0]-b[0])
+ const point=points.find(p=>p[0]===f);
+ c.keys[k]=points.filter(p=>p[0]!==f).concat([[f,clamp(Math.round(v*10)/10,op[1],op[2]),...(point?.slice(2)||[])]]).sort((a,b)=>a[0]-b[0])
 }
 function seq(c,k,values){
  c.keys[k]=[];values.forEach((v,i)=>put(c,k,Math.round(i*(c.d-1)/(values.length-1)),v))
@@ -1646,14 +1817,9 @@ function cutClip(doc,f,id){
  else r=LayerModel.masks.offset(r,local);
  r.id=id;r.d-=local;
  if(c.sourceIn!==undefined)r.sourceIn+=local;
- for(let k of Object.keys(c.keys)){
-   let a=at(c,k,local-1),b=at(c,k,local);
-   r.keys[k]=c.keys[k].filter(x=>x[0]>=local).map(([t,v])=>[t-local,v]);
-   c.keys[k]=c.keys[k].filter(x=>x[0]<local);
-   // When the cut lies beyond every point on one side, the curve already holds its end value.
-   if(c.keys[k].length<5000)put(c,k,local-1,a);
-   if(r.keys[k].length<5000)put(r,k,0,b)
- }
+ r.keys=sliceKeys(c,local,r.d);
+ c.keys=sliceKeys(c,0,local);
+ if(extendedKeys(r.keys)||extendedKeys(c.keys))doc.schema=LayerModel.version;
  Tracks.splitLinks(doc,c.id,r.id,local);
  if(doc.flashes)doc.flashes=doc.flashes.map(e=>e.clipId===id&&e.mask?.follow===c.id?{...e,mask:{...e.mask,follow:id}}:e);
  c.d=local;doc.clips.splice(doc.clips.indexOf(c)+1,0,r);return r
@@ -1664,7 +1830,7 @@ function suggest(c,query){
  if(/摇|平移|晃|左右/.test(query)){
    k='x';const existing=c.keys.x||[];
    change=/减半|一半|50%/.test(query)? .5 :/轻|收|弱|少|小/.test(query)? .7 :/大|强|猛/.test(query)?1.4:1;
-   if(existing.length>1&&change!==1)next.keys.x=existing.map(([t,v])=>[t,clamp(Math.round(v*change*10)/10,-400,400)]);
+   if(existing.length>1&&change!==1)next.keys.x=existing.map(([t,v,...info])=>[t,clamp(Math.round(v*change*10)/10,-400,400),...info]);
    else seq(next,k,[0,-60*change,46*change,-22*change,0]);
    note='只调整水平位移，保留缩放、旋转和切点。'
  }else if(/推|缩放|拉近|放大|呼吸/.test(query)){
@@ -1682,7 +1848,7 @@ function suggest(c,query){
 function patched(c,p){return !p||p.id!==c.id?c:{...c,fx:'AI · '+PARAMS[p.k][0],keys:{...c.keys,[p.k]:p.keys}}}
 function validCurve(k,pts,d){
  if(!Object.hasOwn(PARAMS,k)||!Array.isArray(pts)||pts.length>5000)return false;
- return pts.every((p,i)=>Array.isArray(p)&&p.length===2&&Number.isInteger(p[0])&&p[0]>=0&&p[0]<d&&
+ return pts.every((p,i)=>Array.isArray(p)&&CurveModel.valid(p,PARAMS[k][2]-PARAMS[k][1])&&Number.isInteger(p[0])&&p[0]>=0&&p[0]<d&&
   (!i||p[0]>pts[i-1][0])&&Number.isFinite(p[1])&&p[1]>=PARAMS[k][1]&&p[1]<=PARAMS[k][2])
 }
 // Validate JSON before building a project. Unknown media and invalid key orders are rejected.
@@ -1721,11 +1887,11 @@ function validate(doc,assets){
  }
  function validCurves(c){
   if(!isRecord(c.keys)||!['linear','smooth'].includes(c.ease))return false;
-  return Object.entries(c.keys).every(([k,pts])=>validCurve(k,pts,c.d));
+  return (LayerModel.supports(doc,4)||!Object.values(c.keys).some(a=>Array.isArray(a)&&a.some(p=>p?.length>2)))&&Object.entries(c.keys).every(([k,pts])=>validCurve(k,pts,c.d));
  }
  return span(doc)<=18000&&doc.marks.length<20000&&Tracks.validate(doc,ids,validCurves,validMedia)
 }
-if(typeof module!=='undefined')module.exports={seed,at,put,cutClip,suggest,patched,locate,span,validate,validCurve,tc,PARAMS}
+if(typeof module!=='undefined')module.exports={seed,at,sliceKeys,extendedKeys,put,cutClip,suggest,patched,locate,span,validate,validCurve,tc,PARAMS}
 
 </script>
 <script>
@@ -1874,7 +2040,7 @@ const Keyframes = {
       const times = moved[axis] = [];
       const points = [];
       let previous = -1;
-      for (const [time, value] of source.keys[axis] || []) {
+      for (const [time, value,...info] of source.keys[axis] || []) {
         let next = time;
         if (time >= start && time < end && (!selected || selected.has(time))) {
           next += delta;
@@ -1884,7 +2050,7 @@ const Keyframes = {
         // 同轴所有选中点等距移动。顺序改变意味着撞上或越过了未选点。
         if (next <= previous) return {error:'不能碰到或越过同一曲线的未选点'};
         previous = next;
-        points.push([next, value]);
+        points.push([next,value,...info]);
       }
       if (selected && times.length !== frames[axis].length) return {error:'请重新选择关键帧'};
       if (times.length) keys[axis] = points;
@@ -2195,7 +2361,7 @@ const ToolRuntime=(()=>{
    const selected=new Set(before),changed=new Set(after);
    const keep=original.filter(([f])=>!selected.has(f)),rest=next.filter(([f])=>!changed.has(f));
    if(rest.length!==next.length-after.length||keep.length!==rest.length||
-     keep.some(([f,v],i)=>f!==rest[i][0]||v!==rest[i][1]))return false
+     keep.some((p,i)=>JSON.stringify(p)!==JSON.stringify(rest[i])))return false
   }
   return true
  }
@@ -4731,23 +4897,12 @@ if(typeof module!=='undefined')module.exports=createHistory;
 const EditModel=(()=>{
  const layers=typeof module!=='undefined'?require('./layers.js'):Layers;
  const T=typeof module!=='undefined'?require('./tracks.js'):Tracks;
- const model=typeof module!=='undefined'?require('./model.js'):{at,span};
+ const model=typeof module!=='undefined'?require('./model.js'):{at,span,sliceKeys,extendedKeys};
  const error=message=>({error:message});
  function item(doc,ref){
   if(ref?.lane!=='v')return T.find(doc,ref);
   const c=doc.clips.find(c=>c.id===ref.id);
   if(c)return {...ref,source:c,d:c.d,start:T.starts(doc).map.get(c.id)}
- }
- function curves(c,left,d){
-  const keys={};
-  for(const [k,points] of Object.entries(c.keys)){
-   if(!points.length)continue;
-   const pts=points.filter(([t])=>t>=left&&t<left+d).map(([t,v])=>[t-left,v]);
-   if(left>points[0][0]&&pts[0]?.[0]!==0)pts.unshift([0,model.at(c,k,left)]);
-   if(left+d-1<points.at(-1)[0]&&pts.at(-1)?.[0]!==d-1)pts.push([d-1,model.at(c,k,left+d-1)]);
-   keys[k]=pts
-  }
-  return keys
  }
  function finish(doc,ref){
   const issue=T.conflict(doc);
@@ -4773,7 +4928,8 @@ const EditModel=(()=>{
    }
   }
   if((main||p.lane==='fx')&&source.keys){
-   clip.keys=curves(source,left,d);
+   clip.keys=model.sliceKeys(source,left,d);
+   if(model.extendedKeys(clip.keys))next.schema=layers.version;
    if(Object.values(clip.keys).some(a=>a.length>5000))return error('关键帧过多，请先减少选点')
   }
   if(main){
@@ -4794,7 +4950,7 @@ const EditModel=(()=>{
    const clear=p.lane==='t'?T.withoutTitle(source):{...source,keys:{},fx:'',ease:'smooth'};
    next.clips=doc.clips.map(c=>c===source?clear:c);
    next.parts=[...(doc.parts||[]),{id,bind:p.bind,start:left,lane:p.lane,d,...content}];
-   if(doc.schema==='rift-ui/0.1')next.schema='rift-ui/0.3.1';
+   if(next.schema==='rift-ui/0.1')next.schema='rift-ui/0.3.1';
    if(p.lane==='fx')layers.masks.relink(next,p.id,id);
    return finish(next,{id,lane:p.lane})
   }else{
@@ -5507,7 +5663,7 @@ const Placement=(()=>{
   return '<div class="block placement" data-target="'+lane+'"><div class="row bt"><h3>'+title+'变换</h3><div class="row mini-actions">'+
    action('copyPose','复制变换','Copy')+action('pastePose','粘贴变换','Paste')+
    action(id+'Reset','重置'+title+'变换','RotateCcw')+'</div></div>'+
-   position+slider(overlay?'size':'scale','缩放','%')+slider('rot','旋转','°')+slider('opacity','不透明度','%')+
+   position+'<div class="param" title="相对原始中心的像素，旋转与缩放共用"><label>锚点</label><div class="kv">'+number('anchorX','锚点 X',' X')+number('anchorY','锚点 Y',' Y')+'</div></div>'+slider(overlay?'size':'scale','缩放','%')+slider('rot','旋转','°')+slider('opacity','不透明度','%')+
    '<div class="row pose-actions">'+action('rotate90','顺时针旋转 90°','Rotate90')+action('flipX','水平翻转','FlipX')+action('flipY','垂直翻转','FlipY')+
    (lane==='v'?'<button id="aspectFit"'+disabled+'>适应</button><button id="aspectFill"'+disabled+'>铺满</button>':
     lane==='t'?'<label>颜色 <input id="titleColor" type="color" aria-label="文字颜色"'+disabled+'></label>':'')+
@@ -5984,7 +6140,10 @@ function createCanvasUI(){
   const overlay=Placement.type(p)==='ov',spec=overlay?Geometry.pipLimits:Geometry.limits;
   const setValue=(key,value)=>next[key]=Geometry.clamp(Geometry.round(value),spec[key]);
   if(handle){
-   const x=point.x-b.x,y=point.y-b.y;
+   const factor=overlay?old.size/100:(old.scale||100)/100*
+    (p.lane==='v'&&!doc.hide.fx?motionValues(sel(),current().local).scale/100:1);
+   const pivot=p.matte?b:Geometry.point(b,(old.anchorX||0)*factor,(old.anchorY||0)*factor);
+   const x=point.x-pivot.x,y=point.y-pivot.y;
    if(handle==='rotate'){
     let a=(old.rot||0)+(b.sign||1)*(Math.atan2(y+dy,x+dx)-Math.atan2(y,x))*180/Math.PI;
     if(e.shiftKey)a=15*Math.round(a/15);
@@ -5997,7 +6156,7 @@ function createCanvasUI(){
     if(!p.matte&&overlay){
      for(const [axis,dim,base] of [['x','w',1920],['y','h',1080]]){
       const size=b[dim]*next.size/old.size;
-      if(base-size>1)setValue(axis,50+b[axis]*100/(base-size))
+      if(base-size>1)setValue(axis,50+(old[axis]-50)*(base-b[dim])/(base-size))
      }
     }
    }
@@ -6060,9 +6219,141 @@ function createCanvasUI(){
 
 </script>
 <script>
+// Only curve coordinates and interpolation data enter the local library.
+const CurvePresets=(()=>{
+ const key='rift.curves/1';
+ let clipboard,items=[];
+ function valid(item){
+  return item?.schema==='rift-curve/1'&&['axis','segment'].includes(item.scope)&&
+   typeof item.axis==='string'&&Object.hasOwn(PARAMS,item.axis)&&['linear','smooth'].includes(item.ease)&&
+   Number.isInteger(item.d)&&item.d>=3&&item.d<=18000&&validCurve(item.axis,item.points,item.d)&&
+   item.points.length>0&&(item.scope==='axis'||item.points.length===2)&&
+   typeof item.name==='string'&&item.name.length<=28
+ }
+ function bind(){
+  try{
+   const stored=JSON.parse(localStorage.getItem(key));
+   if(Array.isArray(stored))items=stored.slice(0,40).filter(valid)
+  }catch{}
+  const capture=()=>{
+   const c=sel(),scope=$('curveScope').value,points=c.keys[prop],i=CurveUI.active().segment;
+   if(!points?.length||scope==='segment'&&i<0)return tell('请先添加关键帧，单段曲线需要两个点');
+   return {schema:'rift-curve/1',scope,axis:prop,ease:c.ease,d:c.d,name:PARAMS[prop][0]+' · '+(scope==='axis'?'整条':'单段'),
+    points:structuredClone(scope==='axis'?points:points.slice(i,i+2))}
+  };
+  const paste=item=>{
+   if(!valid(item))return tell('请先复制曲线');
+   const c=sel(),points=structuredClone(c.keys[prop]||[]);
+   const [,lo,hi]=PARAMS[prop],q=structuredClone(item.points);
+   if(item.scope==='axis'){
+    if(item.axis!==prop)return tell('整条曲线请粘贴到相同属性，跨属性可复制单段');
+    for(const p of q){
+     p[0]=Math.round(p[0]*(c.d-1)/(item.d-1));
+     if(!p[2]?.mode&&item.ease!==c.ease)(p[2]??={}).mode=item.ease
+    }
+    if(!validCurve(prop,q,c.d))return tell('片段太短，缩放时间后会有点重叠');
+    return CurveUI.commit(q)
+   }
+   const i=CurveUI.active().segment;
+   if(i<0)return tell('请先选择两个点之间的曲线');
+   const a=points[i],b=points[i+1],mode=q[0][2]?.mode||item.ease;
+   if(mode==='bezier'){
+    const [,l,h]=PARAMS[item.axis],orig=Curves.controls(q[0],q[1],item.ease,l,h);
+    const dt=(b[0]-a[0])/(q[1][0]-q[0][0]),dv=q[1][1]-q[0][1];
+    const factor=dv?(b[1]-a[1])/dv:(hi-lo)/(h-l);
+    const mapped=orig.map(([x,y])=>[a[0]+(x-q[0][0])*dt,clamp(a[1]+(y-q[0][1])*factor,lo,hi)]);
+    Curves.assign(a,b,mapped)
+   }else Curves.set(points,i,mode);
+   CurveUI.commit(points)
+  };
+  click('curveCopy',()=>{
+   const item=capture();
+   if(item){clipboard=item;tell('已复制'+item.name)}
+  });
+  click('curvePaste',()=>paste(clipboard));
+  function store(next){
+   items=next;
+   try{localStorage.setItem(key,JSON.stringify(items));tell('曲线预设已更新')}
+   catch{tell('无法写入本机存储，预设仅本次可用')}
+  }
+  function show(){
+   dialog('曲线预设','<div class="row lane-name"><input id="curveName" aria-label="预设名" placeholder="输入名称" maxlength="28"><button class="subbtn" id="curveSave">保存当前</button></div>'+
+    '<p>保存范围取决于面板的「单段 / 整条」。整条曲线按片长缩放，覆盖当前属性。</p>'+
+    items.map((item,i)=>'<div class="row curve-item"><button data-curve="'+i+'">'+esc(item.name)+'</button><span class="dim">'+PARAMS[item.axis][0]+' · '+(item.scope==='axis'?'整条':'单段')+'</span><button aria-label="删除预设" data-forget="'+i+'">'+ico('Trash2')+'</button></div>').join(''));
+   click('curveSave',()=>{
+    const item=capture();if(!item)return;
+    item.name=$('curveName').value.trim()||item.name;
+    const rest=items.filter(v=>v.name!==item.name);
+    if(rest.length>=40)return tell('已经有 40 个预设，请先删除一个');
+    store([item,...rest]);closeDlg()
+   });
+   all('[data-curve]').forEach(el=>el.onclick=()=>{closeDlg();paste(items[el.dataset.curve])});
+   all('[data-forget]').forEach(el=>el.onclick=()=>{store(items.filter((_,i)=>i!==+el.dataset.forget));show()})
+  }
+  click('curveLibrary',show)
+ }
+ return {bind}
+})();
+
+</script>
+<script>
 // A manual motion edit is visible while dragging, but is not a project change until release.
 const CurveUI=(()=>{
- let gesture=null;
+ let gesture=null,selection=null;
+ function active(){
+  const {c,local}=current(),points=c.keys[prop]||[];
+  const explicit=selection?.points===points;
+  const pivot=explicit?selection.pivot:Math.max(0,points.findLastIndex(p=>p[0]<=local));
+  const indices=explicit?selection.indices:points.length?[pivot]:[];
+  return {pivot,indices,segment:points.length>=2?Math.min(points.length-2,pivot):-1}
+ }
+ function commit(points,frame=f){
+  const c=sel();
+  if(!validCurve(prop,points,c.d)||cannotAdd('fx'))return tell('请检查曲线范围和点数');
+  if(JSON.stringify(c.keys[prop])===JSON.stringify(points))return;
+  const before=active();
+  mutate(()=>{
+   doc.schema=Layers.version;c.keys[prop]=points;c.fx||='自定变换';f=frame;
+   if(selection&&before.indices.every(i=>i<points.length))selection={...before,points}
+  },'fx')
+ }
+ function markup(){
+  return '<div class="row curve-mode"><select id="segmentMode" aria-label="本段插值">'+
+   Object.entries(Curves.modes).map(([v,s])=>'<option value="'+v+'">'+s+'</option>').join('')+
+   '</select><button id="linkHandles" title="联动时保持两侧切线同向，断开后独立调节"></button><span class="dim" id="curveCount"></span></div>'+
+   '<div class="row curve-tools"><select id="curveScope" aria-label="复制范围"><option value="segment">单段</option><option value="axis">整条</option></select>'+
+   '<button id="curveCopy">复制</button><button id="curvePaste">粘贴</button><button id="curveLibrary">预设</button></div>'
+ }
+ function sync(){
+  if(!$('segmentMode'))return;
+  const {indices,pivot,segment}=active(),c=live(sel()),a=c.keys[prop]||[];
+  const linked=a[pivot]?.[2]?.linked;
+  const mode=a[segment]?.[2]?.mode||c.ease;
+  $('segmentMode').disabled=segment<0;
+  $('segmentMode').value=mode;
+  $('linkHandles').disabled=!pivot||pivot===a.length-1;
+  $('linkHandles').setAttribute('aria-pressed',String(!!linked));
+  on($('linkHandles'),linked);set('linkHandles',linked?'已联动':'已断开');
+  for(const k of ['smooth','linear'])on($(k),mode===k);
+  set('curveCount',indices.length>1?indices.length+' 点':segment<0?'至少两点':'第 '+(segment+1)+' 段')
+ }
+ function handles(points,x,y){
+  const {indices,pivot,segment}=active(),[,lo,hi]=PARAMS[prop];
+  let svg='';
+  for(const i of new Set([segment,pivot-1])){
+   const a=points[i],b=points[i+1];
+   if(!a||!b)continue;
+   const mode=a[2]?.mode||sel().ease;
+   if(mode==='hold')continue;
+   const c=Curves.controls(a,b,sel().ease,lo,hi);
+   for(const [side,j,p,q] of [['out',i,a,c[1]],['in',i+1,b,c[2]]]){
+    if(i!==segment&&j!==pivot)continue;
+    svg+='<path d="M'+x(p[0])+' '+y(p[1])+' L'+x(q[0])+' '+y(q[1])+'" stroke="#baa3f6" stroke-width="1.25"/>'+
+     '<circle data-h="'+side+'" data-index="'+j+'" r="4" cx="'+x(q[0])+'" cy="'+y(q[1])+'" fill="#baa3f6" stroke="#181a1f"><title>'+(side==='in'?'左':'右')+'手柄 · 拖动自定义</title></circle>'
+   }
+  }
+  return {svg,selected:new Set(indices)}
+ }
  function begin(el,event,axis,point){
   if(gesture||event.button!==0||blocked('fx')||cannotAdd('fx'))return false;
   stop();
@@ -6086,7 +6377,11 @@ const CurveUI=(()=>{
   if(commit&&doc===project&&source===sel()&&clip&&
     JSON.stringify(source.keys[axis])!==JSON.stringify(clip.keys[axis])){
    if(clip.keys[axis].length>5000)tell('单条曲线最多 5000 个点');
-   else if(mutate(()=>{Object.assign(source,clip);f=nextFrame},'fx'))return
+   else if(mutate(()=>{
+    if(extendedKeys(clip.keys))doc.schema=Layers.version;
+    if(selection?.points===source.keys[axis])selection.points=clip.keys[axis];
+    Object.assign(source,clip);f=nextFrame
+   },'fx'))return
   }
   updateTime();syncParams();graph();paint()
  }
@@ -6120,30 +6415,67 @@ const CurveUI=(()=>{
   };
  }
  function bindGraph(el){
+  CurvePresets.bind();
+  const setMode=mode=>{
+   const {segment,indices}=active(),points=structuredClone(sel().keys[prop]||[]);
+   if(segment<0)return tell('请先添加两个关键帧');
+   for(const i of indices.length>1?indices:[segment]){
+    if(!points[i+1])continue;
+    if(mode==='bezier'){
+     const [,lo,hi]=PARAMS[prop],a=points[i],b=points[i+1];
+     Curves.assign(a,b,Curves.controls(a,b,sel().ease,lo,hi))
+    }else Curves.set(points,i,mode)
+   }
+   commit(points)
+  };
+  $('segmentMode').onchange=e=>setMode(e.target.value);
+  for(const k of ['smooth','linear'])click(k,()=>setMode(k));
+  click('linkHandles',()=>{
+   const points=structuredClone(sel().keys[prop]),{pivot}=active(),a=points[pivot];
+   const meta=a[2]??={};
+   if(meta.linked)meta.linked=false;
+   else{
+    meta.linked=true;
+    const [,lo,hi]=PARAMS[prop],ctrl=Curves.controls(a,points[pivot+1],sel().ease,lo,hi);
+    Curves.handle(points,pivot,'out',...ctrl[1],sel().ease,lo,hi)
+   }
+   commit(points)
+  });
   bindGesture(el,e=>{
    if(e.button!==0||gesture)return;
-   const index=e.target.dataset.p;
+   const {p,h,index}=e.target.dataset,i=+(p??index);
    e.preventDefault();
-   if(index==null){
-    const r=el.getBoundingClientRect(),{c,start}=current();
+   const r=el.getBoundingClientRect(),{c,start}=current(),points=c.keys[prop];
+   if(p==null&&!h){
+    selection=null;
     stop();go(start+clamp(Math.round((e.clientX-r.left-13)/(r.width-26)*(c.d-1)),0,c.d-1));
-    return
+    graph();return
    }
-   begin(el,e,prop,+index)
+   if(!begin(el,e,prop,i))return;
+   const prior=selection?.points===points?selection.indices:[];
+   let indices=prior.includes(i)?prior:[i];
+   if(!h&&e.shiftKey)indices=prior.includes(i)&&prior.length>1?prior.filter(j=>j!==i):[...new Set([...prior,i])];
+   if(!h)selection={points,indices,pivot:indices.includes(i)?i:indices.at(-1)};
+   gesture.indices=indices;gesture.handle=h;graph()
   },e=>{
    if(gesture?.el!==el||e.pointerId!==gesture.id)return;
-   const {point:i,axis,source,start,x,y,bounds:{lo,hi}}=gesture;
-   const points=source.keys[axis].slice(),r=el.getBoundingClientRect();
-   const [time,value]=points[i];
-   const offset=Math.round((e.clientX-x)*(source.d-1)/(r.width-26));
-   const frame=clamp(time+offset,i?points[i-1][0]+1:0,i===points.length-1?source.d-1:points[i+1][0]-1);
-   const next=value-(e.clientY-y)*(hi-lo)/(r.height-26);
-   points[i]=[frame,e.clientY===y?value:clamp(Math.round(next*10)/10,PARAMS[axis][1],PARAMS[axis][2])];
-   update({...source,keys:{...source.keys,[axis]:points}},start+frame)
+   const {point:i,axis,source,start,x,y,bounds:{lo,hi},handle,indices}=gesture;
+   const r=el.getBoundingClientRect(),[,min,max]=PARAMS[axis];
+   const from=source.keys[axis];
+   let points,frame=gesture.frame;
+   if(handle){
+    points=structuredClone(from);
+    Curves.handle(points,i,handle,(e.clientX-r.left-13)*(source.d-1)/(r.width-26),
+     hi-(e.clientY-r.top-13)*(hi-lo)/(r.height-26),source.ease,min,max)
+   }else{
+    points=Curves.move(from,indices,(e.clientX-x)*(source.d-1)/(r.width-26),-(e.clientY-y)*(hi-lo)/(r.height-26),source.d,min,max);
+    frame=start+points[i][0]
+   }
+   update({...source,keys:{...source.keys,[axis]:points}},frame)
   })
  }
  window.addEventListener('blur',cancel);
- return {bindSlider,bindGraph,cancel,get dragging(){return !!gesture},get clip(){return gesture?.clip},get bounds(){return gesture?.bounds}}
+ return {active,commit,markup,handles,sync,bindSlider,bindGraph,cancel,get dragging(){return !!gesture},get clip(){return gesture?.clip},get bounds(){return gesture?.bounds}}
 })();
 
 </script>
@@ -6156,7 +6488,7 @@ function transformBlock(){
  return '<div class="block"><div class="row bt"><h3>运镜关键帧</h3><button id="reset" title="清除这段运镜的关键帧">'+ico('RotateCcw')+'</button></div><div class="param"><label>位置</label><div class="kv">'+field('x')+field('y')+'</div>'+diamond('x')+'</div>'+param('scale')+param('rot')+param('opacity')+'</div>'
 }
 function curveBlock(){
- return '<div class="block curve"><div class="row bt"><h3>关键帧曲线</h3><select id="prop" aria-label="曲线属性">'+Object.entries(PARAMS).map(([k,v])=>'<option value="'+k+'" '+(prop===k?'selected':'')+'>'+v[0]+'</option>').join('')+'</select></div><div class="graph"><svg id="graph" xmlns="http://www.w3.org/2000/svg"></svg></div><div class="row curvefoot"><div class="row"><button id="smooth" title="平滑插值">平滑</button><button id="linear" title="线性插值">线性</button></div><div class="row"><button id="pk" title="上一个关键帧">'+ico('ChevronLeft')+'</button><button id="kg" title="添加或删除当前关键帧">'+ico('Diamond')+'</button><button id="nk" title="下一个关键帧">'+ico('ChevronRight')+'</button></div></div></div>'
+ return '<div class="block curve"><div class="row bt"><h3>关键帧曲线</h3><select id="prop" aria-label="曲线属性">'+Object.entries(PARAMS).map(([k,v])=>'<option value="'+k+'" '+(prop===k?'selected':'')+'>'+v[0]+'</option>').join('')+'</select></div><div class="graph" title="点选起点编辑下一段，Shift 多选，一起拖动时间和数值"><svg id="graph" xmlns="http://www.w3.org/2000/svg"></svg></div><div class="row curvefoot"><div class="row"><button id="smooth" title="平滑插值">平滑</button><button id="linear" title="线性插值">线性</button></div><div class="row"><button id="pk" title="上一个关键帧">'+ico('ChevronLeft')+'</button><button id="kg" title="添加或删除当前关键帧">'+ico('Diamond')+'</button><button id="nk" title="下一个关键帧">'+ico('ChevronRight')+'</button></div></div>'+CurveUI.markup()+'</div>'
 }
 // Only show the affected parameter; keep the original values visible for review.
 function deltaInfo(target,p){
@@ -6234,7 +6566,7 @@ function inspect(){
   if(sl)CurveUI.bindSlider(sl,k);
  }
  all('[data-key]').forEach(el=>el.onclick=()=>key(el.dataset.key,el.dataset.key==='x'));
- ['linear','smooth'].forEach(k=>{on($(k),live(c).ease===k);click(k,()=>mutate(()=>sel().ease=k,'fx'))});
+
  click('kg',()=>key(prop));click('pk',()=>jump(-1));click('nk',()=>jump(1));
  CurveUI.bindGraph($('graph'));
  syncParams();graph()
@@ -6270,32 +6602,46 @@ function syncParams(){
   if(sl){sl.value=v;rangePaint(sl)}
  }
  all('[data-key]').forEach(el=>el.classList.toggle('has',(view.keys[el.dataset.key]||[]).some(p=>p[0]===local)));
- on($('kg'),(view.keys[prop]||[]).some(p=>p[0]===local));cursorLine()
+ on($('kg'),(view.keys[prop]||[]).some(p=>p[0]===local));cursorLine();CurveUI.sync()
 }
 function cursorLine(){if($('gc')){let {c,local}=current(),x=13+local/(c.d-1)*($('graph').clientWidth-26);$('gc').setAttribute('x1',x);$('gc').setAttribute('x2',x)}}
 function curvePath(c,k,x,y,width){
- let from=x(0),height=y(at(c,k,0)),path='M0 '+height;
- for(const [t,v] of c.keys[k]||[]){
-  const to=x(t),next=y(v),step=(to-from)/3;
-  path+=' L'+from+' '+height+(c.ease==='linear'?' L'+to+' '+next:' C'+(from+step)+' '+height+' '+(to-step)+' '+next+' '+to+' '+next);
-  from=to;height=next
+ const points=c.keys[k]||[],[,lo,hi]=PARAMS[k];
+ let path='M0 '+y(at(c,k,0));
+ for(const [i,p] of points.entries()){
+  const a=points[i-1],to=x(p[0]),next=y(p[1]),mode=a?.[2]?.mode||c.ease;
+  if(!a||mode==='linear')path+=' L'+to+' '+next;
+  else if(mode==='hold')path+=' H'+to+' V'+next;
+  else {
+   const [,b,d]=Curves.controls(a,p,c.ease,lo,hi);
+   path+=' C'+[x(b[0]),y(b[1]),x(d[0]),y(d[1]),to,next].join(' ')
+  }
  }
- return path+' L'+width+' '+height
+ return path+' H'+width
 }
 function graph(){
  const el=$('graph');if(!el)return;
  const c=live(sel()),w=el.clientWidth,h=el.clientHeight;if(w<30)return;
- let a=c.keys[prop]||[],values=a.map(p=>p[1]).concat([PARAMS[prop][3]]),low=Math.min(...values),high=Math.max(...values),b=Math.max((high-low)*.1,prop==='rot'?2:4);
+ let a=c.keys[prop]||[],values=a.map(p=>p[1]).concat([PARAMS[prop][3]]);
+ const {pivot,segment}=CurveUI.active();
+ for(let i=0;i<a.length-1;i++){
+  if(i===segment||i===pivot-1||['bezier','over','back'].includes(a[i][2]?.mode)){
+   const controls=Curves.controls(a[i],a[i+1],c.ease,PARAMS[prop][1],PARAMS[prop][2]);
+   values.push(controls[1][1],controls[2][1])
+  }
+ }
+ let low=Math.min(...values),high=Math.max(...values),b=Math.max((high-low)*.1,prop==='rot'?2:4);
  let lo=CurveUI.bounds?.lo??low-b,hi=CurveUI.bounds?.hi??high+b;el.bounds={lo,hi};
  const x=t=>13+t/(c.d-1)*(w-26),y=v=>h-13-(v-lo)/(hi-lo)*(h-26);
  let grid='',path=curvePath(c,prop,x,y,w);
  for(let n=1;n<6;n++)grid+='<path d="M'+w*n/6+' 0V'+h+' M0 '+h*n/6+'H'+w+'" stroke="#262933" stroke-width="1"/>';
- let points='';a.forEach(([t,v],i)=>{
+ const {svg,selected}=CurveUI.handles(a,x,y);
+ let points=svg;a.forEach(([t,v],i)=>{
    let p=x(t),q=y(v);
-   points+='<circle data-p="'+i+'" cx="'+p+'" cy="'+q+'" r="4" fill="#16191c" stroke="#73f5cf" stroke-width="2"><title>'+t+'f · '+v+PARAMS[prop][4]+'</title></circle>'
+   points+='<circle data-p="'+i+'" cx="'+p+'" cy="'+q+'" r="4" fill="'+(selected.has(i)?'#73f5cf':'#16191c')+'" stroke="#73f5cf" stroke-width="2"><title>'+t+'f · '+v+PARAMS[prop][4]+'</title></circle>'
  });
  el.innerHTML='<defs><linearGradient id="area" x2="0%" y2="100%"><stop offset="0%" stop-color="#55e5bb" stop-opacity=".23"/><stop offset="100%" stop-color="#55e5bb" stop-opacity="0"/></linearGradient></defs>'+grid+'<path d="'+path+' V'+h+'H0Z" fill="url(#area)"/><path d="'+path+'" stroke="#6ef3cb" fill="none" stroke-width="2"/><line id="gc" y1="0" y2="'+h+'" stroke="#ff826f" stroke-width="1" stroke-dasharray="3 3"/>'+points;
- cursorLine()
+ cursorLine();CurveUI.sync()
 }
 function propose(q){
  if(!proposal && cannotAdd('fx'))return;
@@ -6584,7 +6930,7 @@ function go(frame){
   keySelection=null;buttons();inspect();assetState();highlight()
  }else if(oldVideo!==picture().c.id){buttons();if(panel==='controls'||$('subjectMark'))inspect();assetState();highlight()}
  if($('caption') && document.activeElement!==$('caption'))$('caption').value=titleAt(doc,f,$('titleLane')?.value);
- updateTime();paint();syncParams()
+ updateTime();paint();syncParams();if(!playing&&$('graph'))graph()
 }
 $('jumpFrame').onfocus=()=>stop();
 $('jumpFrame').onkeydown=e=>{

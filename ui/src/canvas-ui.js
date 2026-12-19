@@ -112,7 +112,10 @@ function createCanvasUI(){
   const overlay=Placement.type(p)==='ov',spec=overlay?Geometry.pipLimits:Geometry.limits;
   const setValue=(key,value)=>next[key]=Geometry.clamp(Geometry.round(value),spec[key]);
   if(handle){
-   const x=point.x-b.x,y=point.y-b.y;
+   const factor=overlay?old.size/100:(old.scale||100)/100*
+    (p.lane==='v'&&!doc.hide.fx?motionValues(sel(),current().local).scale/100:1);
+   const pivot=p.matte?b:Geometry.point(b,(old.anchorX||0)*factor,(old.anchorY||0)*factor);
+   const x=point.x-pivot.x,y=point.y-pivot.y;
    if(handle==='rotate'){
     let a=(old.rot||0)+(b.sign||1)*(Math.atan2(y+dy,x+dx)-Math.atan2(y,x))*180/Math.PI;
     if(e.shiftKey)a=15*Math.round(a/15);
@@ -125,7 +128,7 @@ function createCanvasUI(){
     if(!p.matte&&overlay){
      for(const [axis,dim,base] of [['x','w',1920],['y','h',1080]]){
       const size=b[dim]*next.size/old.size;
-      if(base-size>1)setValue(axis,50+b[axis]*100/(base-size))
+      if(base-size>1)setValue(axis,50+(old[axis]-50)*(base-b[dim])/(base-size))
      }
     }
    }

@@ -20,7 +20,7 @@ const Keyframes = {
       const times = moved[axis] = [];
       const points = [];
       let previous = -1;
-      for (const [time, value] of source.keys[axis] || []) {
+      for (const [time, value,...info] of source.keys[axis] || []) {
         let next = time;
         if (time >= start && time < end && (!selected || selected.has(time))) {
           next += delta;
@@ -30,7 +30,7 @@ const Keyframes = {
         // 同轴所有选中点等距移动。顺序改变意味着撞上或越过了未选点。
         if (next <= previous) return {error:'不能碰到或越过同一曲线的未选点'};
         previous = next;
-        points.push([next, value]);
+        points.push([next,value,...info]);
       }
       if (selected && times.length !== frames[axis].length) return {error:'请重新选择关键帧'};
       if (times.length) keys[axis] = points;

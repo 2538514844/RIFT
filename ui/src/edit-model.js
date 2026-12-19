@@ -2,23 +2,12 @@
 const EditModel=(()=>{
  const layers=typeof module!=='undefined'?require('./layers.js'):Layers;
  const T=typeof module!=='undefined'?require('./tracks.js'):Tracks;
- const model=typeof module!=='undefined'?require('./model.js'):{at,span};
+ const model=typeof module!=='undefined'?require('./model.js'):{at,span,sliceKeys,extendedKeys};
  const error=message=>({error:message});
  function item(doc,ref){
   if(ref?.lane!=='v')return T.find(doc,ref);
   const c=doc.clips.find(c=>c.id===ref.id);
   if(c)return {...ref,source:c,d:c.d,start:T.starts(doc).map.get(c.id)}
- }
- function curves(c,left,d){
-  const keys={};
-  for(const [k,points] of Object.entries(c.keys)){
-   if(!points.length)continue;
-   const pts=points.filter(([t])=>t>=left&&t<left+d).map(([t,v])=>[t-left,v]);
-   if(left>points[0][0]&&pts[0]?.[0]!==0)pts.unshift([0,model.at(c,k,left)]);
-   if(left+d-1<points.at(-1)[0]&&pts.at(-1)?.[0]!==d-1)pts.push([d-1,model.at(c,k,left+d-1)]);
-   keys[k]=pts
-  }
-  return keys
  }
  function finish(doc,ref){
   const issue=T.conflict(doc);
@@ -44,7 +33,8 @@ const EditModel=(()=>{
    }
   }
   if((main||p.lane==='fx')&&source.keys){
-   clip.keys=curves(source,left,d);
+   clip.keys=model.sliceKeys(source,left,d);
+   if(model.extendedKeys(clip.keys))next.schema=layers.version;
    if(Object.values(clip.keys).some(a=>a.length>5000))return error('关键帧过多，请先减少选点')
   }
   if(main){
@@ -65,7 +55,7 @@ const EditModel=(()=>{
    const clear=p.lane==='t'?T.withoutTitle(source):{...source,keys:{},fx:'',ease:'smooth'};
    next.clips=doc.clips.map(c=>c===source?clear:c);
    next.parts=[...(doc.parts||[]),{id,bind:p.bind,start:left,lane:p.lane,d,...content}];
-   if(doc.schema==='rift-ui/0.1')next.schema='rift-ui/0.3.1';
+   if(next.schema==='rift-ui/0.1')next.schema='rift-ui/0.3.1';
    if(p.lane==='fx')layers.masks.relink(next,p.id,id);
    return finish(next,{id,lane:p.lane})
   }else{

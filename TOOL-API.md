@@ -246,3 +246,11 @@ console.log(result.count, result.selection.frames);
 - `historyStep(true)` 撤销，`historyStep(false)` 重做。历史包含片内选区，工程文件只存应用后的普通关键帧。快捷键存在浏览器本地，受限时只在本次打开期间有效。
 
 内置与导入工具共用上述宿主接口。工具文件不接触宿主对象。
+
+## 混剪 1 · 逐段曲线与锚点
+
+新工程扩展使用 `rift-ui/0.6-edit`，旧版仍读至 0.1，fps 固定为 30。常规点仍是 [帧, 值]。可选第三项对象包含 mode、in、out、linked。mode 属于起点，作用于到下一点的区间。省略沿用整段 ease。可选 linear、hold、in、out、smooth、over、back、bezier。in 和 out 均为 [向相邻点的时长比例, 相对本点的数值偏移]。时长比例 0 至 1，控制点取值限制在属性范围内。linked 为布尔值，联动时另一侧在相邻跨度和属性界限内同步调节。保持段的终点取新值。
+
+- Curves.sample(points,f,ease,initial,lo,hi) 可取子帧。Curves.slice(points,start,d,ease,initial,lo,hi) 返回重新从零起算的点列。Curves.move 同时平移指定索引的时间与数值，受相邻未选点和属性范围约束。model.sliceKeys 在裁剪和分割复用同一路径。
+- 本机曲线预设 rift-curve/1 包含 name、axis、points、d、ease、scope。segment 按目标段时长和振幅换算，axis 限相同属性，覆盖该轴并适配片长。最多 40 条，浏览器禁用存储时仅当次有效。预设不含工程或素材标识。
+- pose、box、titlePose 可设 anchorX 与 anchorY，相对缩放前的原中心，单位为工程像素，默认 0。变换、画布选框、蒙版跟随和成片共用 Geometry。

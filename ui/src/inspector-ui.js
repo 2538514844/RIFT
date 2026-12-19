@@ -6,7 +6,7 @@ function transformBlock(){
  return '<div class="block"><div class="row bt"><h3>运镜关键帧</h3><button id="reset" title="清除这段运镜的关键帧">'+ico('RotateCcw')+'</button></div><div class="param"><label>位置</label><div class="kv">'+field('x')+field('y')+'</div>'+diamond('x')+'</div>'+param('scale')+param('rot')+param('opacity')+'</div>'
 }
 function curveBlock(){
- return '<div class="block curve"><div class="row bt"><h3>关键帧曲线</h3><select id="prop" aria-label="曲线属性">'+Object.entries(PARAMS).map(([k,v])=>'<option value="'+k+'" '+(prop===k?'selected':'')+'>'+v[0]+'</option>').join('')+'</select></div><div class="graph"><svg id="graph" xmlns="http://www.w3.org/2000/svg"></svg></div><div class="row curvefoot"><div class="row"><button id="smooth" title="平滑插值">平滑</button><button id="linear" title="线性插值">线性</button></div><div class="row"><button id="pk" title="上一个关键帧">'+ico('ChevronLeft')+'</button><button id="kg" title="添加或删除当前关键帧">'+ico('Diamond')+'</button><button id="nk" title="下一个关键帧">'+ico('ChevronRight')+'</button></div></div></div>'
+ return '<div class="block curve"><div class="row bt"><h3>关键帧曲线</h3><select id="prop" aria-label="曲线属性">'+Object.entries(PARAMS).map(([k,v])=>'<option value="'+k+'" '+(prop===k?'selected':'')+'>'+v[0]+'</option>').join('')+'</select></div><div class="graph" title="点选起点编辑下一段，Shift 多选，一起拖动时间和数值"><svg id="graph" xmlns="http://www.w3.org/2000/svg"></svg></div><div class="row curvefoot"><div class="row"><button id="smooth" title="平滑插值">平滑</button><button id="linear" title="线性插值">线性</button></div><div class="row"><button id="pk" title="上一个关键帧">'+ico('ChevronLeft')+'</button><button id="kg" title="添加或删除当前关键帧">'+ico('Diamond')+'</button><button id="nk" title="下一个关键帧">'+ico('ChevronRight')+'</button></div></div>'+CurveUI.markup()+'</div>'
 }
 // Only show the affected parameter; keep the original values visible for review.
 function deltaInfo(target,p){
@@ -84,7 +84,7 @@ function inspect(){
   if(sl)CurveUI.bindSlider(sl,k);
  }
  all('[data-key]').forEach(el=>el.onclick=()=>key(el.dataset.key,el.dataset.key==='x'));
- ['linear','smooth'].forEach(k=>{on($(k),live(c).ease===k);click(k,()=>mutate(()=>sel().ease=k,'fx'))});
+
  click('kg',()=>key(prop));click('pk',()=>jump(-1));click('nk',()=>jump(1));
  CurveUI.bindGraph($('graph'));
  syncParams();graph()
@@ -120,32 +120,46 @@ function syncParams(){
   if(sl){sl.value=v;rangePaint(sl)}
  }
  all('[data-key]').forEach(el=>el.classList.toggle('has',(view.keys[el.dataset.key]||[]).some(p=>p[0]===local)));
- on($('kg'),(view.keys[prop]||[]).some(p=>p[0]===local));cursorLine()
+ on($('kg'),(view.keys[prop]||[]).some(p=>p[0]===local));cursorLine();CurveUI.sync()
 }
 function cursorLine(){if($('gc')){let {c,local}=current(),x=13+local/(c.d-1)*($('graph').clientWidth-26);$('gc').setAttribute('x1',x);$('gc').setAttribute('x2',x)}}
 function curvePath(c,k,x,y,width){
- let from=x(0),height=y(at(c,k,0)),path='M0 '+height;
- for(const [t,v] of c.keys[k]||[]){
-  const to=x(t),next=y(v),step=(to-from)/3;
-  path+=' L'+from+' '+height+(c.ease==='linear'?' L'+to+' '+next:' C'+(from+step)+' '+height+' '+(to-step)+' '+next+' '+to+' '+next);
-  from=to;height=next
+ const points=c.keys[k]||[],[,lo,hi]=PARAMS[k];
+ let path='M0 '+y(at(c,k,0));
+ for(const [i,p] of points.entries()){
+  const a=points[i-1],to=x(p[0]),next=y(p[1]),mode=a?.[2]?.mode||c.ease;
+  if(!a||mode==='linear')path+=' L'+to+' '+next;
+  else if(mode==='hold')path+=' H'+to+' V'+next;
+  else {
+   const [,b,d]=Curves.controls(a,p,c.ease,lo,hi);
+   path+=' C'+[x(b[0]),y(b[1]),x(d[0]),y(d[1]),to,next].join(' ')
+  }
  }
- return path+' L'+width+' '+height
+ return path+' H'+width
 }
 function graph(){
  const el=$('graph');if(!el)return;
  const c=live(sel()),w=el.clientWidth,h=el.clientHeight;if(w<30)return;
- let a=c.keys[prop]||[],values=a.map(p=>p[1]).concat([PARAMS[prop][3]]),low=Math.min(...values),high=Math.max(...values),b=Math.max((high-low)*.1,prop==='rot'?2:4);
+ let a=c.keys[prop]||[],values=a.map(p=>p[1]).concat([PARAMS[prop][3]]);
+ const {pivot,segment}=CurveUI.active();
+ for(let i=0;i<a.length-1;i++){
+  if(i===segment||i===pivot-1||['bezier','over','back'].includes(a[i][2]?.mode)){
+   const controls=Curves.controls(a[i],a[i+1],c.ease,PARAMS[prop][1],PARAMS[prop][2]);
+   values.push(controls[1][1],controls[2][1])
+  }
+ }
+ let low=Math.min(...values),high=Math.max(...values),b=Math.max((high-low)*.1,prop==='rot'?2:4);
  let lo=CurveUI.bounds?.lo??low-b,hi=CurveUI.bounds?.hi??high+b;el.bounds={lo,hi};
  const x=t=>13+t/(c.d-1)*(w-26),y=v=>h-13-(v-lo)/(hi-lo)*(h-26);
  let grid='',path=curvePath(c,prop,x,y,w);
  for(let n=1;n<6;n++)grid+='<path d="M'+w*n/6+' 0V'+h+' M0 '+h*n/6+'H'+w+'" stroke="#262933" stroke-width="1"/>';
- let points='';a.forEach(([t,v],i)=>{
+ const {svg,selected}=CurveUI.handles(a,x,y);
+ let points=svg;a.forEach(([t,v],i)=>{
    let p=x(t),q=y(v);
-   points+='<circle data-p="'+i+'" cx="'+p+'" cy="'+q+'" r="4" fill="#16191c" stroke="#73f5cf" stroke-width="2"><title>'+t+'f · '+v+PARAMS[prop][4]+'</title></circle>'
+   points+='<circle data-p="'+i+'" cx="'+p+'" cy="'+q+'" r="4" fill="'+(selected.has(i)?'#73f5cf':'#16191c')+'" stroke="#73f5cf" stroke-width="2"><title>'+t+'f · '+v+PARAMS[prop][4]+'</title></circle>'
  });
  el.innerHTML='<defs><linearGradient id="area" x2="0%" y2="100%"><stop offset="0%" stop-color="#55e5bb" stop-opacity=".23"/><stop offset="100%" stop-color="#55e5bb" stop-opacity="0"/></linearGradient></defs>'+grid+'<path d="'+path+' V'+h+'H0Z" fill="url(#area)"/><path d="'+path+'" stroke="#6ef3cb" fill="none" stroke-width="2"/><line id="gc" y1="0" y2="'+h+'" stroke="#ff826f" stroke-width="1" stroke-dasharray="3 3"/>'+points;
- cursorLine()
+ cursorLine();CurveUI.sync()
 }
 function propose(q){
  if(!proposal && cannotAdd('fx'))return;

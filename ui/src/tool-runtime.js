@@ -46,7 +46,7 @@ const ToolRuntime=(()=>{
    const selected=new Set(before),changed=new Set(after);
    const keep=original.filter(([f])=>!selected.has(f)),rest=next.filter(([f])=>!changed.has(f));
    if(rest.length!==next.length-after.length||keep.length!==rest.length||
-     keep.some(([f,v],i)=>f!==rest[i][0]||v!==rest[i][1]))return false
+     keep.some((p,i)=>JSON.stringify(p)!==JSON.stringify(rest[i])))return false
   }
   return true
  }

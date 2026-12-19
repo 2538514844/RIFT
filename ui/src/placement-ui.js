@@ -47,7 +47,7 @@ const Placement=(()=>{
   return '<div class="block placement" data-target="'+lane+'"><div class="row bt"><h3>'+title+'变换</h3><div class="row mini-actions">'+
    action('copyPose','复制变换','Copy')+action('pastePose','粘贴变换','Paste')+
    action(id+'Reset','重置'+title+'变换','RotateCcw')+'</div></div>'+
-   position+slider(overlay?'size':'scale','缩放','%')+slider('rot','旋转','°')+slider('opacity','不透明度','%')+
+   position+'<div class="param" title="相对原始中心的像素，旋转与缩放共用"><label>锚点</label><div class="kv">'+number('anchorX','锚点 X',' X')+number('anchorY','锚点 Y',' Y')+'</div></div>'+slider(overlay?'size':'scale','缩放','%')+slider('rot','旋转','°')+slider('opacity','不透明度','%')+
    '<div class="row pose-actions">'+action('rotate90','顺时针旋转 90°','Rotate90')+action('flipX','水平翻转','FlipX')+action('flipY','垂直翻转','FlipY')+
    (lane==='v'?'<button id="aspectFit"'+disabled+'>适应</button><button id="aspectFill"'+disabled+'>铺满</button>':
     lane==='t'?'<label>颜色 <input id="titleColor" type="color" aria-label="文字颜色"'+disabled+'></label>':'')+

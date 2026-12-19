@@ -762,3 +762,13 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .move-summary #moveStatus { white-space:normal; overflow-wrap:anywhere }
 .move-summary #localFrame { flex:none }
 .group-review+.tool-actions { margin:4px 0 9px }
+
+.curve-mode,.curve-tools { gap:5px; margin-top:7px; justify-content:space-between }
+.curve-mode select { flex:1; min-width:78px }
+.curve-mode button,.curve-tools button,.curve-mode select,.curve-tools select,.curve-item button { background:var(--surface); height:26px; font-size:11px; padding:0 7px; border-radius:5px }
+.curve-mode .dim { font-size:11px; white-space:nowrap; min-width:46px; text-align:right }
+.curve-tools button { flex:1 }
+.curve-item { margin:8px 0 }
+.curve-item button:first-child { flex:1; justify-content:flex-start; text-overflow:ellipsis; overflow:hidden }
+.curve-mode button.on { color:var(--a); background:#24403e }
+.graph circle[data-h] { cursor:crosshair }
