@@ -1,4 +1,72 @@
-# 0.2 关键帧工具接口
+# RIFT 0.3 工具接口
+
+## 工具定义
+
+`.rift-tool.json` 是 UTF-8 JSON。每个文件最多 64 KB，只声明一个动作。宿主根据参数顺序生成滑杆、数值框和开关。下面是一个可直接导入的例子。
+
+```json
+{
+  "schema": "rift-tool/1",
+  "id": "small-pan",
+  "name": "小幅摇摆",
+  "selection": "keys",
+  "capabilities": ["write.x"],
+  "parameters": [
+    {"id":"power","type":"number","label":"幅度","min":0,"max":80,"step":5,"default":50}
+  ],
+  "action": {"type":"scale","axis":"x","amount":"power"}
+}
+```
+
+[完整的可调中心示例](./examples/gentle.rift-tool.json) 和 [应被拒绝的能力不匹配示例](./examples/invalid.rift-tool.json) 都可通过工具栏导入。修改现有定义制作新工具时，请使用新 ID，避免覆盖原工具。
+
+| 字段 | 约束 |
+| --- | --- |
+| `schema` | 固定为 `rift-tool/1` |
+| `id` 和参数 ID | 以小写英文字母开头，后接英文字母、数字、下划线或连字符，共 1 至 48 个字符。工具 ID 在工具箱内唯一，参数 ID 在单个工具内唯一 |
+| `name`、参数的 `label` | 非空文本，最多 32 个字符，拒绝尖括号和控制字符 |
+| `selection` | `keys` 使用片内关键帧选区，`playhead` 使用当前片段内的播放头 |
+| `parameters` | 每项含 `id,label,type,default`。布尔开关使用 `boolean`。数值使用 `number` 并提供整数 `min,max,step`。步长为正，上限、默认值和输入值均须从下限按步长到达。每项必须且只能被动作引用一次 |
+| `capabilities` | 声明下表所需的全部写入能力，禁止增加额外能力 |
+
+## 能力和单位
+
+| 能力 | 允许的操作 | 结果范围 |
+| --- | --- | --- |
+| `write.x` | 移动、调整幅度或插入横移点 | −400 至 400 项目像素，默认中心 0 |
+| `write.scale` | 移动、调整幅度或插入缩放点 | 65% 至 170%，默认中心 100% |
+
+| 动作 | 选区 | `action` 的其他字段与计算方法 |
+| --- | --- | --- |
+| `move` | `keys` | `axes` 为允许的轴数组。只移动勾选轴上命中的点。`offset` 引用整数帧参数，允许 −18000 至 18000，负数提前。能取正负 1 且步长为 1 时额外提供快捷按钮 |
+| `scale` | `keys` | `axis` 取 `x` 或 `scale`，`amount` 引用幅度百分比参数。可同时提供 `useCenter` 开关和 `center` 数值参数。开启后按指定中心 b 计算 b + (原值 − b) × 幅度 / 100，中心范围同对应轴 |
+| `insert` | `playhead` | `axis` 和 `amount` 同上，可含布尔参数引用 `reverse`。`points` 是 1 至 128 个递增的 [相对整数帧, 属性值]。以预览开始的帧为锚点，按轴的默认中心调幅，反向时将偏移取反 |
+
+幅度参数的声明范围为 0% 至 400% 以内。定点摇摆的点组为 `[[-6,0],[0,48],[6,0]]`。切换片段后旧草稿失效。参数调整始终使用已提交的原曲线，应用后可一次撤销。
+
+## 调用、预设与错误
+
+`ui/src/tool-engine.js` 提供同一套浏览器和 Node.js 接口。导入时 `check(tool)` 校验定义，`checkValues(tool, values)` 校验预设，失败抛出错误。执行时 `preview` 复核并返回结果或 `{error}`，不修改输入工程。示例可在仓库根目录执行。
+
+```js
+const {seed} = require('./ui/src/model.js');
+const tools = require('./ui/src/tool-engine.js');
+const tool = tools.check(require('./examples/gentle.rift-tool.json'));
+const selection = {clipId:4,start:27,end:61,axes:['x']};
+const draft = tools.preview(seed(),selection,45,tool,tools.defaults(tool));
+if (draft.error) throw Error(draft.error);
+console.log(draft.clip.keys.x[1]); // [30, -27.5]
+```
+
+预设只存参数，导出文件扩展名为 `.rift-preset.json`。例如可为上面的「小幅摇摆」保存以下预设。
+
+```json
+{"schema":"rift-preset/1","tool":"small-pan","name":"四成","values":{"power":40}}
+```
+
+- 导入拒绝未知版本、动作、能力、额外字段、任意脚本字段、非有限数和不匹配的参数。只解析数据，不执行文件内容。工具名和标签按文本渲染。
+- 运行拒绝锁轨、无效选区、数值越界、同轴冲突、跨越未选点以及插入后单轴超过 5000 点。失败时整组保持原样。
+- 工程沿用 `rift-ui/0.1`。工具、收藏和预设保存在浏览器本地，已应用的结果直接写成普通关键帧。
 
 ## 选区和预览
 
@@ -36,4 +104,4 @@ console.log(result.count, result.selection.frames);
 - `host.apply(result)` 在松手或单步时确认当前片段和锁状态，沿用 `checkpoint()` 记录一次历史，替换目标片段并跟随选区。取消或失败不写历史。
 - `historyStep(true)` 撤销，`historyStep(false)` 重做。历史包含片内选区，工程文件只存应用后的普通关键帧。快捷键存在浏览器本地，受限时只在本次打开期间有效。
 
-接口供内置工具使用。0.2 沿用 `rift-ui/0.1` 工程格式，工具文件导入留到 0.3。
+内置与导入工具共用上述宿主接口。工具文件不接触宿主对象。

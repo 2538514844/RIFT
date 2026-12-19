@@ -477,3 +477,55 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
  .right .tabs { padding-inline:10px; gap:4px }
  .frame-range,.frame-range label { gap:5px }
 }
+
+/* Tool selector and generated controls */
+.tool-head { padding:9px 14px 0; gap:3px }
+.tool-head select,.preset-row select,.preset-form input { min-width:0; flex:1 }
+.tool-head select { height:30px; font-weight:600; color:var(--a); background:#233632 }
+.tool-head button { padding:0; min-width:24px }
+#favoriteTool { font-size:19px }
+#favoriteTool[aria-pressed=true] { color:#ffcb6b }
+.tool-head .ic { width:15px }
+.move-tool { --plot-height:clamp(66px,10vh,125px) }
+.move-tool .axis-list { margin:9px 0 6px }
+.move-tool .move-summary { margin:6px 0 }
+.move-tool .move-summary span:first-child { font-variant-numeric:tabular-nums }
+.move-tool p { color:var(--dim); margin-top:8px }
+.key-plot:has(>div:first-child+#moveBand) { grid-template-rows:1fr 22px }
+.key-plot .before-curve { opacity:.4; stroke-dasharray:4 4 }
+#keyLanes.scale #moveBand { cursor:crosshair }
+#keyLanes.insert,#keyLanes.insert #moveBand { cursor:default }
+#keyLanes.insert #moveBand i { display:none }
+.anchor-info { font-size:12px; color:var(--mid) }
+.anchor-info b { margin-left:auto; color:var(--font); font-weight:500 }
+.tool-fields { display:grid; gap:6px }
+.tool-param { display:grid; grid-template-columns:minmax(52px,24%) 1fr 68px; align-items:center; gap:8px }
+.tool-param label,.tool-entry span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.tool-param .field { height:26px; padding:0 6px }
+.tool-switch { display:flex; align-items:center; gap:7px; color:var(--mid); min-height:22px }
+.tool-switch input { width:14px; height:14px; accent-color:var(--a); margin:0 }
+.tool-switch label,.tool-switch input { cursor:pointer }
+.tool-actions { margin-top:9px; gap:6px }
+#resetTool { font-size:12px; gap:4px; padding:0 4px }
+.tool-actions .subbtn,.tool-actions .accent { flex:1; font-size:12px; height:30px; padding:0 7px }
+.tool-actions .on { color:var(--a); border-color:#42776c; background:#203832 }
+.tool-actions .accent:disabled { background:var(--surface); color:var(--mid); opacity:.55 }
+.preset-row { padding-top:9px; margin-top:10px; border-top:1px solid var(--line) }
+.preset-row button,.preset-row select { font-size:12px; height:27px }
+.preset-row .ic { width:14px }
+.tool-entry { margin-top:10px; padding:9px 0 0; border-top:1px solid var(--line); gap:4px }
+.tool-entry span { flex:1 }
+.tool-entry small { display:block; font:11px var(--mono); color:var(--dim) }
+#fineMove summary { cursor:pointer; color:var(--mid); margin:9px 0 }
+#fineMove[open] summary { color:var(--a) }
+@media (max-height:820px) and (min-width:881px) {
+ .right:has(.tool-head) .who { padding-block:4px }
+ .right:has(.tool-head) .mini-img { height:22px; width:33px }
+ .tool-head { padding-top:5px }
+ .move-tool { --plot-height:56px; padding-block:5px }
+ .move-tool p { font-size:11px; margin-top:4px }
+ .move-tool .axis-list,.move-tool .move-summary { margin:5px 0 }
+ .tool-actions { margin-top:5px }
+ .tool-fields { gap:3px }
+ .preset-row { margin-top:5px; padding-top:5px }
+}

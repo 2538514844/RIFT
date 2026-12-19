@@ -484,6 +484,58 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
  .right .tabs { padding-inline:10px; gap:4px }
  .frame-range,.frame-range label { gap:5px }
 }
+
+/* Tool selector and generated controls */
+.tool-head { padding:9px 14px 0; gap:3px }
+.tool-head select,.preset-row select,.preset-form input { min-width:0; flex:1 }
+.tool-head select { height:30px; font-weight:600; color:var(--a); background:#233632 }
+.tool-head button { padding:0; min-width:24px }
+#favoriteTool { font-size:19px }
+#favoriteTool[aria-pressed=true] { color:#ffcb6b }
+.tool-head .ic { width:15px }
+.move-tool { --plot-height:clamp(66px,10vh,125px) }
+.move-tool .axis-list { margin:9px 0 6px }
+.move-tool .move-summary { margin:6px 0 }
+.move-tool .move-summary span:first-child { font-variant-numeric:tabular-nums }
+.move-tool p { color:var(--dim); margin-top:8px }
+.key-plot:has(>div:first-child+#moveBand) { grid-template-rows:1fr 22px }
+.key-plot .before-curve { opacity:.4; stroke-dasharray:4 4 }
+#keyLanes.scale #moveBand { cursor:crosshair }
+#keyLanes.insert,#keyLanes.insert #moveBand { cursor:default }
+#keyLanes.insert #moveBand i { display:none }
+.anchor-info { font-size:12px; color:var(--mid) }
+.anchor-info b { margin-left:auto; color:var(--font); font-weight:500 }
+.tool-fields { display:grid; gap:6px }
+.tool-param { display:grid; grid-template-columns:minmax(52px,24%) 1fr 68px; align-items:center; gap:8px }
+.tool-param label,.tool-entry span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.tool-param .field { height:26px; padding:0 6px }
+.tool-switch { display:flex; align-items:center; gap:7px; color:var(--mid); min-height:22px }
+.tool-switch input { width:14px; height:14px; accent-color:var(--a); margin:0 }
+.tool-switch label,.tool-switch input { cursor:pointer }
+.tool-actions { margin-top:9px; gap:6px }
+#resetTool { font-size:12px; gap:4px; padding:0 4px }
+.tool-actions .subbtn,.tool-actions .accent { flex:1; font-size:12px; height:30px; padding:0 7px }
+.tool-actions .on { color:var(--a); border-color:#42776c; background:#203832 }
+.tool-actions .accent:disabled { background:var(--surface); color:var(--mid); opacity:.55 }
+.preset-row { padding-top:9px; margin-top:10px; border-top:1px solid var(--line) }
+.preset-row button,.preset-row select { font-size:12px; height:27px }
+.preset-row .ic { width:14px }
+.tool-entry { margin-top:10px; padding:9px 0 0; border-top:1px solid var(--line); gap:4px }
+.tool-entry span { flex:1 }
+.tool-entry small { display:block; font:11px var(--mono); color:var(--dim) }
+#fineMove summary { cursor:pointer; color:var(--mid); margin:9px 0 }
+#fineMove[open] summary { color:var(--a) }
+@media (max-height:820px) and (min-width:881px) {
+ .right:has(.tool-head) .who { padding-block:4px }
+ .right:has(.tool-head) .mini-img { height:22px; width:33px }
+ .tool-head { padding-top:5px }
+ .move-tool { --plot-height:56px; padding-block:5px }
+ .move-tool p { font-size:11px; margin-top:4px }
+ .move-tool .axis-list,.move-tool .move-summary { margin:5px 0 }
+ .tool-actions { margin-top:5px }
+ .tool-fields { gap:3px }
+ .preset-row { margin-top:5px; padding-top:5px }
+}
 </style>
 </head>
 <body>
@@ -554,7 +606,7 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
   </div>
   <div id="arrange"><div id="lanes"></div><div id="viewport"><div id="tracks"></div></div></div>
 </section>
-<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.2</span></span></footer>
+<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.3</span></span></footer>
 <nav class="mobile" id="mob"><button data-dock="left"><i data-i="Film"></i>素材</button><button data-dock="main" class="active"><i data-i="Layers3"></i>剪辑</button><button data-dock="right"><i data-i="SlidersHorizontal"></i>属性</button><button data-dock="agent"><i data-i="Sparkles"></i>AI</button></nav>
 </main>
 <div id="shade" hidden><div id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle"></div></div><div id="toast" role="status" hidden></div>
@@ -798,7 +850,7 @@ function validate(doc,assets){
  }
  return span(doc)<=18000&&doc.marks.length<20000&&doc.marks.every(x=>Number.isInteger(x)&&x>=0&&x<span(doc))
 }
-if(typeof module!=='undefined')module.exports={seed,at,put,cutClip,suggest,patched,locate,span,validate,tc}
+if(typeof module!=='undefined')module.exports={seed,at,put,cutClip,suggest,patched,locate,span,validate,tc,PARAMS}
 
 </script>
 <script>
@@ -852,16 +904,323 @@ if (typeof module !== 'undefined') module.exports = Keyframes;
 
 </script>
 <script>
-// Tool controls share the editor's selection, preview and history.
-function createToolPanel(host) {
- const commands = [
-  {id:'earlier', label:'提前 1 帧', delta:-1, key:'['},
-  {id:'later', label:'延后 1 帧', delta:1, key:']'}
+// Declarative tools. No DOM, storage or dynamic code.
+const RiftTools = (() => {
+ const node=typeof module!=='undefined';
+ const frames=node?require('./keyframes.js'):Keyframes;
+ const limits=node?require('./model.js').PARAMS:PARAMS;
+ const schema='rift-tool/1';
+ const builtins=[
+  {schema,id:'move-keys',name:'整组挪动关键帧',selection:'keys',capabilities:['write.x','write.scale'],
+   parameters:[{id:'offset',label:'偏移',type:'number',min:-18000,max:18000,step:1,default:0}],
+   action:{type:'move',axes:['x','scale'],offset:'offset'}},
+  {schema,id:'pan-amplitude',name:'横移幅度',selection:'keys',capabilities:['write.x'],
+   parameters:[
+    {id:'amount',label:'幅度',type:'number',min:0,max:200,step:1,default:50},
+    {id:'useCenter',label:'指定中心',type:'boolean',default:false},
+    {id:'center',label:'中心位置',type:'number',min:-400,max:400,step:1,default:0}
+   ],action:{type:'scale',axis:'x',amount:'amount',useCenter:'useCenter',center:'center'}},
+  {schema,id:'pan-pulse',name:'定点摇摆',selection:'playhead',capabilities:['write.x'],
+   parameters:[
+    {id:'amount',label:'幅度',type:'number',min:10,max:200,step:5,default:100},
+    {id:'reverse',label:'反向',type:'boolean',default:false}
+   ],action:{type:'insert',axis:'x',points:[[-6,0],[0,48],[6,0]],amount:'amount',reverse:'reverse'}}
  ];
- const storageKey = 'rift.move-keys.shortcuts';
- const axes = {x:'横移', scale:'缩放'};
- let gesture = null;
+ const fail=message=>{throw Error(message)};
+ const validId=id=>typeof id==='string' && /^[a-z][a-zA-Z0-9_-]{0,47}$/.test(id) && !(id in Object.prototype);
+ const label=s=>typeof s==='string' && s.trim() && s.length<=32 && !/[<>\x00-\x1f]/.test(s);
+ function exact(obj,fields) {
+  if (!obj || Object.getPrototypeOf(obj)!==Object.prototype ||
+      Object.keys(obj).length!==fields.length || fields.some(k=>!Object.hasOwn(obj,k)))
+    fail('缺少必要字段或包含未支持的字段');
+ }
+ function valueOK(p,v) {
+  return p.type==='boolean' ? typeof v==='boolean' :
+   Number.isSafeInteger(v) && v>=p.min && v<=p.max && (v-p.min)%p.step===0;
+ }
+ const defaults=t=>Object.fromEntries(t.parameters.map(p=>[p.id,p.default]));
+ function checkValues(t,values) {
+  exact(values,t.parameters.map(p=>p.id));
+  for (const p of t.parameters) if (!valueOK(p,values[p.id])) fail('请检查「'+p.label+'」的类型、范围和步长');
+ }
+ const axesOf=t=>t.action.type==='move'?t.action.axes:[t.action.axis];
+ function validPoint(axis,v) {
+  return Number.isFinite(v) && v>=limits[axis][1] && v<=limits[axis][2];
+ }
+ // Each parameter must be consumed exactly once by a known action slot.
+ function check(t) {
+  exact(t,['schema','id','name','selection','parameters','capabilities','action']);
+  if (t.schema!==schema || !validId(t.id) || !label(t.name)) fail('工具版本、ID 或名称无效');
+  const a=t.action, slots={};
+  if (a?.type==='move') {
+   exact(a,['type','axes','offset']);
+   slots.offset=[-18000,18000];
+  } else if (a?.type==='scale') {
+   const useCenter=Object.hasOwn(a,'center') || Object.hasOwn(a,'useCenter');
+   exact(a,['type','axis','amount',...(useCenter?['center','useCenter']:[])]);
+   slots.amount=[0,400];
+   if (useCenter) {slots.center=a.axis==='x'?[-400,400]:[65,170];slots.useCenter='boolean'}
+  } else if (a?.type==='insert') {
+   const reverse=Object.hasOwn(a,'reverse');
+   exact(a,['type','axis','points','amount',...(reverse?['reverse']:[])]);
+   slots.amount=[0,400];
+   if (reverse) slots.reverse='boolean';
+  } else fail('未知工具动作');
+  if (t.selection!==(a.type==='insert'?'playhead':'keys')) fail('选区类型不适用于该动作');
+  const axes=axesOf(t), caps=t.capabilities;
+  if (!Array.isArray(axes) || !axes.length || axes.length>2 || new Set(axes).size!==axes.length ||
+      !Array.isArray(caps) || axes.length!==caps.length ||
+      !axes.every(k=>['x','scale'].includes(k) && caps.includes('write.'+k))) fail('工具能力与写入的属性不匹配');
+  if (a.type==='insert' && (!Array.isArray(a.points) || !a.points.length || a.points.length>128 ||
+      !a.points.every((p,i)=>Array.isArray(p) && p.length===2 && Number.isInteger(p[0]) &&
+       Math.abs(p[0])<18000 && (!i || p[0]>a.points[i-1][0]) && validPoint(a.axis,p[1]))))
+    fail('插入点必须按相对帧递增，且数值在属性范围内');
+  const params=t.parameters;
+  if (!Array.isArray(params) || params.length!==Object.keys(slots).length) fail('参数数量与动作不符');
+  const used=new Set();
+  for (const [slot,bounds] of Object.entries(slots)) {
+   const p=params.find(p=>p?.id===a[slot]), toggle=bounds==='boolean';
+   if (!p || !validId(p.id) || used.has(p.id) || !label(p.label)) fail('参数引用、名称或 ID 无效');
+   used.add(p.id);
+   exact(p,['id','label','type','default',...(toggle?[]:['min','max','step'])]);
+   if (p.type!==(toggle?'boolean':'number')) fail('参数类型与动作不符');
+   if (!toggle && (![p.min,p.max,p.step].every(Number.isSafeInteger) || p.min<bounds[0] ||
+       p.max>bounds[1] || p.min>=p.max || p.step<=0 || (p.max-p.min)%p.step!==0)) fail('参数范围或步长无效');
+  }
+  checkValues(t,defaults(t));
+  return t;
+ }
+ function preview(doc,selection,anchor,t,values) {
+  try {
+   check(t);
+   checkValues(t,values);
+   const a=t.action, axis=a.axis, source=doc.clips.find(c=>c.id===selection?.clipId);
+   if (!source) fail('请重新选择片段');
+   if (doc.lock.fx) fail('请先解锁运镜轨');
+   const get=slot=>Object.hasOwn(a,slot)?values[a[slot]]:undefined;
+   if (a.type==='move') {
+    if (!Array.isArray(selection.axes) || !selection.axes.every(k=>a.axes.includes(k))) fail('选区超出工具能力');
+    const delta=get('offset'), result=frames.preview(doc,selection,delta);
+    if (!result.error) result.changed=delta!==0;
+    return result;
+   }
+   const factor=get('amount')/100, original=source.keys[axis]||[];
+   const center=get('useCenter')?get('center'):limits[axis][3];
+   function transform(v) {
+    if (factor===1 && !get('reverse')) return v;
+    const n=center+(v-center)*factor*(get('reverse')?-1:1);
+    if (!validPoint(axis,n)) fail('结果超出属性范围，请降低幅度');
+    return Number(n.toFixed(8));
+   }
+   if (a.type==='scale') {
+    if (!selection.axes?.includes(axis)) fail('当前属性未选中');
+    const result=frames.preview(doc,{...selection,axes:[axis]},0);
+    if (result.error) return result;
+    const selected=new Set(result.selection.frames[axis]);
+    let before=0,after=0,changed=false;
+    const points=result.clip.keys[axis];
+    for (const p of points) if (selected.has(p[0])) {
+     const next=transform(p[1]);
+     before=Math.max(before,Math.abs(p[1]-center));
+     after=Math.max(after,Math.abs(next-center));
+     if (next!==p[1]) changed=true;
+     p[1]=next;
+    }
+    return {...result,changed,before,after};
+   }
+   if (!Number.isInteger(anchor) || anchor<0 || anchor>=source.d) fail('播放头不在片段内');
+   if (original.length+a.points.length>5000) fail('超过单条曲线的点数上限');
+   const existing=new Set(original.map(([f])=>f));
+   const group=a.points.map(([offset,v])=>{
+    const f=anchor+offset;
+    if (f<0 || f>=source.d) fail('插入点超出片段，请移动播放头');
+    if (existing.has(f)) fail('第 '+f+' 帧已有关键帧，请移动播放头');
+    return [f,transform(v)];
+   });
+   const keys={...source.keys,[axis]:original.concat(group).sort((a,b)=>a[0]-b[0])};
+   const times=group.map(([f])=>f);
+   return {clip:{...source,keys,fx:source.fx||'自定变换'},changed:true,count:group.length,
+    selection:{clipId:source.id,start:times[0],end:times[times.length-1]+1,axes:[axis],frames:{[axis]:times}}};
+  } catch (e) {return {error:e.message}}
+ }
+ return {builtins,check,defaults,checkValues,axesOf,preview};
+})();
+if(typeof module!=='undefined') module.exports=RiftTools;
 
+</script>
+<script>
+// Definitions and presets are user preferences. They never become project dependencies.
+function createToolbox({choose,readValues,loadValues}) {
+ const storage='rift.toolbox.v1';
+ const catalog=new Map(RiftTools.builtins.map(t=>[t.id,t]));
+ const disabled=new Set(), favorites=new Set(), presets=[];
+ const custom=t=>!RiftTools.builtins.includes(t);
+ const enabled=()=>[...catalog.values()].filter(t=>!disabled.has(t.id))
+  .sort((a,b)=>Number(favorites.has(b.id))-Number(favorites.has(a.id)));
+ function addTool(t) {
+  RiftTools.check(t);
+  if (catalog.has(t.id)) throw Error('已有相同 ID 的工具');
+  catalog.set(t.id,t);
+ }
+ function addPreset(p) {
+  if (!p || p.schema!=='rift-preset/1' || Object.keys(p).length!==4 ||
+      typeof p.name!=='string' || !p.name.trim() || p.name.length>32 || /[<>]/.test(p.name))
+    throw Error('预设名称或格式无效');
+  const t=catalog.get(p.tool);
+  if (!t) throw Error('请先导入预设对应的工具');
+  RiftTools.checkValues(t,p.values);
+  if (presets.some(v=>v.tool===p.tool && v.name===p.name)) throw Error('已有同名预设');
+  presets.push(p);
+ }
+ function persist() {
+  const state={tools:[...catalog.values()].filter(custom),disabled:[...disabled],favorites:[...favorites],presets};
+  try {localStorage.setItem(storage,JSON.stringify(state));return true}
+  catch {tell('无法写入本地存储，请导出文件留存');return false}
+ }
+ try {
+  const state=JSON.parse(localStorage.getItem(storage));
+  if (state) {
+   for (const t of state.tools) {try{addTool(t)}catch{}}
+   for (const p of state.presets) {try{addPreset(p)}catch{}}
+   for (const id of state.disabled) if (catalog.has(id)) disabled.add(id);
+   for (const id of state.favorites) if (catalog.has(id)) favorites.add(id);
+  }
+ } catch {} // Local files may have no persistent storage.
+ function saveFile(data,name) {
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  download(url,name);
+  setTimeout(()=>URL.revokeObjectURL(url),10000);
+ }
+ async function importFile(e) {
+  const file=e.target.files[0];
+  e.target.value='';
+  if (!file) return;
+  try {
+   if (file.size>65536) throw Error('工具或预设不能超过 64 KB');
+   const value=JSON.parse(await file.text());
+   const preset=value?.schema==='rift-preset/1';
+   if (preset) addPreset(value);
+   else addTool(value);
+   const id=preset?value.tool:value.id;
+   if (persist()) tell('已导入「'+value.name+'」');
+   if (!$('toolFile') || disabled.has(id)) return;
+   choose(catalog.get(id));
+   if (preset) loadValues(value);
+  } catch (err) {tell(err instanceof SyntaxError?'请选择有效的 JSON 文件':err.message)}
+ }
+ function remove(id) {
+  catalog.delete(id);favorites.delete(id);disabled.delete(id);
+  for (let i=presets.length-1;i>=0;i--) if (presets[i].tool===id) presets.splice(i,1);
+ }
+ function manage(active) {
+  const items=[...catalog.values()];
+  dialog('管理工具','<p>禁用工具会保留预设。移除导入的工具会一并删除其本地预设。已应用的关键帧始终保留。</p>'+
+   items.map(t=>'<div class="row tool-entry"><span>'+esc(t.name)+'<small>'+t.id+'</small></span>'+
+    '<button data-save="'+t.id+'" title="导出工具文件">'+ico('FileDown')+'</button>'+
+    '<button data-enable="'+t.id+'">'+(disabled.has(t.id)?'启用':'禁用')+'</button>'+
+    (custom(t)?'<button data-remove="'+t.id+'" title="移除工具">'+ico('Trash2')+'</button>':'')+'</div>').join(''));
+  function update() {
+   persist();closeDlg();
+   choose(enabled().includes(active)?active:enabled()[0]);
+  }
+  all('[data-save]').forEach(b=>b.onclick=()=>saveFile(catalog.get(b.dataset.save),b.dataset.save+'.rift-tool.json'));
+  all('[data-enable]').forEach(b=>b.onclick=()=>{
+   const id=b.dataset.enable;
+   if (!disabled.delete(id)) disabled.add(id);
+   update();
+  });
+  all('[data-remove]').forEach(b=>b.onclick=()=>{
+   const id=b.dataset.remove;
+   dialog('移除工具','<p>移除「'+esc(catalog.get(id).name)+'」和它的本地预设？</p><button class="accent" id="confirmRemove">确认移除</button>');
+   click('confirmRemove',()=>{remove(id);update()});
+  });
+ }
+ function presetList(t,selected) {
+  const list=presets.filter(p=>p.tool===t.id);
+  const el=$('presetList');
+  el.innerHTML='<option value="">参数预设</option>'+list.map((p,i)=>'<option value="'+i+'">'+esc(p.name)+'</option>').join('');
+  if (selected) el.value=String(list.indexOf(selected));
+  el.onchange=()=>{el.blur();loadValues(el.value===''?null:list[+el.value])};
+ }
+ function presetDialog(t) {
+  const list=presets.filter(p=>p.tool===t.id);
+  dialog('参数预设','<p>将「'+esc(t.name)+'」当前参数另存为预设。不会修改工程。</p>'+
+   '<div class="row preset-form"><input id="presetName" placeholder="预设名称" maxlength="32"><button class="accent" id="savePreset">另存</button></div>'+
+   list.map((p,i)=>'<div class="row tool-entry"><span>'+esc(p.name)+'</span><button data-preset="'+i+'">导出</button><button data-delete="'+i+'">删除</button></div>').join(''));
+  $('presetName').focus();
+  $('presetName').onkeydown=e=>{if (e.key==='Enter' && !e.isComposing) $('savePreset').click()};
+  click('savePreset',()=>{
+   const p={schema:'rift-preset/1',tool:t.id,name:$('presetName').value.trim(),values:{...readValues()}};
+   try {addPreset(p)} catch (err) {return tell(err.message)}
+   presetList(t,p);closeDlg();
+   if (persist()) tell('已保存参数预设');
+  });
+  all('[data-preset]').forEach(b=>b.onclick=()=>saveFile(list[+b.dataset.preset],t.id+'.rift-preset.json'));
+  all('[data-delete]').forEach(b=>b.onclick=()=>{
+   presets.splice(presets.indexOf(list[+b.dataset.delete]),1);
+   persist();presetList(t);presetDialog(t);
+  });
+ }
+ function mount(t) {
+  click('importTool',()=>$('toolFile').click());
+  $('toolFile').onchange=importFile;
+  click('manageTools',()=>manage(t));
+  if (!t) return;
+  function options() {
+   html('toolSelect',enabled().map(item=>'<option value="'+item.id+'">'+(favorites.has(item.id)?'★ ':'')+esc(item.name)+'</option>').join(''));
+   $('toolSelect').value=t.id;
+   $('favoriteTool').setAttribute('aria-pressed',String(favorites.has(t.id)));
+   set('favoriteTool',favorites.has(t.id)?'★':'☆');
+  }
+  options();
+  $('toolSelect').onchange=e=>choose(catalog.get(e.target.value));
+  click('favoriteTool',()=>{
+   if (!favorites.delete(t.id)) favorites.add(t.id);
+   options();persist();
+  });
+  click('managePresets',()=>presetDialog(t));
+  presetList(t);
+  return preset=>presetList(t,preset);
+ }
+ return {mount,first:()=>enabled()[0]};
+}
+
+</script>
+<script>
+// Shared host controls for registered and imported tools.
+function createToolPanel(host) {
+ const axes={x:'横移',scale:'缩放'};
+ const box=createToolbox({choose,readValues:()=>values,loadValues});
+ let tool=box.first(), values=tool?RiftTools.defaults(tool):{}, gesture=null, pending=null;
+ let invalidRange=false;
+ let commands,keys,storageKey,showPresets;
+ const moving=()=>tool.action.type==='move';
+ const anchored=()=>tool.selection==='playhead';
+ function choose(next) {
+  cancel();
+  if (next!==tool) {
+   tool=next;
+   values=tool?RiftTools.defaults(tool):{};
+  }
+  host.remount();
+ }
+ function setupKeys() {
+  const p=tool.parameters.find(p=>p.id===tool.action.offset);
+  const quick=moving() && p.min<=-1 && p.max>=1 && p.step===1;
+  commands=quick?[
+   {id:'earlier',label:'提前 1 帧',delta:-1,key:'['},
+   {id:'later',label:'延后 1 帧',delta:1,key:']'}
+  ]:[];
+  commands.push({id:'previewTool',label:'切换预览',key:'p'},{id:'applyTool',label:'应用工具',key:'a'});
+  storageKey='rift.'+tool.id+'.shortcuts';
+  keys=loadKeys();
+ }
+ function showKeys() {
+  commands.forEach(({id},i)=>{
+   if ($(id+'Key')) set(id+'Key',keys[i].toUpperCase());
+   $(id).title=commands[i].label+'（'+keys[i].toUpperCase()+'）';
+  });
+ }
  function allowed(key) {
   return typeof key==='string' && /^[a-z0-9\[\]]$/.test(key) && !(key in host.editorKeys);
  }
@@ -869,13 +1228,13 @@ function createToolPanel(host) {
  function loadKeys() {
   try {
    const keys = JSON.parse(localStorage.getItem(storageKey));
+   if (Array.isArray(keys) && keys.length===2 && commands.length===4) keys.push(...defaults().filter(k=>!keys.includes(k)).slice(0,2));
    if (Array.isArray(keys) && keys.length===commands.length && keys.every(allowed) && new Set(keys).size===keys.length) return keys;
   } catch {} // Some browsers disable storage for local files.
   return defaults();
  }
- let keys = loadKeys();
  function configure() {
-  dialog('移动快捷键','<p>点击要更换的按键，再按字母、数字或方括号。快捷键仅在工具页生效。</p>'+
+  dialog('工具快捷键','<p>点击要更换的按键，再按字母、数字或方括号。快捷键仅在工具页生效。</p>'+
    commands.map(({label},i)=>'<p class="row">'+label+'<button class="subbtn binding">'+keys[i].toUpperCase()+'</button></p>').join('')+
    '<button id="resetBindings">恢复默认</button>');
   function save(next) {
@@ -884,7 +1243,7 @@ function createToolPanel(host) {
    catch { tell('浏览器未开放本地存储，快捷键仅本次有效') }
    closeDlg();
    $('configureKeys').focus();
-   commands.forEach(({id},i)=>set(id+'Key',keys[i].toUpperCase()));
+   showKeys();
   }
   click('resetBindings',()=>save(defaults()));
   all('.binding').forEach((button,i)=>{
@@ -908,10 +1267,11 @@ function createToolPanel(host) {
   return ({BracketLeft:'[',BracketRight:']'})[e.code] || e.key.toLowerCase();
  }
  function keydown(e) {
+  if (!$('toolSelect')?.offsetWidth) return false;
   const cmd=commands[keys.indexOf(shortcut(e))];
-  if (!cmd || !$('keyLanes')?.offsetWidth) return false;
+  if (!cmd) return false;
   e.preventDefault();
-  if (!e.repeat && !$(cmd.id).disabled) step(cmd.delta);
+  if (!e.repeat && !$(cmd.id).disabled) $(cmd.id).click();
   return true;
  }
 
@@ -925,61 +1285,185 @@ function createToolPanel(host) {
   if (!times.length) times.push(0,c.d-1);
   return {clipId:c.id,start:Math.min(...times),end:Math.max(...times)+1,axes:Object.keys(axes)};
  }
+ function parameter(p) {
+  const id='param-'+p.id;
+  const label='<label for="'+id+'">'+esc(p.label)+'</label>';
+  if (p.type==='boolean') return '<div class="tool-switch"><input type="checkbox" id="'+id+'">'+label+'</div>';
+  const a=tool.action;
+  const unit=p.id===a.offset?'帧':p.id===a.center && a.axis==='x'?'px':'%';
+  const {c}=host.read();
+  const span=p.id===a.offset && p.step===1 && p.min<0 && p.max>0?c.d-1:null;
+  const attrs=' min="'+(span?Math.max(-span,p.min):p.min)+'" max="'+(span?Math.min(span,p.max):p.max)+'" step="'+p.step+'"';
+  return '<div class="tool-param">'+label+'<input type="range" id="'+id+'"'+attrs+'>'+
+   '<div class="field"><input aria-label="'+esc(p.label)+'数值" id="value-'+p.id+'" type="number"'+attrs+'>'+unit+'</div></div>';
+ }
  function mount(body,who) {
+  invalidRange=false;
   const {c,local,selection}=host.read();
+  const header='<div class="row tool-head">'+(tool?
+   '<select id="toolSelect" aria-label="选择工具"></select><button id="favoriteTool" title="收藏工具" aria-label="收藏工具"></button>'+
+   '<button id="configureKeys" aria-label="工具快捷键" title="工具快捷键">'+ico('Keyboard')+'</button>':'<span>工具已全部禁用</span>')+
+   '<button id="importTool" aria-label="导入工具或参数预设" title="导入工具或参数预设">'+ico('Import')+'</button>'+
+   '<input hidden type="file" id="toolFile" accept=".json">'+
+   '<button id="manageTools" aria-label="管理与导出工具" title="管理与导出工具">'+ico('Settings2')+'</button></div>';
+  if (!tool) {
+   body.innerHTML=who+header;
+   box.mount(null);
+   return;
+  }
+  setupKeys();
+  const allowedAxes=RiftTools.axesOf(tool);
   if (selection?.clipId!==c.id) host.select(initialRange(c,local));
   const field=(id,label)=>'<label>'+label+'<input type="number" min="0" max="'+(c.d-1)+'" step="1" id="'+id+'"></label>';
-  body.innerHTML=who+`
+  const fields=tool.parameters.map(parameter).join('');
+  const quick=commands.filter(cmd=>cmd.delta);
+  const hint=anchored()?'按播放头位置插入 '+tool.action.points.length+' 个点。已有点不会被覆盖。':
+   moving()?'拖刻度框选，拖框内移动，Esc 取消。':'虚线表示原曲线，Esc 取消预览。';
+  body.innerHTML=who+header+`
    <div class="block move-tool">
-    <div class="bt row"><h3>整组挪动关键帧</h3><button id="configureKeys" title="设置移动快捷键" aria-label="设置移动快捷键">${ico('Keyboard')}</button></div>
-    <div class="row frame-range">${field('rangeStart','起始帧')}<span>–</span>${field('rangeEnd','结束帧')}</div>
-    <div class="axis-list">${Object.entries(axes).map(([k,label])=>
-     '<label class="axis-'+k+'"><input type="checkbox" id="axis-'+k+'">'+label+'<span id="frames-'+k+'"></span></label>').join('')}</div>
-    <div id="keyLanes" aria-label="拖动空白处框选关键帧，拖动选区移动">
+    ${anchored()?'<div class="row anchor-info">'+ico('Crosshair')+'以播放头为锚点 <b id="anchorFrame"></b></div>':
+    '<div class="row frame-range">'+field('rangeStart','起始帧')+'<span>–</span>'+field('rangeEnd','结束帧')+'</div>'}
+    <div class="axis-list">${allowedAxes.map(k=>
+     '<label class="axis-'+k+'"><input type="checkbox" id="axis-'+k+'" '+(allowedAxes.length===1?'hidden':'')+'>'+axes[k]+'<span id="frames-'+k+'"></span></label>').join('')}</div>
+    <div id="keyLanes" class="${moving()?'move':anchored()?'insert':'scale'}" aria-label="关键帧曲线">
      <div class="key-plot">
-      <div class="axis-x" id="lane-x"></div><div class="axis-scale" id="lane-scale"></div>
+      ${allowedAxes.map(k=>'<div class="axis-'+k+'" id="lane-'+k+'"></div>').join('')}
       <div id="moveBand"><i data-edge="start"></i><i data-edge="end"></i></div><i id="toolCursor"></i>
       <div class="key-ruler"><span>0</span><span>${Math.floor(c.d/2)}</span><span>${c.d-1}</span></div>
      </div>
     </div>
     <div class="row move-summary"><span id="moveStatus" role="status"></span><span id="localFrame"></span></div>
-    <div class="row move-actions">${commands.map(({id,label},i)=>
-     '<button class="subbtn" id="'+id+'">'+label+'<kbd id="'+id+'Key">'+keys[i].toUpperCase()+'</kbd></button>').join('')}</div>
-    <p>${c.keys.x?.length || c.keys.scale?.length
-      ? '拖动底部刻度框选，包含起止帧。拖动框内预览，松手应用，Esc 取消。'
-      : '当前片段没有横移或缩放关键帧。可在左侧「效果」里点「横向摇摆」添加。'}</p>
+    ${quick.length?'<div class="row move-actions">'+quick.map(({id,label})=>
+     '<button class="subbtn" id="'+id+'">'+label+'<kbd id="'+id+'Key"></kbd></button>').join('')+'</div>':''}
+    ${quick.length?'<details id="fineMove"><summary>按帧数预览与应用</summary>':''}
+    <div class="tool-fields">${fields}</div>
+    <div class="row tool-actions"><button id="resetTool" title="重置参数">${ico('RotateCcw')}重置</button>
+     <button id="previewTool" class="subbtn">预览</button><button id="applyTool" class="accent">应用</button></div>
+    ${quick.length?'</details>':''}
+    <div class="row preset-row"><select id="presetList" aria-label="参数预设"></select><button id="managePresets">${ico('Save')}另存预设</button></div>
+    <p>${!anchored() && !allowedAxes.some(k=>c.keys[k]?.length)?'请先用「效果」添加横向摇摆，或选择「定点摇摆」插入关键帧。':hint}</p>
    </div>`;
+  showPresets=box.mount(tool);
   click('configureKeys',configure);
-  commands.forEach(({id,delta})=>click(id,()=>step(delta)));
-  for (const id of ['rangeStart','rangeEnd']) {
-   $(id).oninput=readFields;
-   $(id).onkeydown=e=>{ if (e.key==='Enter') e.target.blur() };
+  showKeys();
+  quick.forEach(({id,delta})=>click(id,()=>step(delta)));
+  click('resetTool',()=>{showPresets();loadValues(null)});
+  click('previewTool',()=>pending?discard():preview());
+  click('applyTool',apply);
+  for (const p of tool.parameters) {
+   const input=$('param-'+p.id), num=$('value-'+p.id);
+   input.oninput=()=>edit(p,num?input.valueAsNumber:input.checked);
+   if (num) {
+    num.oninput=()=>edit(p,num.valueAsNumber);
+    num.onkeydown=e=>{if(e.key==='Enter') num.blur()};
+   }
   }
-  for (const k of Object.keys(axes)) $('axis-'+k).onchange=readFields;
-  const lanes=$('keyLanes');
-  lanes.onpointerdown=begin;
-  lanes.onpointermove=move;
-  lanes.onpointerup=finish;
-  lanes.onpointercancel=lanes.onlostpointercapture=cancel;
-  refresh();
-  syncTime();
+  if (!anchored()) {
+   for (const id of ['rangeStart','rangeEnd']) {
+    $(id).oninput=readFields;
+    $(id).onkeydown=e=>{if(e.key==='Enter') e.target.blur()};
+   }
+   for (const k of allowedAxes) $('axis-'+k).onchange=readFields;
+   const lanes=$('keyLanes');
+   lanes.onpointerdown=begin;
+   lanes.onpointermove=move;
+   lanes.onpointerup=finish;
+   lanes.onpointercancel=lanes.onlostpointercapture=cancel;
+  }
+  syncFields();refresh();syncTime();
+ }
+ function syncFields() {
+  for (const p of tool.parameters) {
+   const input=$('param-'+p.id), num=$('value-'+p.id);
+   if (!num) {input.checked=values[p.id]; continue}
+   input.value=values[p.id];rangePaint(input);
+   if (num!==document.activeElement) num.value=values[p.id];
+   if (p.id===tool.action.center) num.parentElement.parentElement.hidden=!values[tool.action.useCenter];
+  }
+ }
+ function edit(p,v) {
+  values[p.id]=v;
+  if (p.id===tool.action.useCenter && !v) {
+   const center=tool.parameters.find(item=>item.id===tool.action.center);
+   if (!$('value-'+center.id).validity.valid || !Number.isFinite(values[center.id])) values[center.id]=center.default;
+  }
+  $('presetList').value='';
+  syncFields();
+  preview();
+ }
+ function loadValues(preset) {
+  values=preset?{...preset.values}:RiftTools.defaults(tool);
+  if (preset) showPresets(preset);
+  syncFields();
+  if (preset) preview();
+  else discard();
  }
  function syncTime() {
   if (!$('toolCursor')) return;
   const {c,local}=host.read();
   $('toolCursor').style.left=local/(c.d-1)*100+'%';
   set('localFrame','第 '+local+' 帧');
+  if (anchored()) {
+   set('anchorFrame','第 '+(pending?.anchor??local)+' 帧');
+   if (!pending) refresh();
+  }
  }
- function checkedAxes() { return Object.keys(axes).filter(k=>$('axis-'+k).checked) }
+ function checkedAxes() { return RiftTools.axesOf(tool).filter(k=>$('axis-'+k).checked) }
  function readFields() {
   const {c}=host.read();
+  clearDraft();
   const start=$('rangeStart').valueAsNumber, end=$('rangeEnd').valueAsNumber+1;
-  if (![start,end].every(Number.isInteger) || start<0 || end>c.d || start>=end) {
+  invalidRange=![start,end].every(Number.isInteger) || start<0 || end>c.d || start>=end;
+  if (invalidRange) {
+   set('previewTool','预览');on($('previewTool'),false);
    status('请输入 0–'+(c.d-1)+' 内的起止帧',true);
    return;
   }
-  host.select({clipId:c.id,start,end,axes:checkedAxes()});
+  const selected=checkedAxes();
+  host.select({clipId:c.id,start,end,axes:selected});
   refresh();
+ }
+ function selectionForTool() {
+  const {selection}=host.read(), allowed=RiftTools.axesOf(tool);
+  if (allowed.length>1 || anchored()) return selection;
+  const axis=allowed[0];
+  return {...selection,axes:allowed,frames:selection.frames?.[axis]?{[axis]:selection.frames[axis]}:undefined};
+ }
+ function calculate(params=values,anchor=host.read().local) {
+  if (invalidRange) return {error:'请先修正起止帧'};
+  return RiftTools.preview(host.read().doc,selectionForTool(),anchor,tool,params);
+ }
+ function clearDraft() {
+  if (pending) {pending=null;host.preview(null)}
+ }
+ function discard() {clearDraft();refresh()}
+ function preview() {
+  stop();
+  const {c,local}=host.read(), anchor=pending?.anchor??local;
+  if ($('fineMove')) $('fineMove').open=true;
+  const result=calculate(values,anchor);
+  if (result.changed) {
+   pending={anchor,source:c};
+   host.preview(result.clip);
+  } else clearDraft();
+  refresh(result);
+ }
+ function apply() {
+  const {c,local}=host.read();
+  if (pending && c!==pending.source) return discard();
+  const anchor=pending?.anchor??local;
+  const result=calculate(values,anchor);
+  if (!result.changed) return refresh(result);
+  pending=null;
+  if (tool.action.type==='scale') result.selection=host.read().selection;
+  host.apply(result);
+  refresh();
+  if (anchored() && local===anchor) {
+   set('moveStatus','已插入 '+result.count+' 个点 · 移动播放头可再次插入');
+   $('moveStatus').classList.remove('warning');
+  }
+  else if (!moving() && !anchored()) set('moveStatus','已应用 · 峰值 '+Number(result.after.toFixed(2))+(tool.action.axis==='x'?' px':' %'));
+  tell('已应用 '+result.count+' 个关键帧 · Ctrl+Z 撤销');
  }
  function status(message,invalid) {
   set('moveStatus',message);
@@ -987,39 +1471,65 @@ function createToolPanel(host) {
   for (const {id} of commands) $(id).disabled=!!invalid;
  }
  function refresh(result,delta=0) {
-  const {doc,c,selection}=host.read();
-  result=result || Keyframes.preview(doc,selection,0);
-  const view=result.clip || c, range=result.selection || selection;
+  if (invalidRange) return status('请先修正起止帧',true);
+  const {doc,c,local}=host.read(),selection=selectionForTool();
+  const base=moving()?Keyframes.preview(doc,selection,0):result||calculate();
+  const info=result||base;
+  const view=result?.clip||c, range=result?.selection||base.selection||selection;
   const pct=t=>100*t/(c.d-1)+'%';
   const band=$('moveBand');
+  band.hidden=anchored() && !!info.error;
   band.style.left='calc('+pct(range.start)+' - 6px)';
   band.style.right='calc('+pct(c.d-range.end)+' - 6px)';
-  band.classList.toggle('invalid',!!result.error);
-  for (const [id,val] of [['rangeStart',range.start],['rangeEnd',range.end-1]]) {
-   if ($(id)!==document.activeElement) $(id).value=val;
-  }
-  for (const k of Object.keys(axes)) drawLane(view,k,range,pct);
+  band.classList.toggle('invalid',!!info.error);
+  if (!anchored()) {
+   for (const [id,val] of [['rangeStart',range.start],['rangeEnd',range.end-1]]) {
+    if ($(id)!==document.activeElement) $(id).value=val;
+   }
+  } else set('anchorFrame','第 '+(pending?.anchor??local)+' 帧');
+  for (const k of RiftTools.axesOf(tool)) drawLane(view,k,range,pct);
   const action=delta ? (delta<0?'提前 ':'延后 ')+Math.abs(delta)+' 帧 · ' : '';
-  status(result.error || action+'已选 '+result.count+' 个点',result.error);
+  const metric=n=>Number(n.toFixed(2));
+  const summary=moving()?action+'已选 '+info.count+' 个点':anchored()?'插入 '+info.count+' 个点':
+   '峰值 '+metric(info.before||0)+' → '+metric(info.after||0)+(tool.action.axis==='x'?' px':' %');
+  status(info.error||summary,info.error);
+  set('previewTool',pending?'取消预览':'预览');
+  on($('previewTool'),pending);
+  const candidate=moving()?calculate():info;
+  if (moving() && candidate.error && !info.error && !gesture && $('fineMove')?.open) {
+   set('moveStatus',candidate.error);
+   $('moveStatus').classList.add('warning');
+  }
+  $('applyTool').disabled=!!info.error || !candidate.changed;
+  $('previewTool').disabled=$('applyTool').disabled && !pending;
  }
  function drawLane(c,k,range,pct) {
+  const lane=$('lane-'+k);
   const pts=c.keys[k] || [], checked=range.axes.includes(k);
   const times=range.frames?.[k] || (checked?pts.filter(([t])=>t>=range.start && t<range.end).map(([t])=>t):[]);
-  const chosen=new Set(times), values=pts.map(p=>p[1]);
-  const lo=Math.min(...values), hi=Math.max(...values);
+  showTimes(k,times,pts.length);
+  // Proposed insertions appear on the curve only once preview starts.
+  if (anchored() && !pending && lane.source===c) return;
+  lane.source=pending?null:c;
+  const chosen=new Set(anchored()&&!pending?[]:times), values=pts.map(p=>p[1]);
+  const reference=host.read().c.keys[k]||[];
+  const allValues=values.concat(reference.map(p=>p[1]));
+  const lo=Math.min(...allValues), hi=Math.max(...allValues);
   const x=t=>100*t/(c.d-1), y=v=>hi===lo?16:26-20*(v-lo)/(hi-lo);
-  const lane=$('lane-'+k);
   $('axis-'+k).checked=checked;
-  lane.classList.toggle('inactive',!checked);
-  const summary=$('frames-'+k);
-  summary.textContent=times.length>3 ? times.length+' 个点' : times.join('、') || (pts.length?'—':'无关键帧');
-  summary.title=times.join('、');
-  lane.innerHTML=pts.length ? '<svg viewBox="0 0 100 32" preserveAspectRatio="none"><path d="'+curvePath(c,k,x,y,100)+'"/></svg>'+
+  lane.classList.toggle('inactive',!anchored()&&!checked);
+  const ghost=pending && reference.length?'<path class="before-curve" d="'+curvePath(host.read().c,k,x,y,100)+'"/>':'';
+  lane.innerHTML=pts.length ? '<svg viewBox="0 0 100 32" preserveAspectRatio="none">'+ghost+'<path d="'+curvePath(c,k,x,y,100)+'"/></svg>'+
    pts.map(([t,v])=>'<i class="'+(chosen.has(t)?'chosen':'')+'" style="left:'+pct(t)+';top:'+y(v)/32*100+'%"></i>').join('') : '';
  }
+ function showTimes(k,times,hasPoints=true) {
+  const summary=$('frames-'+k);
+  summary.textContent=times.length>3 ? times.length+' 个点' : times.join('、') || (hasPoints?'—':'无关键帧');
+  summary.title=times.join('、');
+ }
  function step(delta) {
-  const {doc,selection}=host.read();
-  const result=Keyframes.preview(doc,selection,delta);
+  clearDraft();
+  const result=calculate({[tool.action.offset]:delta});
   if (result.error) { host.preview(null); tell(result.error) }
   else host.apply(result);
   refresh();
@@ -1028,12 +1538,14 @@ function createToolPanel(host) {
  // Keep the source and the pointer origin fixed until release. Never accumulate deltas.
  function begin(e) {
   if (e.button!==0 || gesture) return;
-  const {doc,c,selection}=host.read();
+  const {doc,c}=host.read(), selection=selectionForTool();
   const el=$('keyLanes'), rect=el.querySelector('.key-plot').getBoundingClientRect();
   const scale=(c.d-1)/rect.width;
   const frame=px=>clamp(Math.round((px-rect.left)*scale),0,c.d-1);
-  const kind=e.shiftKey || !e.target.closest('#moveBand')?'select':e.target.dataset.edge || 'move';
-  if (kind==='move' && $('earlier').disabled) return;
+  const kind=e.shiftKey || !e.target.closest('#moveBand')?'select':e.target.dataset.edge || (moving()?'move':'select');
+  if (kind==='move' && (invalidRange || $('earlier')?.disabled || !checkedAxes().length)) return;
+  clearDraft();
+  invalidRange=false;
   stop();
   e.preventDefault();
   document.activeElement.blur();
@@ -1043,13 +1555,13 @@ function createToolPanel(host) {
  }
  function move(e) {
   if (!gesture || e.pointerId!==gesture.id) return;
-  const {kind,doc,c,selection,frame,scale,origin}=gesture;
+  const {kind,c,selection,frame,scale,origin}=gesture;
   const {start,end}=selection;
   const delta=Math.round((e.clientX-origin)*scale);
   if (delta===gesture.delta && kind!=='select') return;
   gesture.delta=delta;
   if (kind==='move') {
-   const result=Keyframes.preview(doc,selection,delta);
+   const result=calculate({[tool.action.offset]:delta});
    host.preview(delta && !result.error ? result.clip : null);
    refresh(result,delta);
   } else {
@@ -1082,7 +1594,11 @@ function createToolPanel(host) {
   host.preview(null);
   if ($('keyLanes')) refresh();
  }
- return {mount,syncTime,keydown,cancel,get dragging(){return !!gesture}};
+ function reset() {
+  cancel();
+  clearDraft();
+ }
+ return {mount,syncTime,keydown,cancel,reset,discard,get pending(){return !!pending},get dragging(){return !!gesture}};
 }
 
 </script>
@@ -1148,11 +1664,14 @@ let keySelection=null, previewClip=null;
 const live=c=>previewClip?.id===c.id?previewClip:draft?patched(c,proposal):c;
 const toolPanel=createToolPanel({
  editorKeys,
+ remount(){stop();inspect();$('inspector').scrollTop=0},
  read:()=>({doc,...current(),selection:keySelection}),
  select(range){keySelection=range},
  preview(clip){
   previewClip=clip;
-  set('viewName',clip?'移动预览':mode==='compare'?'对比预览':'预览');
+  if(clip)raw=false;
+  on($('original'),raw);
+  set('viewName',clip?'工具预览':mode==='compare'?'对比预览':'预览');
   const lane=document.querySelector('.clip.fx[data-id="'+sel().id+'"]');
   if(lane)lane.innerHTML=motionLabel(live(sel()));
   paint()
@@ -1162,7 +1681,8 @@ const toolPanel=createToolPanel({
   stop();checkpoint();
   doc.clips[doc.clips.indexOf(sel())]=clip;
   keySelection=selection;
-  this.preview(null)
+  this.preview(null);
+  if(clip.fx && !document.querySelector('.clip.fx[data-id="'+clip.id+'"]'))timeline()
  }
 });
 function tell(s){set('toast',s);toggle('toast',true);clearTimeout(notice);notice=setTimeout(()=>toggle('toast',false),2700)}
@@ -1193,6 +1713,7 @@ function mutate(action,...lanes){
 }
 function historyStep(back){
  if(blocked())return;
+ if(toolPanel.pending){toolPanel.discard();tell('已取消工具预览');return}
  let from=back?stack:future,to=back?future:stack;if(!from.length)return;
  stop();to.push(snapshot());let v=from.pop();doc=v.doc;f=v.f;keySelection=v.keySelection;point=null;set('saveState','未导出更改');render()
 }
@@ -1205,7 +1726,7 @@ function buttons(){
  all('#insTabs button').forEach(b=>b.classList.toggle('active',b.dataset.panel===panel));
  document.querySelector('.notice').hidden=!proposal;
  main.classList.toggle('motion',mode==='motion');
- set('viewName',mode==='compare'?'对比预览':proposal&&sel().id===proposal.id?(draft?'预览提案':'修改前'):'预览');
+ set('viewName',previewClip?'工具预览':mode==='compare'?'对比预览':proposal&&sel().id===proposal.id?(draft?'预览提案':'修改前'):'预览');
  if($('ab')){on($('ab'),mode==='compare');on($('before'),mode!=='compare'&&!draft);on($('listen'),mode!=='compare'&&draft)};
  set('target','@ '+pool[(proposal?doc.clips.find(c=>c.id===proposal.id):sel()).asset].name);
  $('ask').placeholder=proposal?'试听后可再输入一条指令':'告诉 AI 如何调整这个片段…';
@@ -1238,7 +1759,7 @@ function paint(){
  layer(peek&&comparePrev?patched(c,proposal):live(c),raw);
  if(peek){g.save();g.beginPath();g.rect(0,0,w*wipe,h);g.clip();layer(c,!comparePrev&&!previewClip);g.restore()}
  toggle('leftTag',peek||raw);toggle('rightTag',peek);toggle('wipe',peek);toggle('nosrc',doc.hide.v);
- set('leftTag',peek&&(comparePrev||previewClip)?'修改前':'原片');set('rightTag',previewClip?'移动预览':comparePrev?'AI 提案':'当前');$('wipe').style.left=wipe*100+'%'
+ set('leftTag',peek&&(comparePrev||previewClip)?'修改前':'原片');set('rightTag',previewClip?'工具预览':comparePrev?'AI 提案':'当前');$('wipe').style.left=wipe*100+'%'
 }
 function pointer(el,down,move,end){
  el.onpointerdown=e=>{
@@ -1259,6 +1780,7 @@ function go(frame){
  toolPanel.cancel();
  const prev=sel().id;f=clamp(Math.round(frame),0,span(doc)-1);
  if(sel().id!==prev){
+  toolPanel.reset();
   point=null;keySelection=null;buttons();inspect();assetState();highlight()
  }
  updateTime();paint();syncParams()
@@ -1267,8 +1789,8 @@ let animFrame;
 function stop(){playing=false;cancelAnimationFrame(animFrame);Music.stop();icon('play','Play')}
 function play(scope){
  if(playing){stop();return}
- if(span(doc)-1===f&&!loop&&!scope)go(0);
- const p=scope||loop?current():null;
+ if(span(doc)-1===f&&!loop&&!scope&&!toolPanel.pending)go(0);
+ const p=scope||loop||toolPanel.pending?current():null;
  seqStart=p?p.start:0;seqEnd=p?p.start+p.c.d:span(doc);
  if(scope)go(seqStart);
  playing=true;icon('play','Pause');base=f;Music.play(f,volume());ts=performance.now();animFrame=requestAnimationFrame(animate)
@@ -1284,11 +1806,13 @@ function animate(t){
 function dock(id){
  main.dataset.dock=id==='agent'?'right':id;
  all('#mob button').forEach(b=>b.classList.toggle('active',b.dataset.dock===id));
+ if(id==='right' && panel==='tools' && $('toolSelect'))return;
  if(id==='agent'||id==='right'){panel=id==='agent'?'agent':'controls';inspect();buttons()}
 }
 function chooseMode(m){
  mode=m;raw=false;draft=true;if(mode==='motion')panel='controls';
- buttons();inspect();if(proposal)timeline();paint();fit()
+ buttons();if(panel!=='tools')inspect();
+ if(proposal)timeline();paint();fit()
 }
 function library(){
  all('#assetTabs button').forEach(b=>b.classList.toggle('active',tab===b.dataset.tab));
@@ -1426,7 +1950,7 @@ function deltaInfo(target,p){
  return '<div class="delta"><div class="cardline row"><span>'+label+'</span><b>'+fmt(metric(old))+' &nbsp;→&nbsp; <strong>'+fmt(metric(next))+'</strong></b></div><div class="cardline row"><span>关键帧变动</span><b>'+changed+' 处</b></div></div>'
 }
 function inspect(){
- toolPanel.cancel();
+ toolPanel.reset();
  const c=sel(),target=proposal?doc.clips.find(x=>x.id===proposal.id):c;
  const who='<div class="row who"><img class="mini-img" src="'+filesFor(target.asset)+'"><b>'+esc(pool[target.asset].name)+'</b><span class="dim">'+tc(target.d)+'</span></div>';
  let body=$('inspector');
@@ -1580,12 +2104,13 @@ function download(url,name){
  let a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();closeDlg()
 }
 function exportDoc(){
+ if(toolPanel.pending){closeDlg();return tell('请先应用工具或按 Esc 取消预览')}
  if(proposal){closeDlg();panel='agent';buttons();inspect();dock('agent');return tell('请先应用或放弃提案，再保存工程')}
  const data={doc,assets:pool.slice(8).map(({src,name})=>({name,src})),playhead:f};
  const ref=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));download(ref,'RIFT-summer.rift.json');setTimeout(()=>URL.revokeObjectURL(ref),10000);set('saveState','已导出工程')
 }
 function newDoc(newProject,assets,frame){
- toolPanel.cancel();keySelection=null;
+ toolPanel.reset();keySelection=null;
  stop();draft=true;pool.splice(8);assets.forEach(a=>addImage(a.name,a.src));doc=newProject;
  unique=Math.max(30,Math.max(...doc.clips.map(c=>c.id))+1);
  stack=[];future=[];f=clamp(frame,0,span(doc)-1);proposal=null;point=null;mode='edit';zoom=1;$('zoom').value=100;
@@ -1594,7 +2119,7 @@ function newDoc(newProject,assets,frame){
 function entry(id,n,text){return '<button class="entry" id="'+id+'">'+ico(n)+text+'</button>'}
 function help(){
  dialog('键盘与操作','<p>示例使用照片和练习音轨，AI 由本地规则模拟。关闭前请保存工程。</p>'+
- '<p>在「工具」里，拖动底部刻度框选，或填起止帧（片内从 0 开始，含两端）。勾选横移或缩放。拖动框内可预览，松手应用，Esc 取消。点工具旁的键盘图标可改快捷键。</p>'+
+ '<p>在「工具」中选择工具。拖动刻度框选，起止帧从 0 开始，包含两端。移动选区时松手应用。调滑杆只会预览，点「应用」写入关键帧，Esc 取消。工具旁的键盘可改键，导入按钮可添加工具或预设。</p>'+
  [['播放 / 暂停','Space'],['前后逐帧','← / →'],['分割 / 删除画面','S / Delete'],['添加当前属性关键帧','K'],['循环选段 / 静音','L / M'],['吸附 / 节拍线 / 标记','N / B / D'],['原片 / 专注预览','O / F'],['撤销 / 重做','Ctrl Z / Ctrl Shift Z'],['导出工程','Ctrl S']].map(v=>'<p class="row">'+v[0]+'<kbd>'+v[1]+'</kbd></p>').join('')+'<p>拖动曲线上的点调整时机与数值。拖素材到画面替换图片，拖动时间轴上的片段可以重排。</p>')
 }
 click('projectMenu',()=>{
@@ -1602,6 +2127,7 @@ click('projectMenu',()=>{
  click('saveJson',exportDoc);click('openJson',()=>$('load').click());click('restore',()=>{newDoc(seed(),[],270);set('saveState','演示工程')})
 });
 click('export',()=>{
+ if(toolPanel.pending)return tell('请先应用工具或按 Esc 取消预览');
  dialog('导出','<p>原型可以保存工程或当前预览帧。视频编码待接入。工程中会包含新导入的图片，请留意隐私。</p>'+entry('saveJson','FileJson','工程文件 · JSON')+entry('png','Image','当前预览帧 · PNG  1280 × 720'));
  click('saveJson',exportDoc);click('png',()=>{
   try{download(canvas.toDataURL(),'RIFT-'+f+'.png')}
@@ -1636,6 +2162,7 @@ $('files').onchange=async e=>{
 $('shade').onclick=e=>{if(e.target===$('shade'))closeDlg()};
 all('#assetTabs button').forEach(el=>el.onclick=()=>{tab=el.dataset.tab;$('filter').value='';library();$('library').scrollTop=0});
 all('#insTabs button').forEach(el=>el.onclick=()=>{
+ if(panel==='tools'&&el.dataset.panel===panel)return;
  panel=el.dataset.panel;
  if(panel==='tools'){stop();raw=false;paint()}
  $('inspector').scrollTop=0;buttons();inspect()
@@ -1669,9 +2196,16 @@ document.onkeydown=e=>{
   if(e.key==='Escape')toolPanel.cancel();
   return
  }
- if(e.key==='Escape'){if(!$('shade').hidden){closeDlg();return}if(main.classList.contains('focus'))$('expand').click();dock('main');return}
- if(!$('shade').hidden||e.isComposing||e.target.matches('input:not([type="checkbox"]),select,textarea'))return;
+ if(e.key==='Escape'){
+  if(!$('shade').hidden){closeDlg();return}
+  if(toolPanel.pending){toolPanel.discard();return}
+  if(main.classList.contains('focus'))$('expand').click();dock('main');return
+ }
+ if(!$('shade').hidden||e.isComposing)return;
+ if(e.target.matches('input:not([type="checkbox"]),select,textarea') && !e.target.matches('.move-tool input[type=range],#presetList'))return;
  if(panel==='tools'&&toolPanel.keydown(e))return;
+ if(e.target.matches('#presetList') && !e.ctrlKey && !e.metaKey)return;
+ if(e.target.matches('.move-tool input[type=range]') && e.key.startsWith('Arrow'))return;
  if(e.target.matches('input[type="checkbox"]')&&e.key===' ')return;
  if(e.ctrlKey||e.metaKey){
   const k=e.key.toLowerCase();if(k==='z'){e.preventDefault();historyStep(!e.shiftKey)}if(k==='s'){e.preventDefault();exportDoc()}return

@@ -86,3 +86,16 @@ test('所有动作拒绝锁轨、片段不存在、非法能力，草稿不写�
     assert.ok(preview({...t,capabilities:[]},{}).error);
   }
 });
+
+test('导入的单轴移动与缩放工具只写声明轴，插入缩放围绕原尺寸计算',()=>{
+  const onlyX={...move,capabilities:['write.x'],action:{...move.action,axes:['x']}};
+  assert.ok(preview(onlyX,{offset:1}).error);
+  assert.deepEqual(preview(onlyX,{offset:1},seed(),{...range,axes:['x']}).clip.keys.scale,seed().clips[3].keys.scale);
+  const zoom={...scale,capabilities:['write.scale'],action:{...scale.action,axis:'scale'},
+    parameters:[...scale.parameters.slice(0,2),{...scale.parameters[2],min:65,max:170,default:100}]};
+  const res=preview(zoom,{amount:50});
+  assert.equal(res.clip.keys.scale[1][1],110.5);
+  assert.deepEqual(res.clip.keys.x,seed().clips[3].keys.x);
+  const pulse={...insert,capabilities:['write.scale'],action:{...insert.action,axis:'scale',points:[[0,120],[6,100]]}};
+  assert.equal(at(preview(pulse,{amount:50}).clip,'scale',45),110);
+});
