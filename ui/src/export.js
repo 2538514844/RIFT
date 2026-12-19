@@ -13,11 +13,13 @@ const Movie=(()=>{
    throw new ExportError('浏览器不支持视频编码，请用新版 Chrome 或 Edge 打开 RIFT.html。');
   const M=Mediabunny, preset=formats[format], width=height*16/9;
   const videoConfig={codec:preset.video,quality:new M.Quality({bitrate:height===1080?10000000:5000000})};
+  const mix=Mixer.plan(project,assets);
+  if(!mix.hasAudio)volume=0;
   const audioConfig={codec:preset.audio};
   if(preset.audio!=='pcm-s16')audioConfig.quality=new M.Quality({bitrate:96000});
   if(!await M.canEncodeVideo(preset.video,{width,height,quality:videoConfig.quality}))
    throw new ExportError('当前设备无法编码这种视频，请换用'+(format==='webm'?' MP4':' WebM')+' 或降低分辨率。');
-  if(volume&&!await M.canEncodeAudio(preset.audio,{sampleRate,numberOfChannels:1,quality:audioConfig.quality}))
+  if(volume&&!await M.canEncodeAudio(preset.audio,{sampleRate,numberOfChannels:mix.channels,quality:audioConfig.quality}))
    throw new ExportError('当前设备不支持这种音频编码，请换用 MOV 或关闭声音。');
   {
    const main=project.hide.v?[]:project.clips,overlay=project.hide.ov?[]:(project.parts||[]).filter(p=>p.lane==='ov');
@@ -29,7 +31,7 @@ const Movie=(()=>{
    }
   }
   signal.throwIfAborted();
-  const total=span(project), start=Tracks.audioStart(project);
+  const total=span(project);
   const surface=new OffscreenCanvas(width,height), ctx=surface.getContext('2d',{alpha:false});
   const container=new M[preset.container](format==='webm'?{}:{fastStart:false});
   const output=new M.Output({format:container,target:new M.BufferTarget()});
@@ -43,8 +45,8 @@ const Movie=(()=>{
    for(let frame=0;frame<total;frame++){
     signal.throwIfAborted();
     if(audio&&frame%FPS===0){
-     const data=Music.samples(frame,Math.min(FPS,total-frame),start,volume,sampleRate);
-     const sample=new M.AudioSample({data,format:'f32',numberOfChannels:1,sampleRate,timestamp:frame/FPS});
+     const data=Mixer.interleave(Mixer.samples(mix,frame,Math.min(FPS,total-frame),volume));
+     const sample=new M.AudioSample({data,format:'f32',numberOfChannels:mix.channels,sampleRate,timestamp:frame/FPS});
      try{await audio.add(sample)}finally{sample.close()}
     }
     if(ctx.isContextLost())throw new ExportError('画面渲染中断，请关闭其他占用内存的页面后重试。');

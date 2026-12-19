@@ -173,12 +173,13 @@ function play(scope){
  const p=scope||toolPanel.pending?current():loop?picture():null;
  seqStart=p?p.start:0;seqEnd=p?p.start+p.c.d:span(doc);
  if(scope)go(seqStart);
- playing=true;icon('play','Pause');base=f;if(doc.practice!==false)Music.play(f,volume(),Tracks.audioStart(doc));ts=performance.now();animFrame=requestAnimationFrame(animate)
+ playing=true;icon('play','Pause');base=f;if(!Music.play(f,volume(),doc,pool,seqEnd))tell('当前无法播放声音，请检查浏览器音频权限');ts=performance.now();animFrame=requestAnimationFrame(animate)
 }
 function animate(t){
- if(!playing)return;let dst=base+Math.floor(Math.max(0,t-ts)*FPS/1000);
+ if(!playing)return;const seconds=Music.elapsed()??Math.max(0,t-ts)/1000;
+ let dst=base+Math.floor(seconds*FPS);
  if(dst>=seqEnd){
-  if(loop){ts=t;base=dst=seqStart;if(doc.practice!==false)Music.play(dst,volume(),Tracks.audioStart(doc))}
+  if(loop){ts=t;base=dst=seqStart;Music.play(dst,volume(),doc,pool,seqEnd)}
   else{stop();go(seqEnd-1);return}
  }
  if(dst!==f)go(dst);animFrame=requestAnimationFrame(animate)
@@ -201,13 +202,22 @@ function selectClip(id){
  let a=0;for(let c of doc.clips){if(c.id===id){go(a+Math.floor(c.d*.42));break}a+=c.d}
 }
 function render(){
+ $('gain').value=doc.master??54;
  const name=doc.practice===false?pool[doc.clips[0].asset].name:'夏夜漫游';
  document.querySelector('#projectMenu b').textContent=name;
  document.title='RIFT · '+name;
  buttons();library();fit();inspect();timeline();paint()}
 function changeZoom(v){zoom=clamp(v,1,4);$('zoom').value=zoom*100;rangePaint($('zoom'));timeline()}
 function markFrame(){
- mutate(()=>{const mark=Tracks.active(doc,'m',f);if(mark)doc.marks.splice(mark.id,1);else doc.marks.push(f);trackUI.selection=null},'a')
+ if(blocked('a')||toolPanel.pending)return;
+ const mark=Tracks.active(doc,'m',f);
+ checkpoint();
+ if(mark)doc.marks.splice(mark.id,1);
+ else if(doc.schema==='rift-ui/0.5'){
+  const uid=1+doc.marks.reduce((n,m)=>Math.max(n,m?.uid||0),0);
+  doc.marks.push({uid,start:f,bind:null})
+ }else doc.marks.push(f);
+ trackUI.select(null);timeline()
 }
 function split(){
  const ref=trackUI.selection;
@@ -250,7 +260,7 @@ click('play',()=>play(false));click('next',()=>{stop();go(f+1)});click('back',()
 click('addKey',()=>key(prop));
 click('loop',()=>{stop();loop=!loop;buttons();tell(loop?'循环选段 · 按空格播放':'循环已关闭')});
 click('mute',()=>{if(!blocked('a')){checkpoint();doc.mute=!doc.mute;buttons();timeline()}});
-$('gain').oninput=e=>{rangePaint(e.target);Music.level(volume())};
+bindAudioControls();
 $('zoom').oninput=e=>changeZoom(+e.target.value/100);
 click('smaller',()=>changeZoom(zoom-.3));click('bigger',()=>changeZoom(zoom+.3));click('fit',()=>changeZoom(1));
 $('prompt').onsubmit=e=>{e.preventDefault();const q=$('ask').value.trim();$('ask').blur();

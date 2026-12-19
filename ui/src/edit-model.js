@@ -70,7 +70,8 @@ const EditModel=(()=>{
  }
  function add(doc,assets,asset,lane,start){
   const a=assets[asset];
-  if(!T.isMedia(lane)||!a||a.kind==='audio')return error('请选择视频或图片');
+  if(!T.isMedia(lane)||!a)return error('请重新选择素材');
+  if(T.isAudio(lane)?!a.audio:a.kind==='audio')return error(T.isAudio(lane)?'素材没有声音':'请选择视频或图片');
   if(doc.lock[lane])return error(T.labels[lane]+'轨已锁定');
   if(doc.parts?.length>=480)return error('独立元素已满');
   let end=model.span(doc);
@@ -98,7 +99,21 @@ const EditModel=(()=>{
   if(a.frames&&a.frames<c.d)return error('素材短于目标片段，请先缩短片段');
   const updated={...c,asset};
   if(a.frames)updated.sourceIn=0;else delete updated.sourceIn;
+  if(!a.audio)delete updated.gain;
   return finish({...doc,clips:doc.clips.map(clip=>clip===c?updated:clip)},{lane:'v',id})
+ }
+ function extract(doc,assets,id){
+  const c=doc.clips.find(c=>c.id===id);
+  if(!c||!assets[c.asset]?.audio||doc.lock.v)return error('请先选择带原声的未锁定视频');
+  if(doc.parts?.length>=480)return error('独立元素已满');
+  const start=T.starts(doc).map.get(id);
+  for(const lane of ['a1','a2']){
+   if(doc.lock[lane]||T.items(doc,false).some(p=>p.lane===lane&&T.overlaps(p,{start,d:c.d})))continue;
+   const part={id:T.nextId(doc),asset:c.asset,lane,bind:id,start:0,d:c.d,sourceIn:c.sourceIn,gain:c.gain??100};
+   const clips=doc.clips.map(v=>v===c?{...v,gain:0}:v);
+   return finish({...doc,clips,parts:[...(doc.parts||[]),part]},part)
+  }
+  return error('音乐轨没有足够空位，请先解锁或移动片段')
  }
  function snapTo(doc,frame,tolerance,ref,d=0){
   const {map,total}=T.starts(doc);
@@ -108,15 +123,15 @@ const EditModel=(()=>{
    if(p.lane==='m')points.push(p.start);
    if(T.isMedia(p.lane))points.push(p.start,p.start+p.d)
   }
-  const audio=T.audioStart(doc);
-  for(const edge of [frame,frame+d]){
-   const beat=audio+Math.round((edge-audio)/15)*15;
-   if(doc.practice!==false&&ref?.lane!=='a'&&beat>=audio&&beat<total)points.push(beat)
+  const grid=T.grid(doc);
+  if(grid)for(const edge of [frame,frame+d]){
+   const beat=Math.round(grid.start+Math.round((edge-grid.start)/grid.step)*grid.step);
+   if(ref?.lane!=='a'&&beat>=grid.start&&beat<total)points.push(beat)
   }
   if(d)points.push(...points.map(t=>t-d));
   const nearest=points.reduce((a,b)=>Math.abs(a-frame)<=Math.abs(b-frame)?a:b);
   return Math.abs(nearest-frame)<tolerance?nearest:frame
  }
- return {item,trim,add,splitPart,replace,snapTo}
+ return {item,trim,add,splitPart,replace,extract,snapTo}
 })();
 if(typeof module!=='undefined')module.exports=EditModel;

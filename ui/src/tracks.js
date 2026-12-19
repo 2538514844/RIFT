@@ -1,7 +1,8 @@
 // Timeline positions are either project frames (bind=null) or offsets from a stable picture ID.
 const TrackModel=(()=>{
- const labels={v:'画面',t:'文字',fx:'运镜',ov:'叠画',a:'音乐',m:'标记'};
- const isMedia=lane=>lane==='ov';
+ const labels={v:'画面',t:'文字',fx:'运镜',ov:'叠画',a:'练习音乐',a1:'音乐 1',a2:'音乐 2',m:'标记'};
+ const isAudio=lane=>lane==='a1'||lane==='a2';
+ const isMedia=lane=>lane==='ov'||isAudio(lane);
  const locked=(doc,lane)=>doc.lock[lane==='m'?'a':lane];
  function starts(doc) {
   let time=0;
@@ -10,6 +11,10 @@ const TrackModel=(()=>{
   return {map,total:time};
  }
  const absolute=(map,p)=>p.bind===null?p.start:map.get(p.bind)+p.start;
+ function grid(doc){
+  if(doc.tempo)return {step:1800/doc.tempo.bpm,start:doc.tempo.start,bpm:doc.tempo.bpm};
+  if(doc.practice!==false)return {step:15,start:audioStart(doc),bpm:120}
+ }
  function audioStart(doc) {
   if(!doc.music)return 0;
   return absolute(starts(doc).map,doc.music);
@@ -50,7 +55,15 @@ const TrackModel=(()=>{
   const position=p=>p && typeof p==='object' && !Array.isArray(p) && Number.isSafeInteger(p.start)
    && (p.bind===null || ids.has(p.bind));
   if(doc.music!==undefined && !position(doc.music))return false;
-  if(!doc.marks.every(m=>Number.isInteger(m) || position(m)))return false;
+  const keys=new Set();
+  for(const m of doc.marks){
+   if(Number.isInteger(m))continue;
+   if(!position(m))return false;
+   if(m.uid!==undefined){
+    if(!Number.isSafeInteger(m.uid)||m.uid<=0||keys.has(m.uid)||doc.schema!=='rift-ui/0.5')return false;
+    keys.add(m.uid)
+   }
+  }
   if(doc.schema==='rift-ui/0.1' && (doc.parts || doc.music || doc.marks.some(m=>typeof m!=='number')))return false;
   if(doc.parts!==undefined && (!Array.isArray(doc.parts)||doc.parts.length>480))return false;
   const seen=new Set(ids);
@@ -89,7 +102,8 @@ const TrackModel=(()=>{
   if(p.lane==='a')next.music=pos;
   else if(p.lane==='m'){
    next.marks=doc.marks.slice();
-   next.marks[id]=bind===null?start:pos;
+   const uid=doc.marks[id]?.uid;
+   next.marks[id]=uid?{...pos,uid}:bind===null?start:pos;
   }else if(isMedia(p.lane)){
    next.parts=doc.parts.map(part=>part===p.source?{...part,...pos}:part)
   }else{
@@ -131,6 +145,6 @@ const TrackModel=(()=>{
    if(p?.bind===left && p.start>=cut){p.bind=right;p.start-=cut}
   }
  }
- return {isMedia,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
+ return {isMedia,isAudio,grid,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
 })();
 if(typeof module!=='undefined')module.exports=TrackModel;

@@ -1,5 +1,11 @@
 # RIFT 开发进度
 
+## v0.5.4 真实音频、波形与手动节拍
+
+新增 mixer.js、audio-ui.js、tests/audio.*.cjs。更新音轨、模型、轨道、工程面板、预览与导出、文档及离线入口。原声可分离，双音乐轨可单独剪，预览以音频时钟为准，波形基于源 PCM，D 打点保持播放。修复亚 4 像素的一帧拖动与切换选区后属性未刷新的问题。
+
+node build.mjs、node --test tests/*.test.cjs 38 项，RIFT_FFMPEG 下 node --test --test-concurrency=3 tests/*.e2e.cjs 8 套 Chrome 断网通过。实测 Web Audio 起音、双轨、导入 44.1/48 kHz、音量与重开，核对 15/150/285 帧的脉冲位置，三种来源距目标均小于 400 采样点。回退 v0.5.3。下一版完成图层与遮罩。
+
 ## v0.5.3 双画面轨、裁剪与拼接
 
 新增 edit-model.js、trim-ui.js、tests/edits.*.cjs。改动模型、轨道、时间轴和素材面板、预览与导出、浏览器辅助、文档及离线入口。主轨自动合拢，叠画独立移动与绑定，文字和运镜也能单独裁剪；吸附包含手工标记。

@@ -16,6 +16,10 @@
 
 `EditModel.trim(doc, {lane,id}, left, right, pool)` 的 left 和 right 是相对原始两端的整数偏移，正值向右。主画面 lane 为 v。叠画在 doc.parts，lane 为 ov，含 asset、可选 sourceIn 和原有绑定位置。独立部分按原轨时间放置，主画面编辑自动合拢。返回 {doc,item} 或 {error}，不写输入工程。`EditModel.add` 与 `splitPart` 采用相同约定。
 
+### 0.5.4 声音与标记
+
+音乐片段在 doc.parts，lane 为 a1 或 a2。gain 为片段音量百分比 0 到 200，主视频和音乐默认 100，叠画默认 0。master 为总音量 0 到 100。Mixer.plan 和 Mixer.samples 以 48 kHz 取样，每帧 1600 个采样点，保留单声道或立体声。手动节拍 doc.tempo 含 bpm 与起点 start。0.5 工程中新增标记的 uid 随绑定、移动保留，旧工程仍可使用数字标记。
+
 ## 工具定义
 
 `.rift-tool.json` 是 UTF-8 JSON。每个文件最多 64 KB，只声明一个动作。宿主根据参数顺序生成滑杆、数值框和开关。下面是一个可直接导入的例子。

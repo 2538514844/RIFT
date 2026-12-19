@@ -6,7 +6,7 @@ function createTrackUI(){
  const matches=(el,p)=>p && el.dataset.part===p.lane && +el.dataset.id===p.id;
  const laneOf=p=>p.lane==='m'?'a':p.lane;
  function layers(total,w,pct,style){
-  const out={m:'',a:'',t:'',fx:'',v:'',ov:''};
+  const out={m:'',a:'',t:'',fx:'',v:'',ov:'',a1:'',a2:''};
   for(const p of Tracks.items(doc).sort((a,b)=>a.start-b.start)){
    const linked=p.bind!==null;
    const attrs=' data-part="'+p.lane+'" data-id="'+p.id+'"'+(linked?' data-owner="'+p.bind+'"':'')+
@@ -19,6 +19,9 @@ function createTrackUI(){
     out.a='<div class="clip sound"'+attrs+' style="left:'+pct(start)+'">'+
      Music.wave(duration,w*duration/total,Math.max(0,-p.start))+
      '<span>'+chain+ico('Music2')+'Night Ride · 120 BPM'+(p.start<0?' · 提前 '+(-p.start)+' 帧':'')+'</span></div>';
+   }else if(Tracks.isAudio(p.lane)){
+    out[p.lane]+='<div class="clip sound"'+attrs+' style="'+style(p.start,p.d)+'">'+
+     waveHTML(p.source,w*p.d/total)+'<span>'+chain+ico('Music2')+esc(pool[p.source.asset].name)+'</span></div>'
    }else if(p.lane==='ov'){
     out.ov+='<div class="clip overlay"'+attrs+' style="'+style(p.start,p.d)+'">'+
      stripHTML(p.source,w,total)+'<span class="vlabel">'+chain+esc(pool[p.source.asset].name)+'</span></div>';
@@ -31,7 +34,7 @@ function createTrackUI(){
   return out;
  }
  function select(part){
-  const wasMedia=selected&&Tracks.isMedia(selected.lane);
+  const prior=selected;
   selected=ref(part);
   const p=currentPart();
   if(!p)selected=null;
@@ -51,7 +54,7 @@ function createTrackUI(){
    el.classList.toggle('related',linked && +el.dataset.owner===p.bind);
   });
   all('.vid').forEach(el=>el.classList.toggle('owner',linked && +el.dataset.id===p.bind));
-  if(wasMedia&&!Tracks.isMedia(p?.lane)&&panel==='controls')inspect();
+  if(prior&&(!p||Tracks.isMedia(prior.lane)&&!Tracks.isMedia(p.lane))&&panel==='controls')inspect();
   if(!p)return;
   html('linkPart',ico(linked?'Unlink':'Link2')+(linked?'解绑':'绑定'));
   $('linkPart').title=linked?'解绑并保持当前时间':'绑定到播放头所在画面';
@@ -113,7 +116,7 @@ function createTrackUI(){
   if(!gesture || e.pointerId!==gesture.id)return;
   const g=gesture,{p,el,ratio}=g,total=span(doc);
   const dx=e.clientX-g.x+$('viewport').scrollLeft-g.scroll;
-  if(!g.moved && Math.hypot(dx,e.clientY-g.y)<4)return;
+  if(!g.moved && Math.hypot(dx,e.clientY-g.y)<clamp(.65/ratio,1,4))return;
   g.moved=true;
   const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.vid');
   if(g.target!==target){

@@ -81,10 +81,12 @@ function patched(c,p){return !p||p.id!==c.id?c:{...c,fx:'AI · '+PARAMS[p.k][0],
 // Validate JSON before building a project. Unknown media and invalid key orders are rejected.
 function validate(doc,assets){
  const isRecord=o=>o!==null&&typeof o==='object'&&!Array.isArray(o);
- const flags=o=>isRecord(o)&&Object.entries(o).every(([n,v])=>['t','v','fx','a','ov'].includes(n)&&typeof v==='boolean');
+ const flags=o=>isRecord(o)&&Object.entries(o).every(([n,v])=>['t','v','fx','a','ov','a1','a2'].includes(n)&&typeof v==='boolean');
  if(!isRecord(doc)||typeof doc.mute!=='boolean'||!flags(doc.lock)||!flags(doc.hide))return false;
  if(!['rift-ui/0.1','rift-ui/0.3.1','rift-ui/0.5'].includes(doc.schema)||doc.fps!==FPS||!Array.isArray(doc.clips)||!doc.clips.length||doc.clips.length>120||!Array.isArray(doc.marks)||!doc.lock||!doc.hide||!Array.isArray(assets)||assets.length>24)return false;
  const modern=doc.schema==='rift-ui/0.5';
+ if(doc.master!==undefined&&(!modern||!Number.isInteger(doc.master)||doc.master<0||doc.master>100))return false;
+ if(doc.tempo!==undefined&&(!modern||!Number.isInteger(doc.tempo?.bpm)||doc.tempo.bpm<30||doc.tempo.bpm>300||!Number.isInteger(doc.tempo.start)||doc.tempo.start<0||doc.tempo.start>=18000))return false;
  if(doc.practice!==undefined&&(!modern||typeof doc.practice!=='boolean'))return false;
  for(const a of assets){
   if(!isRecord(a)||typeof a.name!=='string'||a.name.length>512)return false;
@@ -96,8 +98,9 @@ function validate(doc,assets){
  function validMedia(c){
   if(!Number.isInteger(c.asset)||c.asset<0||c.asset>=8+assets.length)return false;
   const source=assets[c.asset-8];
-  if(source?.kind==='audio')return false;
-  if(source?.kind==='video')return Number.isInteger(c.sourceIn)&&c.sourceIn>=0&&c.sourceIn+c.d<=source.frames;
+  if(c.gain!==undefined&&(!modern||!Number.isInteger(c.gain)||c.gain<0||c.gain>200))return false;
+  if(Tracks.isAudio(c.lane)?!source?.kind:source?.kind==='audio')return false;
+  if(source?.kind)return Number.isInteger(c.sourceIn)&&c.sourceIn>=0&&c.sourceIn+c.d<=source.frames;
   return c.sourceIn===undefined
  }
  let ids=new Set;

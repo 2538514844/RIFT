@@ -14,9 +14,10 @@ const Music=(()=>{
    let bass=.22*Math.sin(tau*root*b/2)*Math.exp(-6*b)*fade(b);
    pcm[i]=(kick+snare+top+keys+bass)*Math.min(1,(dur-t)*50)
  }
- let ctx,gain,source;
+ let ctx,gain,session;
+ const active=new Set();
  const amplitude=v=>v*.46;
- function level(v){if(gain)gain.gain.value=amplitude(v)}
+ function level(v){if(gain)gain.gain.value=v}
  // Sample from the same loop by absolute project time, without accumulating rounding errors.
  function samples(frame,count,start,vol,sampleRate){
    const offset=(frame-start)*sampleRate/FPS, out=new Float32Array(count*sampleRate/FPS);
@@ -27,14 +28,41 @@ const Music=(()=>{
    }
    return out
  }
- function stop(){if(source){source.stop();source.disconnect();source=null}}
- function play(frame,vol,start=0){
-   stop();try{
-    if(!ctx){ctx=new AudioContext();gain=ctx.createGain();gain.connect(ctx.destination)}
-    ctx.resume();if(!Music.buffer){Music.buffer=ctx.createBuffer(1,pcm.length,rate);Music.buffer.copyToChannel(pcm,0)}
-   source=ctx.createBufferSource();source.buffer=Music.buffer;source.loop=true;source.connect(gain);level(vol);
-   source.start(ctx.currentTime+Math.max(0,start-frame)/FPS,Math.max(0,frame-start)/FPS%dur)
-   }catch(e){console.warn(e)}
+ function stop(){
+  session=null;
+  for(const source of active){source.stop();source.disconnect()}
+  active.clear()
+ }
+ function schedule(){
+  const s=session;
+  while(s&&s.next<s.end&&s.epoch+(s.next-s.base)/FPS<ctx.currentTime+.65){
+   const count=Math.min(15,s.end-s.next);
+   const channels=Mixer.samples(s.mix,s.next,count,1,false);
+   const audio=ctx.createBuffer(channels.length,count*Mixer.perFrame,Mixer.rate);
+   channels.forEach((pcm,c)=>audio.copyToChannel(pcm,c));
+   const source=ctx.createBufferSource();
+   source.buffer=audio;source.connect(gain);active.add(source);
+   source.onended=()=>{source.disconnect();active.delete(source)};
+   const when=s.epoch+(s.next-s.base)/FPS;
+   const late=Math.max(0,ctx.currentTime-when);
+   if(late<audio.duration)source.start(when,late);
+   else{source.disconnect();active.delete(source)}
+   s.next+=count
+  }
+ }
+ function play(frame,vol,project,assets,end){
+  stop();
+  try{
+   if(!ctx){ctx=new AudioContext({sampleRate:Mixer.rate});gain=ctx.createGain();gain.connect(ctx.destination)}
+   ctx.resume();level(vol);
+   session={base:frame,next:frame,end,mix:Mixer.plan(project,assets),epoch:ctx.currentTime+.025};
+   schedule();
+   return true
+  }catch(error){stop();console.warn(error);return false}
+ }
+ function elapsed(){
+  if(!session||ctx.state!=='running')return null;
+  schedule();return Math.max(0,ctx.currentTime-session.epoch)
  }
  function wave(frames,w,skip=0){
    let d='',bars=Math.min(4200,Math.ceil(w/2.7)),stride=frames/FPS*rate/bars;
@@ -43,5 +71,5 @@ const Music=(()=>{
     const h=3+46*Math.pow(m,.68); d+='M'+i+' '+(50-h).toFixed(1)+'v'+(2*h).toFixed(1)}
    return '<svg class="wave" viewBox="0 0 '+bars+' 100" preserveAspectRatio="none"><path stroke="#5dd6b1" stroke-width=".62" d="'+d+'"/></svg>'
  }
- return {play,stop,level,wave,samples}
+ return {play,stop,level,wave,samples,elapsed}
 })();

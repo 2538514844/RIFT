@@ -22,20 +22,31 @@ function timeline(){
    if(!c.fx&&!Object.keys(c.keys).length&&proposal?.id===c.id){
     layer.fx+='<div class="clip fx"'+piece+motionLabel(live(c))+'</div>'
    }
-   layer.v+='<div class="clip vid" draggable="true"'+piece+stripHTML(c,w,total)+'<span class="vlabel">'+esc(pool[c.asset].name)+'</span><div class="handles"></div></div>';s+=c.d
+   layer.v+='<div class="clip vid" draggable="true"'+piece+stripHTML(c,w,total)+waveHTML(c,w*c.d/total)+'<span class="vlabel">'+esc(pool[c.asset].name)+'</span><div class="handles"></div></div>';s+=c.d
  }
  const rows=[['t','文字','Type','#c3abf2'],['fx','运镜','Spline','#a5b9ff'],['v','画面','Film','#d7dce6'],['a','音乐','AudioLines','#68dfbf']];
- if(doc.schema==='rift-ui/0.5')rows.splice(2,0,['ov','叠画','Layers3','#ffc281']);
+ if(doc.schema==='rift-ui/0.5'){
+  rows.splice(2,0,['ov','叠画','Layers3','#ffc281']);
+  if(doc.practice===false)rows.pop();
+  if(doc.practice===false||pool.some(a=>a.audio))rows.push(['a1','音乐 1','Music2','#68dfbf']);
+  if(doc.parts?.some(p=>p.lane==='a2'))rows.push(['a2','音乐 2','Music2','#68dfbf'])
+ }
  const sizing={v:'minmax(40px,1.82fr)',fx:'minmax(29px,1.17fr)',t:'minmax(26px,1fr)'};
  $('arrange').style.setProperty('--rows','var(--ruler) '+rows.map(([lane])=>sizing[lane]||'minmax(32px,1.4fr)').join(' '));
  $('arrange').style.setProperty('--track-min',(40+rows.length*32)+'px');
  for(let [id,label,icon,color] of rows){
    let h=id==='a'?doc.mute:doc.hide[id];
-   lanes+='<div class="lane"><div class="row"><i style="color:'+color+'">'+ico(icon)+'</i><span>'+label+'</span></div><button data-hide="'+id+'" title="切换'+label+'">'+ico(id==='a'?(h?'VolumeX':'Volume2'):(h?'EyeOff':'Eye'))+'</button><button class="'+(doc.lock[id]?'on':'')+'" data-lock="'+id+'" title="锁定'+label+'">'+ico(doc.lock[id]?'LockKeyhole':'LockKeyholeOpen')+'</button></div>';
+   lanes+='<div class="lane"><div class="row"><i style="color:'+color+'">'+ico(icon)+'</i><span>'+label+'</span></div><button data-hide="'+id+'" title="切换'+label+'">'+ico((id==='a'||Tracks.isAudio(id))?(h?'VolumeX':'Volume2'):(h?'EyeOff':'Eye'))+'</button><button class="'+(doc.lock[id]?'on':'')+'" data-lock="'+id+'" title="锁定'+label+'">'+ico(doc.lock[id]?'LockKeyhole':'LockKeyholeOpen')+'</button></div>';
    shape+='<div data-lane="'+id+'" class="tr '+(h?'off':'')+'">'+layer[id]+'</div>'
  }
- const audio=Tracks.audioStart(doc);
- if(doc.practice!==false&&bpm&&w*BEAT/total>5)for(let t=audio;t<total;t+=BEAT)if(t>0)shape+='<i class="beat '+((t-audio)%60===0?'strong':'')+'" style="left:'+pct(t)+'"></i>';
+ const grid=Tracks.grid(doc);
+ set('tempo',grid?grid.bpm+' BPM':'手动节拍');
+ if(grid&&bpm&&w*grid.step/total>5){
+  for(let i=0;grid.start+i*grid.step<total;i++){
+   const t=Math.round(grid.start+i*grid.step);
+   if(t>0&&t<total)shape+='<i class="beat '+(i%4===0?'strong':'')+'" style="left:'+pct(t)+'"></i>'
+  }
+ }
  shape+='<div class="playhead" id="ph"><b></b></div>';
  html('lanes',lanes);html('tracks',shape);$('tracks').style.width=zoom*100+'%';
  thumbnails.mount();
@@ -65,9 +76,9 @@ function timeline(){
      },'v');drag=null
    }
  });
- for(const row of all('[data-lane="ov"]')){
+ for(const row of all('[data-lane="ov"],[data-lane="a1"],[data-lane="a2"]')){
   row.ondragover=e=>{if(drag?.asset!=null)e.preventDefault()};
-  row.ondrop=e=>{if(drag?.asset==null)return;e.preventDefault();addLayer(drag.asset,'ov',seekAt(e,true));drag=null}
+  row.ondrop=e=>{if(drag?.asset==null)return;e.preventDefault();addLayer(drag.asset,row.dataset.lane,seekAt(e,true));drag=null}
  }
  for(let e of all('.ruler'))pointer(e,ev=>{trackUI.select(null);stop();go(seekAt(ev,true))},ev=>go(seekAt(ev,true)));
  trackUI.mount();

@@ -1,6 +1,6 @@
 let movieJob=null;
 function openMovieDialog(){
- const total=span(doc), vol=doc.practice===false?0:volume();
+ const total=span(doc), mix=Mixer.plan(doc,pool),vol=mix.hasAudio?volume():0;
  const choices=Object.entries(Movie.formats).map(([key,v])=>
   '<label><input type="radio" name="format" value="'+key+'" '+(key==='mp4'?'checked':'')+'>'+
   '<span><b>'+v.name+'</b>'+v.detail+'</span></label>').join('');
@@ -8,7 +8,7 @@ function openMovieDialog(){
   '<p>完整时间轴 · '+Number((total/FPS).toFixed(2))+' 秒 · '+total+' 帧 · '+FPS+' fps</p>'+
   '<fieldset id="movieOptions"><div class="formats" role="radiogroup" aria-label="视频格式">'+choices+'</div>'+
   '<label class="row">分辨率<select id="movieSize"><option value="1080">1920 × 1080</option><option value="720">1280 × 720</option></select></label>'+
-  '<label class="row">练习音轨<span class="row">'+(vol?'音量 '+Math.round(vol*100)+'%':'已静音')+
+  '<label class="row">'+(mix.parts.length?'声音混合':mix.practice?'练习音轨':'没有音频')+'<span class="row">'+(vol?'音量 '+Math.round(vol*100)+'%':'已静音')+
   '<input type="checkbox" id="movieAudio" '+(vol?'checked':'disabled')+'></span></label>'+
   '</fieldset><div id="movieInfo" role="status"></div>'+
   '<div id="movieProgress" hidden><div class="row"><span id="movieStage"></span><b id="moviePercent"></b></div>'+

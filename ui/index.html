@@ -68,7 +68,7 @@
       <button id="snap" data-i="Magnet" title="吸附到节拍（N）" class="on"></button>
       <button id="markers" data-i="AudioLines" title="显示节拍线（B）" class="on"></button>
       <button id="mark" data-i="DiamondPlus" title="切换节奏标记（D）"></button>
-      <i class="sep"></i><span class="tempo"><b>120</b> BPM</span>
+      <i class="sep"></i><button class="tempo" id="tempo" title="设置节拍线与起点">120 BPM</button>
     </div>
     <div class="row" id="linkBar">
       <span id="partLabel">选中文字、运镜或音乐可绑定画面</span>
@@ -85,7 +85,7 @@
   </div>
   <div id="arrange"><div id="lanes"></div><div id="viewport"><div id="tracks"></div></div></div>
 </section>
-<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.3</span></span></footer>
+<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.4</span></span></footer>
 <nav class="mobile" id="mob"><button data-dock="left"><i data-i="Film"></i>素材</button><button data-dock="main" class="active"><i data-i="Layers3"></i>剪辑</button><button data-dock="right"><i data-i="SlidersHorizontal"></i>属性</button><button data-dock="agent"><i data-i="Sparkles"></i>AI</button></nav>
 </main>
 <div id="partTip" hidden></div>
@@ -97,6 +97,8 @@
 <script src="src/tool-engine.js"></script>
 <script src="src/toolbox.js"></script>
 <script src="src/tools.js"></script>
+<script src="src/mixer.js"></script>
+<script src="src/audio-ui.js"></script>
 <script src="src/audio.js"></script>
 <!-- Mediabunny 1.66.8 (MPL-2.0), source: https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz -->
 <script src="vendor/mediabunny.min.js"></script>

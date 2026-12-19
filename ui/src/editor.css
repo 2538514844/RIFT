@@ -615,3 +615,10 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .cut-block .dim { color:var(--dim); font-size:11px }
 .split-actions { gap:8px }
 .split-actions button { flex:1; font-size:12px }
+.sound-block .row { gap:8px }
+#clipGain { flex:1; min-width:0 }
+#gainLabel { color:var(--a); font:12px var(--mono); min-width:36px }
+.clip.vid svg.wave { position:absolute; width:100%; bottom:0; height:30%; background:#051b20b0; pointer-events:none }
+#tempo { font-size:11px; color:var(--a); min-width:57px; padding:2px 6px; white-space:nowrap; height:26px }
+#dialog .bpm-field { font-size:13px; margin:15px 0 }
+#bpmValue { width:80px }

@@ -45,14 +45,15 @@ function inspect(){
   return
  }
  const media=selectedMedia();
- if(media?.lane==='ov'){
+ if(media&&Tracks.isMedia(media.lane)){
   const a=pool[media.source.asset];
-  body.innerHTML='<div class="row who"><img class="mini-img" src="'+esc(a.src)+'"><b>叠画 · '+esc(a.name)+'</b><span class="dim">'+tc(media.d)+'</span></div>'+trimBlock(media);
-  bindTrim(media);return
+  const badge=Tracks.isAudio(media.lane)?ico('Music2'):'<img class="mini-img" src="'+esc(a.src)+'">';
+  body.innerHTML='<div class="row who">'+badge+'<b>'+Tracks.labels[media.lane]+' · '+esc(a.name)+'</b><span class="dim">'+tc(media.d)+'</span></div>'+trimBlock(media)+soundBlock(media);
+  bindTrim(media);bindSound(media);return
  }
  const showTrim=media&&(!trackUI.selection||Tracks.isMedia(trackUI.selection.lane))&&mode!=='motion';
- body.innerHTML=who+(showTrim?trimBlock(media):'')+(mode==='motion'?curveBlock()+transformBlock():transformBlock()+curveBlock())+(proposal?'<div class="block explain">预览提案中。请先到 AI 助手应用或放弃。</div>':'');
- if(showTrim)bindTrim(media);
+ body.innerHTML=who+(showTrim?trimBlock(media)+soundBlock(media):'')+(mode==='motion'?curveBlock()+transformBlock():transformBlock()+curveBlock())+(proposal?'<div class="block explain">预览提案中。请先到 AI 助手应用或放弃。</div>':'');
+ if(showTrim){bindTrim(media);bindSound(media)}
  $('prop').onchange=e=>{prop=e.target.value;point=null;graph();syncParams();timeline()};
  click('reset',()=>mutate(()=>{sel().keys={};sel().fx='';sel().ease='smooth'},'fx'));
  for(let k of Object.keys(PARAMS)){

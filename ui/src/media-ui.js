@@ -73,7 +73,11 @@ function showAsset(i){
   entry('removeAsset','Trash2',inUse?'使用中 · '+inUse+' 处引用':'从工程移除'));
  if(a.file){previewUrl=URL.createObjectURL(a.file);$('sourcePreview').src=previewUrl}
  else $('imagePreview').src=a.src;
- if(!audio){
+ if(audio){
+  html('mediaActions','<p>从播放头开始，超出画面的部分会先裁掉。</p>'+
+   entry('audioOne','Music2','加入音乐 1')+entry('audioTwo','Music2','加入音乐 2'));
+  click('audioOne',()=>addLayer(i,'a1'));click('audioTwo',()=>addLayer(i,'a2'))
+ }else{
   html('mediaActions','<button class="accent" id="startAsset">用它开始剪辑</button>'+
    '<p>替换整条时间轴，保留素材库，可撤销。</p>'+entry('appendAsset','Plus','追加到末尾')+entry('overlayAsset','Layers3','在播放头添加叠画'));
   click('overlayAsset',()=>addLayer(i,'ov'));
@@ -86,7 +90,7 @@ function showAsset(i){
 function mediaCard(item,i){
  const a=pool[i],audio=a.kind==='audio',video=a.kind==='video',imported=i>=8;
  const c=doc.clips.find(v=>v.asset===i);
- item.className='asset';item.tabIndex=0;item.dataset.asset=i;item.draggable=!audio;
+ item.className='asset';item.tabIndex=0;item.dataset.asset=i;item.draggable=true;
  if(imported)item.style.order=-1;
  const ext=a.file?.type?.split('/')[1];
  const suffix=ext?'.'+({quicktime:'mov',mpeg:'mp3','x-wav':'wav'}[ext]||ext):'';
@@ -107,8 +111,8 @@ function mediaCard(item,i){
  if(!audio){
   item.querySelector('.thumb button').onclick=e=>{e.stopPropagation();append(i)};
   if(!a.file)item.ondblclick=()=>{if(c)append(i)};
-  item.ondragstart=e=>{drag={asset:i};e.dataTransfer.setData('text/plain','asset'+i)};
-  item.ondragend=()=>drag=null
  }
+ item.ondragstart=e=>{drag={asset:i};e.dataTransfer.setData('text/plain','asset'+i)};
+ item.ondragend=()=>drag=null;
  item.onkeydown=e=>{if(e.target===item&&e.key==='Enter')item.click()}
 }
