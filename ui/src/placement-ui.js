@@ -5,6 +5,7 @@ const Placement=(()=>{
  const prefix=lane=>lane==='ov'?'pip':lane==='t'?'text':'picture';
  let clipboard;
  function box(project,p,frame){
+  if(p.matte)return maskBox(project,frame,pool,p,p.matte);
   if(p.lane==='v')return mainBox(project,frame,pool);
   if(p.lane==='ov')return Geometry.overlay(pool[p.source.asset],p.source);
   return titleBox(g,p.source)

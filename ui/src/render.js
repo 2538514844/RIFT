@@ -31,12 +31,43 @@ function drawPicture(ctx,source,rect){
  ctx.restore()
 }
 
+function maskBox(project,frame,assets,p,mask,override){
+ const main=p.lane==='v',a=assets[p.source.asset];
+ const rect=main?mainBox(project,frame,assets,override):Geometry.overlay(a,p.source);
+ const base=main?Geometry.picture(a,p.source):rect;
+ let movement;
+ if(Number.isInteger(mask.follow)&&!project.hide.fx){
+  const motion=Tracks.find(project,{lane:'fx',id:mask.follow})?.source;
+  if(motion){
+   const t=clamp(frame-p.start+(mask.offset||0),0,motion.d-1);
+   movement=motionValues(override?.id===motion.id?override:motion,t)
+  }
+ }
+ return MaskModel.box(mask,MaskModel.basis(mask,rect,base,movement))
+}
+function paintLayer(ctx,project,frame,assets,override,p,img,rect,plain=false){
+ const effects=[];
+ let source=img,flash;
+ if(!plain){
+  if(p.lane==='v'&&project.flashes?.length&&!project.hide.fx){
+   flash=Layers.resolve(project,Tracks.starts(project).map).find(q=>q.start<=frame&&frame<q.start+q.d);
+   if(flash?.mask)effects.push({mask:flash.mask,box:maskBox(project,frame,assets,p,flash.mask,override),background:true});
+   else if(flash)source=Composite.picture(ctx,project,frame,assets,img)
+  }
+  const m=p.source.mask;
+  if(m)effects.push({mask:m,box:maskBox(project,frame,assets,p,m,override)})
+ }
+ Composite.paint(ctx,source,rect,effects,assets,project,flash)
+}
+
 // Both paths compose the same full-resolution image. Supersample rotated edges
 // before downscaling, never by stretching a lower-resolution preview.
 const renderSurfaces=new WeakMap();
 function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
  const rotated=!plain&&(
   (mainBox(project,frame,assets,override).rot%90)||
+  locate(project,frame).c.mask||Tracks.active(project,'ov',frame)?.source.mask||
+  project.flashes?.some(e=>e.mask&&e.clipId===locate(project,frame).c.id)||
   Tracks.active(project,'ov',frame)?.source.box?.rot%90||
   Tracks.active(project,'t',frame)?.source.titlePose?.rot%90
  );
@@ -56,19 +87,18 @@ function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
 }
 function drawScene(ctx,project,frame,assets,override,plain,decoded){
  const {width:w,height:h}=ctx.canvas,{hide}=project;
- const {c}=locate(project,frame),im=decoded.main||assets[c.asset].img;
+ const {c,start}=locate(project,frame),im=decoded.main||assets[c.asset].img;
  ctx.save();
  ctx.fillStyle='#090b0d';ctx.fillRect(0,0,w,h);
  ctx.translate(w/2,h/2);ctx.scale(w/1920,h/1080);
  if(!hide.v&&im&&(im.width||im.naturalWidth)){
   const rect=mainBox(project,frame,assets,override,plain);
-  const source=plain?im:Composite.picture(ctx,project,frame,assets,im);
-  drawPicture(ctx,source,rect)
+  paintLayer(ctx,project,frame,assets,override,{lane:'v',source:c,start},im,rect,plain)
  }
  const overlay=!plain&&!hide.ov&&Tracks.active(project,'ov',frame);
  if(overlay){
   const asset=assets[overlay.source.asset],img=decoded.ov||asset.img;
-  if(img?.width)drawPicture(ctx,img,Geometry.overlay(asset,overlay.source))
+  if(img?.width)paintLayer(ctx,project,frame,assets,override,overlay,img,Geometry.overlay(asset,overlay.source))
  }
  const title=!plain&&!hide.t&&Tracks.active(project,'t',frame);
  if(title){

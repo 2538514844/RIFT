@@ -65,7 +65,8 @@ function timeline(){
  all('[data-hide]').forEach(b=>b.onclick=()=>{let n=b.dataset.hide;mutate(()=>{if(n==='a')doc.mute=!doc.mute;else doc.hide[n]=!doc.hide[n]},n)});
  all('[data-lock]').forEach(b=>b.onclick=()=>{let n=b.dataset.lock;mutate(()=>doc.lock[n]=!doc.lock[n])});
  all('.tr').forEach(e=>e.onclick=ev=>{
-  if(ev.target.closest('[data-part]'))return;
+  if(ev.target.closest('[data-part],.mask-pin'))return;
+  if(MaskUI.active())MaskUI.close();
   trackUI.select(null);stop();go(seekAt(ev,false));
  });
  all('.vid').forEach(el=>{
@@ -93,7 +94,7 @@ function timeline(){
   row.ondrop=e=>{if(drag?.asset==null)return;e.preventDefault();addLayer(drag.asset,row.dataset.lane,seekAt(e,true));drag=null}
  }
  for(let e of all('.ruler'))pointer(e,ev=>{trackUI.select(null);stop();go(seekAt(ev,true))},ev=>go(seekAt(ev,true)));
- trackUI.mount();
+ trackUI.mount();Connections.mount();
  highlight();updateTime()
 }
 function filesFor(i){return pool[i].src}
@@ -102,6 +103,7 @@ function seekAt(e,magnetic){
  return Math.floor(snap&&magnetic&&!e.altKey?EditModel.snapTo(doc,a,Math.min(5*span(doc)/r.width,10)):a)
 }
 function highlight(){
+ Connections.refresh();
  all('.vid').forEach(el=>{
   const yes=+el.dataset.id===picture().c.id;
   el.classList.toggle('selected',yes);

@@ -23,7 +23,7 @@ function exportDoc(){
  }catch(error){tell(error.message)}
 }
 function newDoc(newProject,assets,frame){
- toolPanel.reset();keySelection=null;canvasUI.show(false);$('stageZoom').value=100;
+ MaskUI.reset();toolPanel.reset();keySelection=null;canvasUI.show(false);$('stageZoom').value=100;
  stop();draft=true;thumbnails.clear();pool=pool.slice(0,8).concat(assets);doc=newProject;
  trackUI.selection=null;
  edits.clear();f=clamp(frame,0,span(doc)-1);proposal=null;point=null;mode='edit';zoom=1;$('zoom').value=100;

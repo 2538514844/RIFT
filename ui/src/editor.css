@@ -693,3 +693,29 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 #screen { flex:none }
 #monitor.native { padding:0; cursor:grab }
 #monitor.native:active { cursor:grabbing }
+
+/* Mask shapes use a separate editing state, with full-frame composition underneath. */
+.mask-block { padding-block:12px }
+.mask-block h3,.mask-shapes,.follow-mask { display:flex; align-items:center; gap:5px }
+.mask-block .bt { margin-bottom:8px }
+.mask-block h3 .ic,.mask-block button .ic,.follow-mask .ic { width:14px; height:14px }
+.mask-shapes button,.flash-chip { font-size:12px; padding:3px 6px; background:var(--surface); height:28px; gap:3px }
+.mask-shapes button { flex:1 }
+.mask-shapes .on,.mask-block .on { background:#463a21; color:#ffce72 }
+.mask-block select { font-size:12px; height:27px; padding:4px 6px; min-width:0 }
+#maskSource { margin-top:7px; width:100% }
+.follow-mask,.flash-chip { margin-top:9px; font-size:12px }
+.follow-mask select { flex:1 }
+.mask-block p { font-size:11px; color:var(--mid); line-height:1.6; margin:9px 0 0 }
+#selectionBox[data-mask]:not([data-mask=""]) { color:#ffce72; border-color:currentColor }
+#selectionBox[data-mask=ellipse]:after { content:""; position:absolute; inset:0; border-radius:50%; border:1px dashed currentColor }
+#connections { position:absolute; inset:0; width:100%; height:100%; z-index:4; pointer-events:none; fill:none; stroke-linecap:round }
+.owner-wire { stroke:#84e9d7; stroke-width:1.6px; opacity:.87 }
+.motion-wire { stroke:#ffce72; stroke-width:2px }
+.clip .mask-pin { width:15px; min-width:15px; height:15px; padding:0; border-radius:50%; background:#31291c; color:#ffce72; border:2px solid currentColor; top:5px; right:11px; position:absolute; z-index:3; touch-action:none; cursor:crosshair }
+.mask-pin:before { content:""; width:5px; height:5px; border-radius:50%; background:currentColor }
+.mask-pin.flash-pin { top:auto; bottom:5px }
+.mask-pin:hover { background:#96703a }
+.connecting .clip.fx { box-shadow:inset 0 0 0 1px #ffce72 }
+.connecting .clip.fx.wire-target { background:#745625; box-shadow:inset 0 0 0 2px #ffce72 }
+@media (max-width:530px) { #wires { display:none } }

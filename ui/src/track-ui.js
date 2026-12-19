@@ -44,8 +44,9 @@ function createTrackUI(){
   const linked=p?.bind!=null;
   set('partLabel',p?Tracks.labels[p.lane]+' · '+p.start+' 帧':'选中元素可裁剪、移动或绑定画面');
   set('hint',p?'横拖独立移动 · 拖到画面上绑定 · Shift 拖动保留绑定':'文字、运镜、音乐和标记可横拖 · 拖到画面上即可绑定');
-  $('cutDelete').disabled=!!proposal||p?.lane==='a'||(!p&&doc.clips.length===1);
+  $('cutDelete').disabled=!!proposal||p?.lane==='a'||(!p&&doc.clips.length===1&&!MaskUI.active());
   $('cutDelete').title=p?(p.lane==='a'?'练习音乐可静音（M）':'删除所选'+Tracks.labels[p.lane]):'删除选中片段并合拢（Delete）';
+  if(MaskUI.active())$('cutDelete').title='移除选中的蒙版';
   $('cutDelete').setAttribute('aria-label',$('cutDelete').title);
   all('[data-part]').forEach(el=>{
    el.classList.toggle('picked',!!matches(el,p));
@@ -56,7 +57,7 @@ function createTrackUI(){
   });
   all('.vid').forEach(el=>el.classList.toggle('owner',linked && +el.dataset.id===p.bind));
   if(prior&&(!p||Tracks.isMedia(prior.lane)&&!Tracks.isMedia(p.lane))&&panel==='controls')inspect();
-  canvasUI.refresh();
+  canvasUI.refresh();Connections.refresh();
   if(!p)return;
   html('linkPart',ico(linked?'Unlink':'Link2')+(linked?'解绑':'绑定'));
   $('linkPart').title=linked?'解绑并保持当前时间':'绑定到播放头所在画面';
@@ -103,12 +104,13 @@ function createTrackUI(){
  }
  function begin(e){
   e.stopPropagation();
+  if(e.target.closest('.mask-pin'))return;
   if(e.button!==0 || gesture || proposal || toolPanel.dragging)return;
   if(toolPanel.pending)return tell('请先应用工具或按 Esc 取消预览');
   const el=e.currentTarget;
   const p=Tracks.find(doc,{lane:el.dataset.part,id:+el.dataset.id});
   if(!p)return;
-  stop();e.preventDefault();
+  stop();e.preventDefault();MaskUI.reset();
   const frame=p.lane==='m'?p.start:clamp(seekAt(e,false),Math.max(0,p.start),Math.min(span(doc),p.start+p.d)-1);
   select(p);
   el.setPointerCapture(e.pointerId);

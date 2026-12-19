@@ -52,6 +52,11 @@ console.log(draft.start,draft.effect.d); // 285 4
 - 写入构图时工程使用 `rift-ui/0.5.8`，旧版工程继续读取。主画面 `pose` 与标题 `titlePose` 的 x、y 为相对画布中心的像素，scale 为 1 到 500 的百分数。标题可含六位 color。叠画沿用 box。三者都支持 rot（−180° 至 180°）、flipX、flipY、opacity。参数范围和反变换以 geometry.js 为准。构图与运镜分别保存。
 - Movie.encode 接受 quality。high 为默认，standard 为标准，lossless 仅对应 mov。无损指合成后 RGB 像素，声音以 48 kHz、16 位 PCM 保存。1:1 和选框只供宿主显示，不开放文件写入权限。
 
+### 0.5.9 蒙版实例与联系
+
+- 写入蒙版时使用 `rift-ui/0.5.9`。画面、叠画和背景闪色可有自己的 mask。kind 为 ellipse、rect 或 image。image 引用蒙版表的 maskId。x、y 是相对基准中心的百分比，w、h 为宽高百分比，rot 为角度，feather 为工程像素，invert 为布尔值。合法边界由 MaskModel.limits 给出。
+- follow 为 clip 时使用所在画面的最终矩形，screen 使用固定画布，运镜 ID 使用整段构图加一次指定运镜。按所属片段局部帧加可选 offset 取样，超出时固定在首尾，分割保留右段偏移。移动和删除由模型维护引用。已应用的背景闪色在更新颜色与时长时保留该实例。时间轴连线和选框不写工程。
+
 ## 工具定义
 
 `.rift-tool.json` 是 UTF-8 JSON。每个文件最多 64 KB，只声明一个动作。宿主根据参数顺序生成滑杆、数值框和开关。下面是一个可直接导入的例子。

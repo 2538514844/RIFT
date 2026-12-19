@@ -18,6 +18,7 @@ function createCanvasUI(){
   return !native()&&!raw&&mode!=='compare'&&!playing&&!proposal&&panel==='controls'&&!toolPanel.pending&&$('shade').hidden
  }
  function active(){
+  const mask=MaskUI.active();if(mask)return mask;
   const ref=trackUI.selection;
   if(!ref||ref.lane==='fx')return EditModel.item(doc,{lane:'v',id:picture().c.id});
   if(!['ov','t'].includes(ref.lane))return;
@@ -45,6 +46,7 @@ function createCanvasUI(){
   const k=canvas.getBoundingClientRect().width/1920;
   outline.hidden=false;
   outline.dataset.lane=p.lane;
+  outline.dataset.mask=p.matte?.kind||'';
   outline.classList.toggle('locked',!!doc.lock[p.lane]);
   outline.style.width=b.w*k+'px';outline.style.height=b.h*k+'px';
   outline.style.left='calc(50% + '+b.x*k+'px)';
@@ -62,6 +64,7 @@ function createCanvasUI(){
  }
  function preview(project,p,value){
   if(!shown||!available()||doc.hide[p.lane])return;
+  if(p.matte)return display({...p,matte:value},maskBox(project,f,pool,p,value));
   const source={...p.source,[Placement.key(p.lane)]:value};
   display(p,Placement.box(project,{...p,source},f))
  }
@@ -82,14 +85,16 @@ function createCanvasUI(){
   if(!handle&&e.target!==canvas)return;
   const r=canvas.getBoundingClientRect(),k=1920/r.width;
   const point={x:(e.clientX-r.left-r.width/2)*k,y:(e.clientY-r.top-r.height/2)*k};
-  const p=handle?active():hit(point);
+  const focused=MaskUI.active();
+  const p=focused||(handle?active():hit(point));
   if(!p)return;
+  if(p.flash&&doc.lock.fx)return tell('运镜轨已锁定');
   if(doc.lock[p.lane])return tell(Tracks.labels[p.lane]+'轨已锁定');
   e.preventDefault();stop();
   trackUI.select(p.lane==='v'?null:p);
   inspect();buttons();
   const b=Placement.box(doc,p,f);
-  drag={wasShown:shown,zoom:$('stageZoom').value,id:e.pointerId,x:e.clientX,y:e.clientY,k,p,b,handle,point,old:Geometry.pose(p.source,p.lane)};
+  drag={wasShown:shown,zoom:$('stageZoom').value,id:e.pointerId,x:e.clientX,y:e.clientY,k,p,b,handle,point,old:p.matte||Geometry.pose(p.source,p.lane)};
   show(true);display(p,b);
   monitor.setPointerCapture(e.pointerId);
   monitor.classList.add('placing')
@@ -101,19 +106,21 @@ function createCanvasUI(){
   const dx=(e.clientX-drag.x)*k,dy=(e.clientY-drag.y)*k;
   if(!drag.changed&&Math.hypot(dx,dy)<k)return;
   drag.changed=true;
-  const next={...old},overlay=p.lane==='ov',spec=overlay?Geometry.pipLimits:Geometry.limits;
+  let next={...old};
+  const overlay=p.lane==='ov',spec=overlay?Geometry.pipLimits:Geometry.limits;
   const setValue=(key,value)=>next[key]=Geometry.clamp(Geometry.round(value),spec[key]);
   if(handle){
    const x=point.x-b.x,y=point.y-b.y;
    if(handle==='rotate'){
-    let a=(old.rot||0)+(Math.atan2(y+dy,x+dx)-Math.atan2(y,x))*180/Math.PI;
+    let a=(old.rot||0)+(b.sign||1)*(Math.atan2(y+dy,x+dx)-Math.atan2(y,x))*180/Math.PI;
     if(e.shiftKey)a=15*Math.round(a/15);
     next.rot=Geometry.angle(a)
    }else{
     const key=overlay?'size':'scale';
     const ratio=1+(x*dx+y*dy)/Math.max(1,x*x+y*y);
-    setValue(key,old[key]*ratio);
-    if(overlay){
+    if(p.matte)next=MaskModel.resize(old,ratio);
+    else setValue(key,old[key]*ratio);
+    if(!p.matte&&overlay){
      for(const [axis,dim,base] of [['x','w',1920],['y','h',1080]]){
       const size=b[dim]*next.size/old.size;
       if(base-size>1)setValue(axis,50+b[axis]*100/(base-size))
@@ -121,7 +128,8 @@ function createCanvasUI(){
     }
    }
   }else{
-   for(const [axis,delta,dim,base] of [['x',dx,'w',1920],['y',dy,'h',1080]]){
+   if(p.matte)next=MaskModel.translate(old,b,dx,dy);
+   else for(const [axis,delta,dim,base] of [['x',dx,'w',1920],['y',dy,'h',1080]]){
     const snapHere=!e.altKey&&Math.abs(b[axis]+delta)<k*5;
     const change=snapHere?-b[axis]:delta;
     toggle(axis==='x'?'alignX':'alignY',snapHere);
@@ -130,8 +138,8 @@ function createCanvasUI(){
    }
   }
   drag.next=next;
-  const project=Placement.update(doc,p,next);
-  Placement.sync(p,next);preview(project,p,next);paint(project)
+  const api=p.matte?MaskUI:Placement,project=api.update(doc,p,next);
+  api.sync(p,next);preview(project,p,next);paint(project)
  }
  function end(e){
   if(pan?.id===e.pointerId){pan=null;return}
@@ -139,7 +147,7 @@ function createCanvasUI(){
   move(e);
   const {p,next}=drag;
   release();
-  if(!next||!Placement.commit(p,next))fit()
+  if(!next||!(p.matte?MaskUI:Placement).commit(p,next))fit()
  }
  function release(){
   const {id}=drag;drag=null;
@@ -151,7 +159,7 @@ function createCanvasUI(){
   pan=null;
   if(!drag)return;
   const {p,old,wasShown,zoom}=drag;
-  release();Placement.sync(p,old);show(wasShown);$('stageZoom').value=zoom;paint();fit()
+  release();(p.matte?MaskUI:Placement).sync(p,old);show(wasShown);$('stageZoom').value=zoom;paint();fit()
  }
  monitor.addEventListener('pointerdown',begin);
  monitor.addEventListener('pointermove',move);

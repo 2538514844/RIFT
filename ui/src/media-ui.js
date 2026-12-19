@@ -24,7 +24,7 @@ async function loadProject(file){
   tell(signal.aborted?'已取消打开':error instanceof MediaFiles.Problem?error.message:'工程不完整或格式不支持，已保留当前工程')
  }
 }
-async function importMedia(list,asMask=false){
+async function importMedia(list,asMask=false,maskTarget){
  if(mediaJob||blocked())return;
  if(toolPanel.pending)return tell('请先应用或取消工具预览');
  const signal=startMediaJob('导入素材'),items=[],errors=[];
@@ -42,7 +42,8 @@ async function importMedia(list,asMask=false){
   mutate(()=>{
    pool.push(...items);
    if(items.some(a=>a.file))doc.schema=Layers.mediaSchema(doc);
-   if(asMask)doc=Layers.register(doc,pool.length-1).doc
+   if(asMask)doc=Layers.register(doc,pool.length-1).doc;
+   if(maskTarget)doc=MaskUI.update(doc,maskTarget,MaskModel.create('image',doc.masks.at(-1).id))
   });
   $('library').scrollTop=$('library').dataset.view==='list'?$('library').scrollHeight:0
  }

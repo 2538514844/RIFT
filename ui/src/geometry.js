@@ -58,7 +58,7 @@ const Geometry=(()=>{
   const rect={...p,x:p.x+m.x,y:p.y+m.y,w:w*factor,h:h*factor,rot:p.rot+m.rot,
    opacity:p.opacity*m.opacity/100};
   // Keep the horizon of the original photographs at its historical position.
-  const bias=asset.kind==='video'||clip.asset>=8||clip.pose?0:clip.asset===5 ? .18 : .01;
+  const bias=asset.kind==='video'||clip.asset>=8?0:clip.asset===5 ? .18 : .01;
   return {...rect,...point(rect,0,(height-h)*factor*bias)}
  }
  function overlay(asset,clip){

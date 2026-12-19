@@ -1,8 +1,10 @@
 // Stable source and marker IDs keep effects independent of array order.
 const Layers=(()=>{
  const geometry=typeof module!=='undefined'?require('./geometry.js'):Geometry;
- const version='rift-ui/0.5.8';
- const modern=doc=>doc.schema==='rift-ui/0.5'||doc.schema===version;
+ const masks=typeof module!=='undefined'?require('./mask.js'):MaskModel;
+ const versions=['rift-ui/0.5','rift-ui/0.5.8','rift-ui/0.5.9'];
+ const version=versions.at(-1),supports=(doc,n)=>versions.indexOf(doc.schema)>=n;
+ const modern=doc=>supports(doc,0);
  const mediaSchema=doc=>modern(doc)?doc.schema:'rift-ui/0.5';
  const fields=geometry.pipLimits;
  const box=c=>geometry.pose(c,'ov');
@@ -12,9 +14,9 @@ const Layers=(()=>{
   return c.box===undefined||c.lane==='ov'&&geometry.valid(c.box,'ov')
  }
  function validPlacement(doc,c){
-  if(c.pose!==undefined&&(doc.schema!==version||c.lane||!geometry.valid(c.pose,'v')))return false;
-  if(c.titlePose!==undefined&&(doc.schema!==version||!c.title||(c.lane&&c.lane!=='t')||!geometry.valid(c.titlePose,'t')))return false;
-  if(c.box!==undefined&&(!validBox(c)||doc.schema!==version&&
+  if(c.pose!==undefined&&(!supports(doc,1)||c.lane||!geometry.valid(c.pose,'v')))return false;
+  if(c.titlePose!==undefined&&(!supports(doc,1)||!c.title||(c.lane&&c.lane!=='t')||!geometry.valid(c.titlePose,'t')))return false;
+  if(c.box!==undefined&&(!validBox(c)||!supports(doc,1)&&
     Object.keys(c.box).some(k=>!Object.hasOwn(geometry.pip,k)||!Number.isInteger(c.box[k]))))return false;
   return true
  }
@@ -77,6 +79,7 @@ const Layers=(()=>{
   if(!validColor(color)||!Number.isInteger(d)||d<1||d>300)return {error:'请检查闪色参数'};
   const effect={clipId,markId,maskId,d,color};
   const old=doc.flashes?.find(e=>e.markId===markId);
+  if(old?.mask)effect.mask=old.maskId===maskId?old.mask:{...old.mask,maskId};
   const flashes=(doc.flashes||[]).filter(e=>e.markId!==markId).concat(effect);
   if(flashes.length>480)return {error:'已达到 480 组闪色上限'};
   const next={...doc,flashes},error=conflict(next,starts);
@@ -96,6 +99,6 @@ const Layers=(()=>{
   doc.flashes=doc.flashes.map((e,i)=>e.clipId===left&&effects[i].start>=frame?{...e,clipId:right}:e);
   return true
  }
- return {version,modern,mediaSchema,validPlacement,fields,box,validBox,validColor,markerId,register,resolve,conflict,validate,preview,removeMark,split}
+ return {version,supports,masks,modern,mediaSchema,validPlacement,fields,box,validBox,validColor,markerId,register,resolve,conflict,validate,preview,removeMark,split}
 })();
 if(typeof module!=='undefined')module.exports=Layers;

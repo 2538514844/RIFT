@@ -14,14 +14,18 @@ const Movie=(()=>{
  async function prepare(project,assets,start,end,signal){
   const ids=new Set(),starts=Tracks.starts(project).map;
   const hits=(s,d)=>s<end&&s+d>start;
+  function include(c){
+   ids.add(c.asset);
+   if(c.mask?.kind==='image')ids.add(project.masks.find(m=>m.id===c.mask.maskId).asset)
+  }
   if(!project.hide.v){
-   for(const c of project.clips)if(hits(starts.get(c.id),c.d))ids.add(c.asset);
+   for(const c of project.clips)if(hits(starts.get(c.id),c.d))include(c);
    if(!project.hide.fx)for(const e of Layers.resolve(project,starts)){
     if(hits(e.start,e.d))ids.add(project.masks.find(m=>m.id===e.maskId).asset)
    }
   }
   if(!project.hide.ov)for(const p of Tracks.items(project,false)){
-   if(p.lane==='ov'&&hits(p.start,p.d))ids.add(p.source.asset)
+   if(p.lane==='ov'&&hits(p.start,p.d))include(p.source)
   }
   for(const id of ids){
    signal.throwIfAborted();

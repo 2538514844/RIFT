@@ -48,7 +48,10 @@ function cutClip(doc,f,id){
  const {c,local}=locate(doc,f);if(local<3||c.d-local<3)return false;
  if(doc.lock.v||doc.clips.length>=120||Tracks.splitIssue(doc,c,local))return false;
  if(!LayerModel.split(doc,c.id,id,f,Tracks.starts(doc).map))return false;
- const r=copy(c);r.id=id;r.d-=local;
+ let r=copy(c);
+ if(r.mask?.follow===c.id)r.mask.follow=id;
+ else r=LayerModel.masks.offset(r,local);
+ r.id=id;r.d-=local;
  if(c.sourceIn!==undefined)r.sourceIn+=local;
  for(let k of Object.keys(c.keys)){
    let a=at(c,k,local-1),b=at(c,k,local);
@@ -57,6 +60,7 @@ function cutClip(doc,f,id){
    put(c,k,local-1,a);put(r,k,0,b)
  }
  Tracks.splitLinks(doc,c.id,r.id,local);
+ if(doc.flashes)doc.flashes=doc.flashes.map(e=>e.clipId===id&&e.mask?.follow===c.id?{...e,mask:{...e.mask,follow:id}}:e);
  c.d=local;doc.clips.splice(doc.clips.indexOf(c)+1,0,r);return r
 }
 // Demonstration adapter. A production adapter returns a constrained patch only.
@@ -86,7 +90,7 @@ function validate(doc,assets){
  const isRecord=o=>o!==null&&typeof o==='object'&&!Array.isArray(o);
  const flags=o=>isRecord(o)&&Object.entries(o).every(([n,v])=>['t','v','fx','a','ov','a1','a2'].includes(n)&&typeof v==='boolean');
  if(!isRecord(doc)||typeof doc.mute!=='boolean'||!flags(doc.lock)||!flags(doc.hide))return false;
- if(!['rift-ui/0.1','rift-ui/0.3.1','rift-ui/0.5',LayerModel.version].includes(doc.schema)||doc.fps!==FPS||!Array.isArray(doc.clips)||!doc.clips.length||doc.clips.length>120||!Array.isArray(doc.marks)||!doc.lock||!doc.hide||!Array.isArray(assets)||assets.length>24)return false;
+ if(!['rift-ui/0.1','rift-ui/0.3.1'].includes(doc.schema)&&!LayerModel.modern(doc)||doc.fps!==FPS||!Array.isArray(doc.clips)||!doc.clips.length||doc.clips.length>120||!Array.isArray(doc.marks)||!doc.lock||!doc.hide||!Array.isArray(assets)||assets.length>24)return false;
  const modern=LayerModel.modern(doc);
  if(doc.master!==undefined&&(!modern||!Number.isInteger(doc.master)||doc.master<0||doc.master>100))return false;
  if(doc.tempo!==undefined&&(!modern||!Number.isInteger(doc.tempo?.bpm)||doc.tempo.bpm<30||doc.tempo.bpm>300||!Number.isInteger(doc.tempo.start)||doc.tempo.start<0||doc.tempo.start>=18000))return false;

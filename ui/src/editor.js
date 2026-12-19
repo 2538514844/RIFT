@@ -68,7 +68,7 @@ loadExamples();
 const rangePaint=el=>el.style.setProperty('--pct',100*(el.value-el.min)/(el.max-el.min)+'%');
 const volume=()=>doc.mute?0:Number($('gain').value)/100;
 function blocked(...lanes){
- if(trackUI.dragging||trimUI.dragging||canvasUI.dragging)return true;
+ if(trackUI.dragging||trimUI.dragging||canvasUI.dragging||Connections.dragging)return true;
  if(toolPanel.dragging){tell('请先松手或按 Esc 取消拖动');return true}
  if(proposal){tell('请先应用或放弃 AI 提案');return true}
  if(lanes.some(l=>doc.lock[l])){tell('相关轨道已锁定');return true}return false
@@ -89,6 +89,7 @@ function mutate(action,...lanes){
  if(blocked(...lanes))return false;
  stop();checkpoint();action();f=clamp(f,0,span(doc)-1);point=null;
  if(lanes.includes('fx') && doc.parts)doc.parts=doc.parts.filter(p=>p.lane!=='fx'||p.fx||Object.keys(p.keys).length);
+ if(lanes.includes('fx'))MaskModel.relink(doc);
  if(lanes.includes('fx')||keySelection?.clipId!==sel().id)keySelection=null;
  render();return true
 }
@@ -100,7 +101,7 @@ function historyStep(back){
 }
 function buttons(){
  $('undo').disabled=!edits.canUndo||!!proposal;$('redo').disabled=!edits.canRedo||!!proposal;
- $('cutDelete').disabled=!!proposal||trackUI.selection?.lane==='a'||(!trackUI.selection&&doc.clips.length===1);
+ $('cutDelete').disabled=!!proposal||trackUI.selection?.lane==='a'||(!trackUI.selection&&doc.clips.length===1&&!MaskUI.active());
  $('split').disabled=!!proposal;
  ['snap','markers','loop','original'].forEach((n,i)=>on($(n),[snap,bpm,loop,raw][i]));
  icon('mute',!volume()?'VolumeX':'Volume2');
@@ -250,12 +251,13 @@ function split(){
  mutate(()=>{doc=next;trackUI.selection=null;keySelection=null},'v')
 }
 function remove(){
+ if(MaskUI.remove())return;
  if(trackUI.selection)return trackUI.removeSelected();
  const {c,start}=picture(),result=Tracks.removeVideo(doc,c.id);
  if(result.error)return tell(result.error);
  mutate(()=>{doc=result.doc;f=start;keySelection=null},'v','a')
 }
-bindProjectUI();
+Connections.bind();bindProjectUI();
 all('#assetTabs button').forEach(el=>el.onclick=()=>{tab=el.dataset.tab;$('filter').value='';library();$('library').scrollTop=0});
 all('#insTabs button').forEach(el=>el.onclick=()=>{
  if(panel==='tools'&&el.dataset.panel===panel)return;
@@ -287,6 +289,7 @@ $('prompt').onsubmit=e=>{e.preventDefault();const q=$('ask').value.trim();$('ask
  if(!q){panel='agent';buttons();inspect();dock('agent')}else propose(q)
 };
 document.onkeydown=e=>{
+ if(Connections.dragging){e.preventDefault();if(e.key==='Escape')Connections.cancel();return}
  if(canvasUI.dragging){e.preventDefault();if(e.key==='Escape')canvasUI.cancel();return}
  if(trimUI.dragging){e.preventDefault();if(e.key==='Escape')trimUI.cancel();return}
  if(trackUI.dragging){e.preventDefault();if(e.key==='Escape')trackUI.cancel();return}
@@ -298,6 +301,7 @@ document.onkeydown=e=>{
  if(e.key==='Escape'){
   if(!$('shade').hidden){closeDlg();return}
   if(toolPanel.pending){toolPanel.discard();return}
+  if(MaskUI.active()){MaskUI.close();return}
   if(trackUI.selection){trackUI.select(null);return}
   if(canvasUI.shown){canvasUI.show(false);return}
   if(main.classList.contains('focus'))$('expand').click();dock('main');return
@@ -320,7 +324,7 @@ document.onkeydown=e=>{
  const id=editorKeys[e.key.toLowerCase()];
  if(id){e.preventDefault();$(id).click()}
 };
-window.onresize=()=>{canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
+window.onresize=()=>{Connections.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
 window.addEventListener('blur',trackUI.cancel);
 window.addEventListener('blur',toolPanel.cancel);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();stop()}});

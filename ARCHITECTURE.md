@@ -8,6 +8,7 @@
 - tracks.js 处理位置、绑定、锁和同轨冲突。model.js 处理帧、插值、曲线、分割、示例、工程校验。keyframes.js 和 tool-engine.js 接收只读工程并返回草稿或错误。模型只依赖计算模块。
 - edit-model.js 提供区间编辑、吸附和多轨素材放置。trim-ui.js 负责把手、播放头裁剪与预览，松手只提交一次。滑动中缓存的旧图形和临时工程不能写回源文件。
 - layers.js 校验蒙版与效果的稳定引用并返回草稿。composite.js 负责图层绘制，按源图缓存遮罩。layers-ui.js 管理背景工具参数。geometry.js 统一工程像素、逆变换和构图边界。placement-ui.js 管理整段构图属性，canvas-ui.js 管理手势与选框，辅助线留在 DOM。预设不携带具体工程的资源 ID。
+- mask.js 处理蒙版几何、引用和合法性，mask-ui.js 解析选中对象并编辑草稿。轨道引用依据稳定 ID，运动源改为独立元素时重定向，删除后恢复跟随所在画面。connections-ui.js 根据时间轴元素绘制选中关系。composite.js 复用一对画面和遮罩缓冲，缓存灰度图的亮度与透明度。
 - export.js 共用一个逐帧取样循环，压缩输出经 Mediabunny，无损 RGB 经 lossless-mov.js 写入 PNG 和 48 kHz PCM。无损封装按帧与音频块记录偏移，成片暂存上限 1 GiB。
 - blob-store.js 接收 StreamTarget 的按位置写入，允许容器回填头部。封装前后都检查取消，下载前检查块是否连续。输出范围独立于剪辑内容。
 - history.js 保存最多 80 次可回退操作。编辑器通过 checkpoint、mutate、historyStep 统一提交、撤销、重做。异步导入先完成探测与校验，再一次性替换数据。取消和失败保留旧工程。

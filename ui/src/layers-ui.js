@@ -1,6 +1,7 @@
 function registerMask(i,existing){
  if(blocked()||toolPanel.pending)return tell('请先处理当前预览');
- if(existing&&doc.flashes?.some(p=>p.maskId===existing.id))return tell('请先删除引用这张蒙版的闪色');
+ if(existing&&(doc.flashes?.some(p=>p.maskId===existing.id)||[...doc.clips,...(doc.parts||[])].some(c=>c.mask?.maskId===existing.id)))
+  return tell('请先移除使用这张蒙版的效果');
  closeDlg();
  mutate(()=>{
   if(existing)doc.masks=doc.masks.filter(m=>m.id!==existing.id);
@@ -33,8 +34,9 @@ function createSubjectPanel(host,body,header,tool,settings){
   '<div id="moveStatus" role="status"></div>'+
   '<div class="row tool-actions"><button id="resetTool">重置</button><button id="previewTool" class="subbtn">预览</button><button id="applyTool" class="accent">应用</button></div>'+
   '<div class="row preset-row"><select id="presetList" aria-label="参数预设"></select><button id="managePresets">'+ico('Save')+'另存预设</button></div>'+
+  '<button class="remove-flash" id="adjustFlash" hidden>调整闪色蒙版与运镜</button>'+
   '<button class="remove-flash" id="removeFlash" hidden>删除这次闪色</button>'+
-  '<p>白色保留主体，黑色换背景，灰色半透明。静态蒙版会按原画面比例拉伸，随运镜一起移动。</p></div>';
+  '<p>白色保留主体，黑色换背景，灰色半透明。应用后可单独调节蒙版的位置、大小、旋转与运镜。</p></div>';
  for(const id of ['subjectLength','subjectFrames']){
   const input=$(id);
   input.min=duration.min;input.max=duration.max;input.step=duration.step
@@ -63,7 +65,7 @@ function createSubjectPanel(host,body,header,tool,settings){
   $('applyTool').disabled=!result.changed;
   $('previewTool').disabled=!result.changed&&!pending;
   set('previewTool',pending?'取消预览':'预览');on($('previewTool'),pending);
-  toggle('removeFlash',!!current());
+  toggle('removeFlash',!!current());toggle('adjustFlash',!!current());
   $('subjectAdd').disabled=!!Tracks.active(project,'m',host.subject().frame)
  }
  function clear(){
@@ -113,6 +115,10 @@ function createSubjectPanel(host,body,header,tool,settings){
  click('resetTool',()=>{clear();settings.set(RiftTools.defaults(tool));$('presetList').value='';fields();refresh()});
  click('previewTool',()=>pending?discard():preview());
  click('applyTool',apply);
+ click('adjustFlash',()=>{
+  clear();
+  if(current())MaskUI.open(EditModel.item(project,{lane:'v',id:clip.id}),current().markId)
+ });
  click('removeFlash',()=>{
   clear();
   if(current())host.layerApply(project,clip,{...project,flashes:project.flashes.filter(p=>p!==current())})

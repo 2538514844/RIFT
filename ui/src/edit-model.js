@@ -34,7 +34,7 @@ const EditModel=(()=>{
   const source=p.source,d=p.d+right-left,main=p.lane==='v';
   if(d<3||d>18000)return error('片段需保留 3 到 18000 帧');
   if(main&&model.span(doc)+d-p.d>18000)return error('工程最长 10 分钟');
-  const next={...doc},clip={...source,d};
+  const next={...doc},clip=p.lane==='fx'||p.lane==='t'||source.mask?.follow===p.id?{...source,d}:layers.masks.offset({...source,d},left);
   if(main||T.isMedia(p.lane)){
    const asset=assets[source.asset];
    if(!asset)return error('找不到素材');
@@ -63,6 +63,7 @@ const EditModel=(()=>{
    next.clips=doc.clips.map(c=>c===source?clear:c);
    next.parts=[...(doc.parts||[]),{id,bind:p.bind,start:left,lane:p.lane,d,...content}];
    if(doc.schema==='rift-ui/0.1')next.schema='rift-ui/0.3.1';
+   if(p.lane==='fx')layers.masks.relink(next,p.id,id);
    return finish(next,{id,lane:p.lane})
   }else{
    clip.start+=left;
@@ -93,7 +94,7 @@ const EditModel=(()=>{
   if(!Number.isInteger(cut)||cut<3||p.d-cut<3)return error('切点两边各需保留至少 3 帧');
   const left={...p.source,d:cut},right={...p.source,id:T.nextId(doc),d:p.d-cut,start:p.source.start+cut};
   if(right.sourceIn!==undefined)right.sourceIn+=cut;
-  return finish({...doc,parts:doc.parts.flatMap(c=>c===p.source?[left,right]:[c])},right)
+  return finish({...doc,parts:doc.parts.flatMap(c=>c===p.source?[left,layers.masks.offset(right,cut)]:[c])},right)
  }
  function replace(doc,id,asset,assets){
   const c=doc.clips.find(c=>c.id===id),a=assets[asset];

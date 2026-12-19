@@ -101,7 +101,7 @@ const TrackModel=(()=>{
    else if(p.lane!=='fx' || typeof p.fx!=='string'||!validCurves(p))return false;
    seen.add(p.id);
   }
-  return !conflict(doc);
+  return layers.masks.check(doc,layers.supports(doc,2),lane=>lane==='ov')&&!conflict(doc);
  }
  function nextId(doc) {
   const used=new Set([...doc.clips,...(doc.parts||[])].map(c=>c.id));
@@ -148,6 +148,7 @@ const TrackModel=(()=>{
    const content=p.lane==='t'?{title,...(p.source.titlePose?{titlePose:p.source.titlePose}:{})}:{fx,keys,ease};
    next.parts=[...(next.parts||[]),{id,lane:p.lane,d:p.d,...pos,...content}];
   }
+  if(p.lane==='fx'&&p.embedded)layers.masks.relink(next,p.id,id);
   const error=conflict(next);
   return error?{error}:{doc:next,item:find(next,{id,lane})};
  }
@@ -175,6 +176,7 @@ const TrackModel=(()=>{
    next.flashes=doc.flashes.filter(e=>e.clipId!==id&&next.marks.some(m=>m.uid===e.markId));
    if(doc.lock.fx&&next.flashes.length!==doc.flashes.length)return {error:'关联闪色的运镜轨已锁定'}
   }
+  layers.masks.relink(next);
   const error=conflict(next);
   return error?{error}:{doc:next};
  }

@@ -50,16 +50,21 @@ function inspect(){
   Placement.bind(part);return
  }
  const media=selectedMedia();
+ const visual=media&&(media.lane==='v'||media.lane==='ov');
+ const mask=visual&&mode==='edit'&&(!part||part.lane==='ov')&&MaskUI.editing(media);
+ if(!mask)MaskUI.reset();
+ const composition=()=>mask?MaskUI.block(media):MaskUI.block(media)+Placement.block(media);
+ const bindComposition=()=>{MaskUI.bind(media);if(!mask)Placement.bind(media)};
  if(media&&Tracks.isMedia(media.lane)){
   const a=pool[media.source.asset];
   const badge=Tracks.isAudio(media.lane)?ico('Music2'):'<img class="mini-img" src="'+esc(a.src)+'">';
-  body.innerHTML='<div class="row who">'+badge+'<b>'+Tracks.labels[media.lane]+' · '+esc(a.name)+'</b><span class="dim">'+tc(media.d)+'</span></div>'+(media.lane==='ov'?Placement.block(media):'')+trimBlock(media)+soundBlock(media);
-  bindTrim(media);bindSound(media);if(media.lane==='ov')Placement.bind(media);return
+  body.innerHTML='<div class="row who">'+badge+'<b>'+Tracks.labels[media.lane]+' · '+esc(a.name)+'</b><span class="dim">'+tc(media.d)+'</span></div>'+(media.lane==='ov'?composition():'')+trimBlock(media)+soundBlock(media);
+  bindTrim(media);bindSound(media);if(media.lane==='ov')bindComposition();return
  }
  const showTrim=media&&(!trackUI.selection||Tracks.isMedia(trackUI.selection.lane))&&mode!=='motion';
  const mainHeader=showTrim?'<div class="row who"><img class="mini-img" src="'+esc(pool[media.source.asset].src)+'"><b>'+esc(pool[media.source.asset].name)+'</b><span class="dim">'+tc(media.d)+'</span></div>':who;
- body.innerHTML=mainHeader+(showTrim?Placement.block(media)+trimBlock(media)+soundBlock(media):'')+(mode==='motion'?curveBlock()+transformBlock():transformBlock()+curveBlock())+(proposal?'<div class="block explain">预览提案中。请先到 AI 助手应用或放弃。</div>':'');
- if(showTrim){Placement.bind(media);bindTrim(media);bindSound(media)}
+ body.innerHTML=mainHeader+(showTrim?composition()+trimBlock(media)+soundBlock(media):'')+(mode==='motion'?curveBlock()+transformBlock():transformBlock()+curveBlock())+(proposal?'<div class="block explain">预览提案中。请先到 AI 助手应用或放弃。</div>':'');
+ if(showTrim){bindComposition();bindTrim(media);bindSound(media)}
  $('prop').onchange=e=>{prop=e.target.value;point=null;graph();syncParams();timeline()};
  click('reset',()=>mutate(()=>{sel().keys={};sel().fx='';sel().ease='smooth'},'fx'));
  for(let k of Object.keys(PARAMS)){
