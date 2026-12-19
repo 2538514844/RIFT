@@ -1,23 +1,23 @@
 # 当前阶段
 
-第六阶段 · 文字与 2.5D 验收通过。仓库 G:\RIFT\RIFT，基准 v0.6.4。按 GOAL.md、TASK.md 顺序继续，仅本地提交和标签。
+第七阶段 · 组合复用验收通过。仓库 G:\RIFT\RIFT，基准 v0.6.4。按 GOAL.md、TASK.md 顺序继续，仅本地提交和标签。
 
 ## 已经完成
 
-前六阶段完成。文字样式、逐字进场和单字属性、路径控制点、XYZ 透视面片和自定义锚点已接入。椭圆和圆形文字可绑定主体中心，分前后半圈合成。
+前六阶段至 79c9759。工具扩轴、相对帧、标记、背景运镜组合和 rift-group/2 跨层复用已接通。可保存实际运镜曲线及手柄、效果和蒙版动画，换素材与蒙版，自定义参数，整组预览、取消、撤销。
 
 ## 修改的关键文件
 
-typography、type-render、type-ui、scene-fx、stack-render、edit-model、tracks、tests/type
+tool-spec、layer-group、layer-group-ui、tool-runtime、tools、toolbox、editor、tests/tool-mix
 
 ## 测试结果
 
-构建成功，99 项单元、Chrome 全套 46 项、Edge 相关 7 项通过。单字在主体前后亮色像素 3511/0，FFmpeg 无损逐字节一致。详见 TESTING.md 和 node_modules/verify/s6-*。
+构建成功，103 项单元、Chrome 与 Edge 各 50 项断网全套通过。换工程重绑、一次撤销、卸载工具后重开和 FFmpeg 无损一致。查看 s7-panel 与 s7-capture。
 
 ## 未解决的问题
 
-字体依赖本机。文字以单字中心深度区分前后，未做逐像素三维相交。
+组合最多 12 层、24 参数、64 KiB，应用需足够空余轨道。灰度蒙版、独立运镜引用不随文件转移。
 
 ## 下一步操作
 
-进入第七阶段扩展组合、时间锚点、参数和素材重绑定，再逐项实剪。
+读目标后综合实剪，逐项记录视频、配乐、命中、主体、相机、复用、重开与导出。

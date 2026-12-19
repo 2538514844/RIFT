@@ -468,13 +468,19 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .frame-range input { width:100%; padding:0 5px; font:13px var(--mono); color:var(--font); text-align:center; border:1px solid #333740 }
 .axis-x { --axis:var(--a) }
 .axis-scale { --axis:#b2baff }
-.axis-list { display:flex; gap:9px; margin:15px 0 10px }
+.axis-y { --axis:#f0c48d }
+.axis-rot { --axis:#e597bd }
+.axis-opacity { --axis:#83c0fa }
+.axis-list { display:flex; flex-wrap:wrap; gap:9px; margin:15px 0 10px }
+.axis-list:has(label:nth-child(3)) label { flex:1 1 43% }
+#toolAnchor { flex:1; min-width:0 }
 .axis-list label { color:var(--axis); cursor:pointer; gap:5px }
 .axis-list input { width:14px; height:14px; margin:0; accent-color:var(--axis); cursor:pointer }
 .axis-list span { color:var(--mid); overflow:hidden; text-overflow:ellipsis; font:11px var(--mono) }
 #keyLanes { padding:7px 8px 0; background:#111318; border-radius:6px; box-shadow:inset 0 0 0 1px #30333d; cursor:crosshair; touch-action:none }
 .key-plot { position:relative; display:grid; grid-template-rows:1fr 1fr 22px; height:calc(var(--plot-height) + 22px); background:linear-gradient(to right,#292d36 1px,transparent 1px) 0 0 / 12.5% var(--plot-height) repeat-x }
-.key-plot>.axis-x,.key-plot>.axis-scale { position:relative; pointer-events:none; color:var(--axis); border-bottom:1px solid #2a2e37 }
+.key-plot:has(>div:nth-child(3)[id^=lane-]) { --plot-height:calc(var(--rows) * 35px) }
+.key-plot>[id^=lane-] { position:relative; pointer-events:none; color:var(--axis); border-bottom:1px solid #2a2e37 }
 .key-plot .inactive { opacity:.35 }
 .key-plot svg { width:100%; height:100%; position:absolute; inset:0 }
 .key-plot path { stroke:currentColor; fill:none; stroke-width:1.5; vector-effect:non-scaling-stroke }
@@ -849,6 +855,24 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .type-reset { margin-top:9px }
 #typePath { width:100%; touch-action:none; background:#12141a; border-radius:6px }
 #typePath circle { cursor:move }
+
+.capture-list { max-height:28vh; overflow:auto; margin:9px 0 }
+#curveBounds input { flex:1; min-width:0 }
+.capture-row { display:flex; align-items:center; gap:9px; font-size:12px; padding:8px 4px; cursor:pointer }
+.capture-row input { accent-color:var(--a) }
+.capture-row:has(:disabled) { opacity:.5 }
+.capture-row span,#exposedFields span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.capture-row small,.binding-row small { color:var(--mid); font:11px var(--mono) }
+#dialog:has(#captureSave) { width:490px }
+#captureInfo.warning,.layer-composition .warning { color:var(--hot) }
+.layer-composition #moveStatus { line-height:1.55; margin:10px 0; overflow-wrap:anywhere }
+.layer-composition .binding-row { border-top:1px solid var(--line); padding:9px 0 5px }
+.binding-row b { font-size:12px; font-weight:500; color:var(--a) }
+.binding-row small { margin-left:auto }
+.layer-composition .subject-row input { margin-left:auto; min-width:0; width:70px }
+.layer-composition .tool-param { grid-template-columns:minmax(0,1fr) 80px; gap:4px }
+.layer-composition .tool-param label { grid-column:1/-1 }
+.layer-composition .tool-fields { gap:8px; margin-bottom:10px }
 </style>
 </head>
 <body>
@@ -2417,7 +2441,8 @@ const ToolSpec=(()=>{
   return {name,capability:'write.'+axis,center,...number(min,max,unit)}
  }
  const axes={
-  x:curve('x','横移'),scale:curve('scale','缩放'),
+  x:curve('x','横移'),scale:curve('scale','缩放'),y:curve('y','纵移'),
+  rot:curve('rot','旋转'),opacity:curve('opacity','不透明度'),
   background:{name:'背景',capability:'write.background',...number(1,layers.maxDuration,'帧')}
  };
  const curves=Object.keys(axes).filter(k=>axes[k].center!==undefined);
@@ -2442,11 +2467,11 @@ const ToolSpec=(()=>{
  function valueOK(p,v){
   if(p.type==='color')return layers.validColor(v);
   if(p.type==='boolean')return typeof v==='boolean';
-  return p.type==='number'&&Number.isSafeInteger(v)&&v>=p.min&&v<=p.max&&(v-p.min)%p.step===0
+  return p.type==='number'&&v>=p.min&&v<=p.max&&(p.step==='any'?Number.isFinite(v):Number.isSafeInteger(v)&&(v-p.min)%p.step===0)
  }
  function checkValue(p,v){
   if(valueOK(p,v))return;
-  const help=p.type==='number'?p.min+' 至 '+p.max+'，步长 '+p.step:p.type==='color'?'#RRGGBB 颜色':'开关值';
+  const help=p.type==='number'?p.min+' 至 '+p.max+(p.step==='any'?'':'，步长 '+p.step):p.type==='color'?'#RRGGBB 颜色':'开关值';
   fail('请检查「'+p.label+'」'+help)
  }
  function checkParameter(p,rule){
@@ -2513,7 +2538,7 @@ const ToolSpec=(()=>{
   })
  }
  return {schema,presetSchema,legacyPreset,maxBytes,axes,curves,actions,check,controls,defaults,checkValues,checkPreset,
-  axesOf,validPoint,valueOK,checkParameter,checkHeader,checkCapabilities,validId,exact,fail}
+  axesOf,validPoint,valueOK,checkParameter,checkHeader,checkCapabilities,validId,label,exact,fail}
 })();
 if(typeof module!=='undefined')module.exports=ToolSpec;
 
@@ -2531,7 +2556,7 @@ const Keyframes = {
       return {error:'请填写片段内的有效整数帧'};
     if (!Array.isArray(axes) || !axes.length || new Set(axes).size !== axes.length ||
         !axes.every(axis => Keyframes.axes.includes(axis)))
-      return {error:'请勾选横移或缩放'};
+      return {error:'请勾选要调整的曲线'};
 
     const keys = {...source.keys}, moved = {};
     let count = 0;
@@ -2684,6 +2709,327 @@ if(typeof module!=='undefined')module.exports=ToolGroup;
 
 </script>
 <script>
+// Portable compositions encode relative frames and layer roles only.
+// The editor supplies media and mask bindings separately for each run.
+const LayerGroup=(()=>{
+ const node=typeof module!=='undefined';
+ const spec=node?require('./tool-spec.js'):ToolSpec;
+ const groups=node?require('./tool-group.js'):ToolGroup;
+ const L=node?require('./layers.js'):Layers;
+ const T=node?require('./tracks.js'):Tracks;
+ const time=node?require('./time-map.js'):TimeMap;
+ const type=node?require('./typography.js'):Typography;
+ const curveOK=node?require('./model.js').validCurve:validCurve;
+ const {scene,masks}=L,{fail,exact}=spec;
+ const schema='rift-group/2',is=t=>t?.schema===schema;
+ const kinds={freeze:'定格',overlay:'叠画',adjustment:'调整层',title:'文字'};
+ const fields={
+  freeze:['pose','box','inheritMotion','mix','mask'],overlay:['pose','box','inheritMotion','mix','mask'],
+  adjustment:['mix'],title:['title','titlePose','titleMix','typography']
+ };
+ const role=i=>'r'+i;
+ const mix=l=>l.kind==='title'?l.data.titleMix:l.data.mix;
+ const layersOf=t=>t.layers.map((_,i)=>role(i));
+ const bundle=t=>t?.schema==='rift-curves/1';
+ const controlsOf=t=>bundle(t)?[]:groups.is(t)?groups.controls(t):spec.controls(t);
+ function checkBundle(t){
+  exact(t,['schema','capabilities','keys']);
+  if(!t.keys||Object.getPrototypeOf(t.keys)!==Object.prototype)fail('请检查保存的运镜曲线');
+  spec.checkCapabilities(t,Object.keys(t.keys));
+  for(const [k,points] of Object.entries(t.keys)){
+   if(!spec.curves.includes(k)||!Array.isArray(points)||!points.length||!points.every(p=>Array.isArray(p)&&Number.isInteger(p[0]))||
+    !curveOK(k,points.map(([f,...p])=>[f+18000,...p]),36000))fail('运镜曲线范围或手柄不合法')
+  }
+  return t
+ }
+ function captureKeys(c,anchor,from=0,to=c.d){
+  if(![anchor,from,to].every(Number.isInteger)||from<0||to>c.d||to<=from)fail('请检查运镜片内起止帧');
+  const keys={};
+  for(const k of spec.curves){
+   const points=(c.keys[k]||[]).filter(([f])=>f>=from&&f<to);
+   if(points.length)keys[k]=points.map(([f,v,meta])=>[f-anchor,v,{mode:c.ease,...structuredClone(meta)}])
+  }
+  if(!Object.keys(keys).length)fail('所选范围内没有运镜关键帧');
+  return checkBundle({schema:'rift-curves/1',capabilities:Object.keys(keys).map(k=>'write.'+k),keys})
+ }
+ function insertKeys(c,local,t){
+  const keys={...c.keys};
+  for(const [k,points] of Object.entries(t.keys)){
+   const added=structuredClone(points);
+   for(const p of added)p[0]+=local;
+   const old=c.keys[k]||[];
+   if(old.some(([f])=>f>=added[0][0]&&f<=added.at(-1)[0]))fail(spec.axes[k].name+'与已有关键帧冲突，请调整锚点');
+   keys[k]=old.concat(added).sort((a,b)=>a[0]-b[0]);
+   if(!curveOK(k,keys[k],c.d))fail('运镜关键帧超出片段或点数上限')
+  }
+  return {...c,keys,fx:c.fx||'自定变换'}
+ }
+ const supportsMask=l=>['freeze','overlay'].includes(l.kind);
+ function capabilities(t){
+  const caps=new Set();
+  for(const l of t.layers){
+   caps.add('write.'+l.kind);
+   if(l.data.mask)caps.add('write.mask');
+   const m=mix(l);
+   if(m?.matte)caps.add('write.matte');
+   for(const e of m?.effects||[])caps.add('write.effect.'+e.kind)
+  }
+  for(const s of [t.motion,t.flash])if(s)for(const c of s.capabilities)caps.add(c);
+  return [...caps]
+ }
+ function scope(t){
+  return t.capabilities.map(c=>{
+   const k=c.slice(6);
+   return (k.startsWith('effect.')?scene.specs[k.slice(7)]?.name:
+    kinds[k]||spec.axes[k]?.name||({mask:'主体蒙版',matte:'轨道遮罩'})[k])||k
+  }).join('、')
+ }
+ function validateLayer(l,i,t){
+  exact(l,['kind','start','d','data']);
+  const {kind,start,d,data}=l;
+  if(typeof kind!=='string'||!Object.hasOwn(kinds,kind)||!Number.isInteger(start)||Math.abs(start)>=18000||
+   !Number.isInteger(d)||d<(kind==='freeze'?1:3)||d>18000)fail('图层类型、相对帧或时长无效');
+  if(!data||Object.getPrototypeOf(data)!==Object.prototype||!Object.keys(data).every(k=>fields[kind].includes(k)))
+   fail('图层包含不支持的属性或素材引用');
+  const lane=kind==='title'?'t':'ov',all=layersOf(t);
+  const pictures=all.filter((_,j)=>supportsMask(t.layers[j]));
+  const doc={schema:L.version,lanes:{video:['base',...pictures],text:[]},stack:['base',...all]};
+  if(kind==='title'&&(typeof data.title!=='string'||!data.title||data.title.length>80))fail('文字不能为空或超过 80 个字符');
+  if(data.typography?.subject==='v')fail('请使用主体角色');
+  if(kind==='adjustment'&&!data.mix||data.inheritMotion!==undefined&&(!data.pose||typeof data.inheritMotion!=='boolean')||
+   !L.validPlacement(doc,{...data,lane,...(kind==='adjustment'?{adjustment:true}:{})}))fail('图层构图、文字、遮罩或特效不合法');
+  if(mix(l)?.matte?.lane===role(i))fail('轨道不能遮罩自身');
+  const m=data.mask;
+  if(m!==undefined&&(!m||Object.hasOwn(m,'maskId')||!masks.valid(m.kind==='image'?{...m,maskId:1}:m,{masks:[{id:1}]},new Set())))
+   fail('请使用独立的蒙版轮廓，不可携带工程引用')
+ }
+ // Only enumerated numeric, Boolean and colour fields can become controls.
+ const maskLabels={x:'位置 X',y:'位置 Y',w:'宽度',h:'高度',rot:'角度',feather:'羽化',expand:'扩张',invert:'反选'};
+ function property(t,p){
+  const {layer,domain,index,key,point}=p;
+  if(![layer,index,point].every(Number.isInteger)||typeof key!=='string'||layer<0||index<0||point< -1)fail('参数目标无效');
+  const l=t.layers[layer];
+  if(!l)fail('参数目标图层无效');
+  let obj,slot=key,rule,section='';
+  if(domain==='effect'){
+   const effect=mix(l)?.effects[index];
+   if(!effect||!Object.hasOwn(scene.specs[effect.kind].params,key))fail('特效参数不存在');
+   section=scene.specs[effect.kind].name;
+   rule=scene.specs[effect.kind].params[key];
+   obj=effect.params;
+   const points=effect.keys[key]||[];
+   if(point>=0){obj=points[point];slot=1;if(obj)section+=' '+(obj[0]-(effect.offset||0))+'f'}
+   else if(points.length)fail('请选择一个特效关键帧')
+  }else if(domain==='mask'&&index===0&&l.data.mask&&Object.hasOwn(maskLabels,key)){
+   const m=l.data.mask;
+   obj=m;section='蒙版';
+   if(point>=0){
+    const frame=m.frames?.[point];
+    obj=frame?.shape;
+    if(frame)section+=' '+(frame.t-(m.phase||0))+'f'
+   }else if(m.frames&&key!=='invert')fail('请选择一个形状关键帧');
+   if(key==='invert'&&point===-1)rule={label:maskLabels[key],boolean:true};
+   else if(key!=='invert'){
+    const [min,max]=masks.limits[key];
+    rule={label:maskLabels[key],min,max,unit:['feather','expand'].includes(key)?'px':key==='rot'?'°':'%'}
+   }
+  }else if(domain==='type'&&index===0&&point===-1&&l.data.typography&&Object.hasOwn(type.fields,key)){
+   obj=l.data.typography;section='文字';
+   const [label,min,max]=type.fields[key];rule={label,min,max}
+  }
+  if(!obj||!rule)fail('参数目标不存在');
+  const value=obj[slot]??0,name=(layer+1)+' · '+section+' '+rule.label;
+  const control={id:p.id,label:p.label||name,unit:rule.unit||'',default:value,
+   ...(rule.color?{type:'color'}:rule.boolean?{type:'boolean'}:{type:'number',min:rule.min,max:rule.max,step:rule.step===1?1:'any'})};
+  return {control,name,set(v){obj[slot]=v}}
+ }
+ function options(t){
+  const list=[];
+  function add(layer,domain,index,key,points){
+   const push=point=>{
+    const ref={layer,domain,index,key,point};
+    list.push({ref,name:property(t,ref).name})
+   };
+   if(points?.length)points.forEach((_,i)=>push(i));else push(-1)
+  }
+  t.layers.forEach((l,i)=>{
+   mix(l)?.effects.forEach((e,j)=>Object.keys(e.params).forEach(k=>add(i,'effect',j,k,e.keys[k])));
+   if(l.data.mask)for(const k of Object.keys(maskLabels))add(i,'mask',0,k,k==='invert'?null:l.data.mask.frames);
+   if(l.data.typography)for(const k of Object.keys(type.fields))add(i,'type',0,k)
+  });
+  return list
+ }
+ function controls(t){
+  const list=t.parameters.map(p=>property(t,p).control);
+  for(const k of ['motion','flash'])if(t[k]){
+   for(const p of controlsOf(t[k]))list.push({...p,id:k+'-'+p.id,when:p.when?k+'-'+p.when:undefined})
+  }
+  return list
+ }
+ function check(t){
+  spec.checkHeader(t,schema,['layers','parameters','motion','flash']);
+  if(t.selection!=='layers'||!Array.isArray(t.layers)||t.layers.length>12||!Array.isArray(t.parameters)||
+   t.parameters.length>groups.maxParams)fail('跨层组合最多 12 层、24 个参数');
+  if(!t.layers.length&&!bundle(t.motion)&&(!t.motion||!t.flash))fail('请选择图层，或组合运镜和背景');
+  t.layers.forEach((l,i)=>validateLayer(l,i,t));
+  if(t.motion!==null){
+   if(bundle(t.motion))checkBundle(t.motion);
+   else if(groups.is(t.motion))groups.check(t.motion);else spec.check(t.motion);
+   if(t.motion.selection==='subject')fail('运镜步骤无效')
+  }
+  if(t.flash!==null){
+   spec.check(t.flash);
+   if(t.flash.selection!=='subject')fail('背景步骤无效')
+  }
+  const caps=capabilities(t);
+  if(!Array.isArray(t.capabilities)||caps.length!==t.capabilities.length||!caps.every(c=>t.capabilities.includes(c)))fail('跨层工具能力不匹配');
+  const used=new Set();
+  for(const p of t.parameters){
+   exact(p,['id','label','layer','domain','index','key','point']);
+   const key=JSON.stringify([p.layer,p.domain,p.index,p.key,p.point]);
+   if(!spec.validId(p.id)||!spec.label(p.label)||used.has(key))fail('自定义参数的名称、目标或 ID 无效');
+   used.add(key)
+  }
+  const params=controls(t);
+  if(params.length>groups.maxParams||new Set(params.map(p=>p.id)).size!==params.length)fail('参数过多或标识重复');
+  spec.checkValues({parameters:params},spec.defaults({parameters:params}));
+  if(new TextEncoder().encode(JSON.stringify(t)).length>spec.maxBytes)fail('组合不能超过 64 KiB，请减少图层或笔触');
+  return t
+ }
+ function create(id,name,layers,parameters=[],motion=null,flash=null){
+  const t=structuredClone({schema,id,name,selection:'layers',layers,parameters,motion,flash});
+  return check({...t,capabilities:capabilities(t)})
+ }
+ function sources(doc,includeMain=false){
+  const stack=scene.order(doc);
+  const items=T.items(doc,false).filter(p=>T.isOverlay(p.lane)||T.isTitle(p.lane));
+  if(includeMain){
+   const {map}=T.starts(doc);
+   for(const c of doc.clips)items.push({source:c,lane:'v',id:c.id,d:c.d,start:map.get(c.id)})
+  }
+  return items.sort((a,b)=>stack.indexOf(a.lane)-stack.indexOf(b.lane)||a.start-b.start)
+ }
+ const kindOf=p=>T.isTitle(p.lane)?'title':p.source.adjustment?'adjustment':time.frozen(p.source)?'freeze':'overlay';
+ function capture(doc,anchor,refs){
+  if(!Number.isInteger(anchor)||anchor<0||anchor>=T.starts(doc).total||!refs?.length)fail('请选择要保存的图层');
+  const chosen=sources(doc,true).filter(p=>refs.some(r=>r.lane===p.lane&&r.id===p.id));
+  if(chosen.length!==refs.length||chosen.some(p=>doc.hide[p.lane]||doc.lock[p.lane]))fail('请检查所选图层及显隐、锁定状态');
+  function channel(id,p){
+   if(id==='v'&&!chosen.some(p=>p.lane==='v'))return 'base';
+   const matches=chosen.map((q,i)=>q.lane===id&&T.overlaps(q,p)?role(i):null).filter(Boolean);
+   if(matches.length!==1)fail('请一并选择对应的主体或遮罩来源，每项关联选择一个片段');
+   return matches[0]
+  }
+  return chosen.map(p=>{
+   const kind=kindOf(p),data={};
+   for(const k of fields[kind])if(p.source[k]!==undefined)data[k]=structuredClone(p.source[k]);
+   if(p.lane==='v'){data.pose??={};data.inheritMotion=true}
+   if(data.mask){
+    delete data.mask.maskId;
+    if(typeof data.mask.follow==='number'){
+     if(data.inheritMotion)data.mask=masks.follows(data.mask,'clip');
+     else fail('请先将独立运镜蒙版改为跟随画面或固定屏幕')
+    }
+   }
+   const layer={kind,start:p.start-anchor,d:p.d,data};
+   const matte=mix(layer)?.matte;
+   if(matte)matte.lane=channel(matte.lane,p);
+   if(data.typography?.subject)data.typography.subject=channel(data.typography.subject,p);
+   return layer
+  })
+ }
+ function bindings(t){
+  return t.layers.map(l=>supportsMask(l)?{asset:null,frame:0,mask:null}:null)
+ }
+ function bindMask(doc,l,value){
+  const m=l.data.mask;
+  if(value===null){
+   if(m?.kind==='image')fail('请为灰度蒙版重新绑定来源');
+   return
+  }
+  if(!m)fail('未声明蒙版能力');
+  if(value?.kind==='image'){
+   exact(value,['kind','id']);
+   if(!doc.masks?.some(q=>q.id===value.id))fail('灰度蒙版已失效');
+   const image=masks.create('image',value.id);
+   for(const k of [...Object.keys(masks.limits),'invert','follow'])if(m[k]!==undefined)image[k]=m[k];
+   l.data.mask=image
+  }else{
+   exact(value,['kind','lane','id']);
+   if(value.kind!=='shape'||value.lane!=='v'&&!T.isOverlay(value.lane))fail('蒙版来源无效');
+   const c=value.lane==='v'?doc.clips.find(c=>c.id===value.id):T.find(doc,value)?.source;
+   if(!c?.mask||doc.hide[value.lane]||doc.lock[value.lane])fail('请先显示并解锁蒙版来源');
+   l.data.mask=structuredClone(c.mask)
+  }
+ }
+ function bindMedia(doc,assets,part,l,binding,main){
+  const {asset,frame}=binding,follow=asset===null;
+  if(!Number.isInteger(frame)||frame<0||frame>=18000)fail('请填写素材内的有效起始帧');
+  part.asset=follow?main.c.asset:asset;
+  const a=assets[part.asset-8];
+  if(!Number.isInteger(part.asset)||part.asset<0||part.asset>=assets.length+8||a?.kind==='audio')fail('请重新指定画面素材');
+  part.gain=0;
+  if(a?.kind!=='video'){
+   if(l.kind==='freeze')fail('定格层需要视频，请指定另一段素材');
+   return
+  }
+  const local=part.start-main.start;
+  if(follow&&(local<0||local+(l.kind==='freeze'?1:l.d)>main.c.d))fail('图层超出当前素材片段，请重新指定素材或调整锚点');
+  const source=follow?main.c:{sourceIn:frame,d:l.d};
+  if(!follow&&(frame+(l.kind==='freeze'?1:l.d)>a.frames))fail('所选素材剩余时长不足');
+  if(l.kind==='freeze'){
+   const stamp=time.frame(source,follow?local:0,a)/time.ratio(a);
+   part.sourceIn=Math.floor(stamp);part.time={v:1,freeze:stamp}
+  }else if(follow&&source.time){
+   part.sourceIn=source.sourceIn;
+   part.time=time.trim(source,local,l.d)
+  }else part.sourceIn=source.sourceIn+(follow?local:0)
+ }
+ // Build new ordinary track elements. Never merge properties into existing sources.
+ function place(doc,t,anchor,main,assets,links,values){
+  if(!Array.isArray(links)||links.length!==t.layers.length)fail('请重新选择素材与蒙版');
+  const group=structuredClone(t),{layers}=group;
+  if(!layers.length)return doc;
+  if((doc.parts?.length||0)+layers.length>480)fail('独立元素已满');
+  const total=T.starts(doc).total;
+  const lanes={base:'v'};
+  let next=doc;
+  layers.forEach((l,i)=>{
+   const start=anchor+l.start;
+   if(start<0||start+l.d>total)fail('第 '+(i+1)+' 层超出时间轴，请移动锚点');
+   if(supportsMask(l)){
+    exact(links[i],['asset','frame','mask']);
+    bindMask(doc,l,links[i].mask)
+   }else if(links[i]!==null)fail('此层不需要素材');
+   const added=T.manage(next,T.layout(next,true,assets.some(a=>a.kind)),'add',l.kind==='title'?'text':'video');
+   if(added.error)fail(added.error);
+   next=added.doc;
+   const lane=lanes[role(i)]=added.id;
+   next.lanes.names[lane]=kinds[l.kind]+' '+(i+1);
+   next.stack=scene.order(next).filter(k=>k!==lane).concat(lane)
+  });
+  for(const p of group.parameters)property(group,p).set(values[p.id]);
+  next.parts=[...(doc.parts||[])];
+  layers.forEach((l,i)=>{
+   const {data}=l,m=mix(l);
+   if(data.typography?.subject)data.typography.subject=lanes[data.typography.subject];
+   if(m?.matte)m.matte.lane=lanes[m.matte.lane];
+   const part={id:T.nextId(next),lane:lanes[role(i)],start:anchor+l.start,d:l.d,bind:null,...data};
+   if(l.kind==='adjustment')part.adjustment=true;
+   if(supportsMask(l))bindMedia(doc,assets,part,l,links[i],main);
+   next.parts.push(part)
+  });
+  return next
+ }
+ function args(t,key,values){
+  return Object.fromEntries(controlsOf(t[key]).map(p=>[p.id,values[key+'-'+p.id]]))
+ }
+ return {is,schema,kinds,scope,create,check,controls,options,sources,kindOf,capture,bindings,place,args,bundle,captureKeys,insertKeys}
+})();
+if(typeof module!=='undefined')module.exports=LayerGroup;
+
+</script>
+<script>
 // Declarative tools. No DOM, storage or dynamic code.
 const RiftTools = (() => {
  const node=typeof module!=='undefined';
@@ -2692,19 +3038,22 @@ const RiftTools = (() => {
  const layers=node?require('./layers.js'):Layers;
  const tracks=node?require('./tracks.js'):Tracks;
  const groups=node?require('./tool-group.js'):ToolGroup;
+ const multi=node?require('./layer-group.js'):LayerGroup;
  const {schema,fail,validPoint}=spec;
  function check(t){
+  if(multi.is(t))return multi.check(t);
   if(groups.is(t))return groups.check(t);
   if(t?.schema!==schema)fail('不支持这个工具版本，请使用兼容的工具文件');
   return spec.check(t)
  }
- const controls=t=>groups.is(t)?groups.controls(t):spec.controls(t);
+ const controls=t=>multi.is(t)?multi.controls(t):groups.is(t)?groups.controls(t):spec.controls(t);
  const axesOf=t=>groups.is(t)?groups.axesOf(t):spec.axesOf(t);
- const parameters=t=>groups.is(t)?{id:t.id,parameters:controls(t)}:t;
+ const parameters=t=>groups.is(t)||multi.is(t)?{id:t.id,parameters:controls(t)}:t;
  const defaults=t=>spec.defaults(parameters(t));
  const checkValues=(t,v)=>spec.checkValues(parameters(t),v);
  // Labels and ranges may evolve. A preset must still bind to exactly the same ordered actions.
  function binding(t){
+  if(multi.is(t))return [t.schema,t.layers,t.parameters,t.motion,t.flash];
   return [t.schema,...groups.leaves(t).map(s=>[s.id,Object.keys(s.action).sort().map(k=>[k,s.action[k]])])]
  }
  const checkPreset=(t,p)=>spec.checkPreset(parameters(t),p,t&&binding(t));
@@ -2733,6 +3082,14 @@ const RiftTools = (() => {
     {id:'color',label:'背景颜色',type:'color',default:'#000000'}
    ],action:{type:'background',duration:'duration',color:'color'}}
  ];
+ function accents(){
+  return [['y',-72],['rot',8],['opacity',30]].map(([axis,peak])=>{
+   const {name,capability,center}=spec.axes[axis];
+   return {schema,id:'accent-'+axis,name:'定点'+name,selection:'playhead',capabilities:[capability],
+    parameters:[{id:'amount',label:name+'幅度',type:'number',min:0,max:axis==='opacity'?140:250,step:1,default:100}],
+    action:{type:'insert',axis,points:[[-6,center],[0,peak],[6,center]],amount:'amount'}}
+  })
+ }
  function sample(){
   const soften=(axis,id,name,label)=>({schema,id,name,selection:'keys',capabilities:[spec.axes[axis].capability],
    parameters:[{id:'strength',type:'number',label,min:0,max:100,step:5,default:50}],
@@ -2747,6 +3104,7 @@ const RiftTools = (() => {
   try {
    check(t);
    checkValues(t,values);
+   if(multi.is(t))fail('跨层组合请使用宿主的整组预览');
    if(!groups.is(t))return single(doc,selection,anchor,t,values);
    const source=doc.clips.find(c=>c.id===selection?.clipId)||
     doc.parts?.find(p=>p.lane==='fx'&&p.id===selection?.clipId);
@@ -2808,7 +3166,7 @@ const RiftTools = (() => {
     selection:{clipId:source.id,start:times[0],end:times[times.length-1]+1,axes:[axis],frames:{[axis]:times}}};
   } catch (e) {return {error:e?.message||'工具计算失败'}}
  }
- return {builtins,sample,check,defaults,checkValues,checkPreset,preset,controls,axesOf,preview};
+ return {builtins,sample,accents,check,defaults,checkValues,checkPreset,preset,controls,axesOf,preview};
 })();
 if(typeof module!=='undefined') module.exports=RiftTools;
 
@@ -2820,6 +3178,8 @@ const ToolRuntime=(()=>{
  const engine=node?require('./tool-engine.js'):RiftTools;
  const tracks=node?require('./tracks.js'):Tracks;
  const spec=node?require('./tool-spec.js'):ToolSpec;
+ const multi=node?require('./layer-group.js'):LayerGroup;
+ const model=node?require('./model.js'):{locate,validate,span};
  const curveOK=node?require('./model.js').validCurve:validCurve;
  const schema='rift-host/1';
  const error=message=>({error:message});
@@ -2907,12 +3267,58 @@ const ToolRuntime=(()=>{
   if(output.steps)output.steps=output.steps.map(restore);
   return output
  }
- function create({singlePreview=false}={}){
+ function compose(doc,selection,anchor,t,values,assets){
+  engine.check(t);engine.checkValues(t,values);
+  if(!Number.isInteger(anchor)||anchor<0||anchor>=model.span(doc))spec.fail('请选择工程中的时间锚点');
+  const main=model.locate(doc,anchor),c=main.c;
+  if(c.id!==selection?.clipId)spec.fail('时间锚点不在所选画面');
+  if(doc.lock.v||doc.hide.v)spec.fail('请先显示并解锁目标画面');
+  let next=doc;
+  if(t.motion){
+   const problem=checkTarget(doc,c,false);
+   if(problem)spec.fail(problem);
+   if(multi.bundle(t.motion)){
+    const updated=multi.insertKeys(c,main.local,t.motion);
+    next={...doc,schema:'rift-ui/0.6-edit',clips:doc.clips.map(q=>q===c?updated:q)}
+   }else{
+    const axes=engine.axesOf(t.motion);
+    const range={clipId:c.id,axes,start:selection.start??0,end:selection.end??c.d};
+    const result=calculate(doc,c,range,main.local,t.motion,multi.args(t,'motion',values));
+    if(result.error)spec.fail(result.error);
+    if(result.changed)next={...doc,clips:doc.clips.map(q=>q===c?result.clip:q)}
+   }
+  }
+  if(t.flash){
+   const problem=checkTarget(doc,c,true);
+   if(problem)spec.fail(problem);
+   const mark=tracks.items(doc).find(p=>p.lane==='m'&&p.start===anchor);
+   const markId=doc.marks[mark?.id]?.uid;
+   if(!markId)spec.fail('请以绑定灰度蒙版的工程标记为锚点');
+   const refs={clipId:c.id,markId,maskId:selection.flashMask};
+   const result=calculate(next,c,refs,main.local,t.flash,multi.args(t,'flash',values));
+   if(result.error)spec.fail(result.error);
+   if(result.changed)next=result.doc
+  }
+  const metadata=assets.map(({kind,frames,fps,nativeFrames})=>({kind,frames,fps,nativeFrames}));
+  next=multi.place(next,t,anchor,main,metadata,selection.bindings,values);
+  const problem=tracks.conflict(next);
+  if(problem)spec.fail(problem);
+  if(!model.validate(next,assets))spec.fail('图层、时长或参数无效，请检查绑定的素材和蒙版');
+  return {doc:next,changed:next!==doc,anchor,count:t.layers.length+Number(!!t.motion)+Number(!!t.flash)}
+ }
+ function create({singlePreview=false,media=()=>[]}={}){
   const tickets=new WeakMap();
   let revision=0;
   function stage(doc,selection,anchor,definition,values){
    if(singlePreview)revision++;
    try{
+    if(multi.is(definition)){
+     const assets=media();
+     const draft=structuredClone(compose(doc,selection,anchor,definition,values,assets));
+     if(draft.changed)tickets.set(draft,{doc,assets,revision,stamp:JSON.stringify([doc,selection]),anchor,
+      definition:structuredClone(definition),values:structuredClone(values)});
+     return draft
+    }
     const subject=definition?.selection==='subject';
     const c=target(doc,selection,subject),problem=checkTarget(doc,c,subject);
     if(problem)return error(problem);
@@ -2929,6 +3335,13 @@ const ToolRuntime=(()=>{
    tickets.delete(draft);
    try{
     const {subject,c,stamp,anchor,definition,values}=ticket;
+    if(multi.is(definition)){
+     const assets=media();
+     if(doc!==ticket.doc||JSON.stringify([doc,selection])!==stamp||assets.length!==ticket.assets.length||
+      assets.some((a,i)=>Object.keys(a).length!==Object.keys(ticket.assets[i]).length||
+       Object.keys(a).some(k=>a[k]!==ticket.assets[i][k])))return error('工程或素材已变化，请重新预览');
+     return compose(doc,selection,anchor,definition,values,assets)
+    }
     if(doc!==ticket.doc||target(doc,selection,subject)!==c||signature(doc,c,selection,subject)!==stamp)
      return error('选区或工程已变化，请重新预览');
     const problem=checkTarget(doc,c,subject);
@@ -3008,11 +3421,15 @@ if(typeof module!=='undefined')module.exports=ToolCatalog;
 
 </script>
 <script>
+function anchorChoices(doc,start,d){
+ return '<option value="">播放头</option>'+Tracks.items(doc).filter(p=>p.lane==='m'&&p.start>=start&&p.start<start+d)
+  .sort((a,b)=>a.start-b.start).map(p=>'<option value="'+(p.start-start)+'">标记 · '+p.start+' 帧</option>').join('')
+}
 // Build a portable group from the enabled catalog or saved parameter presets.
-function composeTools(active,catalog,presets,save){
+function composeTools(active,catalog,presets,save,host){
  const options=[];
- for(const tool of catalog){
-  if(tool.selection==='subject')continue;
+ for(const tool of [...catalog,...RiftTools.accents()]){
+  if(LayerGroup.is(tool))continue;
   options.push({tool,name:tool.name});
   for(const p of presets.filter(p=>p.tool===tool.id))options.push({tool,name:tool.name+' · '+p.name,preset:p})
  }
@@ -3020,25 +3437,36 @@ function composeTools(active,catalog,presets,save){
  const second=options.findIndex(o=>o.tool.id==='pan-amplitude');
  const order=[first,second<0?first:second];
  dialog('组合工具',
+  '<button class="entry" id="captureGroup">'+ico('Layers')+'从时间轴保存图层组合</button>'+
   '<button class="entry group-demo" id="sampleGroup">'+ico('Play')+'试用示例 · 柔和卡点</button>'+
-  '<p>按顺序组合关键帧工具，可选预设或已有组合。以「定点摇摆」开头时，后面的操作只改新插入的点。</p>'+
+  '<p>按顺序组合运镜动作。可以附加一次背景闪色，应用时选择标记和灰度蒙版。</p>'+
   '<label class="row group-name">名称<input id="groupName" maxlength="32" placeholder="例如，鼓点轻晃"></label>'+
   '<div id="groupRows"></div><button id="addGroupStep" class="subbtn">＋ 添加一步</button>'+
   '<p id="groupInfo" role="status"></p><div class="row"><button id="groupCancel">取消</button>'+
   '<button class="accent" id="saveGroup">保存到工具箱</button></div>');
  click('groupCancel',closeDlg);
+ click('captureGroup',()=>captureLayerGroup(host,options,save));
  click('sampleGroup',()=>save(RiftTools.sample()));
- const build=name=>ToolGroup.create('group-'+Date.now().toString(36),name,order.map(index=>{
-  const {tool,preset}=options[index];
-  return preset?ToolGroup.withDefaults(tool,preset.values):tool
- }));
+ const build=name=>{
+  const steps=order.map(index=>{
+   const {tool,preset}=options[index];
+   return preset?ToolGroup.withDefaults(tool,preset.values):tool
+  });
+  const id='group-'+Date.now().toString(36);
+  const flash=steps.filter(t=>t.selection==='subject');
+  if(!flash.length)return ToolGroup.create(id,name,steps);
+  if(flash.length>1)throw Error('一个标记只能有一次背景闪色');
+  const motion=steps.filter(t=>t.selection!=='subject');
+  return LayerGroup.create(id,name,[],[],motion.length===1?motion[0]:ToolGroup.create(id+'-motion','组合运镜',motion),flash[0])
+ };
  function validate(){
   const info=$('groupInfo');
   try{
    if(!options.length)throw Error('请先启用关键帧工具，或试用上方示例');
    const group=build($('groupName').value.trim()||'新组合');
    const steps=ToolGroup.leaves(group);
-   info.textContent=steps.length+' 步 · '+steps.map(s=>s.name).join(' → ')+'。保存后可预览，应用时整组生效。';
+   info.textContent=LayerGroup.is(group)?'按标记和蒙版应用 · '+LayerGroup.scope(group):
+    steps.length+' 步 · '+steps.map(s=>s.name).join(' → ')+'。保存后可预览，应用时整组生效。';
    info.classList.remove('warning');
    $('saveGroup').disabled=false
   }catch(error){
@@ -3075,8 +3503,208 @@ function composeTools(active,catalog,presets,save){
 
 </script>
 <script>
+// Capture committed visual elements only. The saved definition contains no live bindings.
+function captureLayerGroup(host,options,save){
+ const {doc,c,start,frame}=host.subject();
+ const source=LayerGroup.sources(doc,true).filter(p=>Tracks.overlaps(p,{start,d:c.d}));
+ const motion=host.read();
+ const id='scene-'+Date.now().toString(36);
+ const mark=anchorChoices(doc,start,c.d);
+ const optional=subject=>'<option value="">不添加</option>'+options.map(({tool,name},i)=>
+  (tool.selection==='subject')===subject?'<option value="'+i+'">'+esc(name)+'</option>':'').join('');
+ const rows=source.map((p,i)=>{
+  const checked=p.lane!=='v'&&p.start<=frame&&frame<p.start+p.d;
+  const name=LaneModel.label(doc,p.lane);
+  return '<label class="capture-row"><input type="checkbox" data-capture="'+i+'" '+
+   (doc.hide[p.lane]||doc.lock[p.lane]?'disabled':checked?'checked':'')+'><span>'+(p.lane==='v'?'主画面作为新叠画':
+   esc(name)+' · '+LayerGroup.kinds[LayerGroup.kindOf(p)])+'</span><small>'+p.start+' – '+(p.start+p.d-1)+' f</small></label>'
+ }).join('');
+ dialog('从时间轴保存组合',
+  '<p>勾选与当前主片段相交的图层。特效、关键帧和层级一起保存，素材在应用时指定。</p>'+
+  '<label class="row group-name">名称<input id="sceneName" maxlength="32" placeholder="例如，定格冲击"></label>'+
+  '<label class="row subject-row">时间锚点<select id="captureAnchor">'+mark+'</select></label>'+
+  '<div class="capture-list">'+(rows||'当前片段没有叠画、调整层或文字。请先在时间轴上添加。')+'</div>'+
+  '<details><summary>附加运镜与背景动作</summary>'+
+  '<label class="row subject-row">运镜<select id="captureMotion">'+optional(false)+
+  (doc.lock.fx||doc.hide.fx?'':'<option value="curves">复制当前运镜关键帧</option>')+'</select></label>'+
+  '<label class="row subject-row" id="curveBounds" hidden>片内帧<input type="number" min="0" value="0" id="captureFrom">至'+
+  '<input type="number" min="0" value="'+(motion.c.d-1)+'" id="captureTo"></label>'+
+  '<label class="row subject-row">背景<select id="captureFlash">'+optional(true)+'</select></label></details>'+
+  '<div class="row subject-row"><select id="exposeChoice" aria-label="要开放的参数"></select>'+
+  '<button class="subbtn" id="exposeAdd">＋ 开放参数</button></div><div id="exposedFields"></div>'+
+  '<p id="captureInfo" role="status"></p><div class="row"><button id="captureCancel">取消</button>'+
+  '<button class="accent" id="captureSave">保存到工具箱</button></div>');
+ const anchor=$('captureAnchor'),fields=$('exposedFields'),choice=$('exposeChoice'),info=$('captureInfo');
+ const action=k=>{
+  const value=$(k).value;
+  if(value==='')return null;
+  if(value==='curves')return LayerGroup.captureKeys(motion.c,(anchor.value===''?frame:start+Number(anchor.value))-motion.start,
+   $('captureFrom').valueAsNumber,$('captureTo').valueAsNumber+1);
+  const {tool,preset}=options[+value];
+  return preset?ToolGroup.withDefaults(tool,preset.values):tool
+ };
+ let layers=[],choices=[],exposed=[];
+ function build(){
+  const parameters=exposed.map((index,i)=>({...choices[index].ref,id:'p'+(i+1),label:$('expose-'+index).value.trim()}));
+  return LayerGroup.create(id,$('sceneName').value.trim()||'新组合',layers,parameters,action('captureMotion'),action('captureFlash'))
+ }
+ function error(e){
+  info.textContent=e.message;info.classList.add('warning');$('captureSave').disabled=true
+ }
+ function validateScene(){
+  toggle('curveBounds',$('captureMotion').value==='curves');
+  try{
+   const t=build();
+   info.textContent=t.layers.length+' 层 · '+RiftTools.controls(t).length+' 个可调参数 · '+LayerGroup.scope(t);
+   info.classList.remove('warning');$('captureSave').disabled=false
+  }catch(e){error(e)}
+ }
+ function publish(){
+  choice.innerHTML=choices.map(({name},i)=>exposed.includes(i)?'':'<option value="'+i+'">'+esc(name)+'</option>').join('');
+  $('exposeAdd').disabled=!choice.options.length||exposed.length>=ToolGroup.maxParams;
+  validateScene()
+ }
+ function update(){
+  const refs=all('[data-capture]:checked').map(el=>source[+el.dataset.capture]);
+  fields.replaceChildren();exposed=[];choices=[];layers=[];
+  if(!refs.length)return publish();
+  try{
+   layers=LayerGroup.capture(doc,anchor.value===''?frame:start+Number(anchor.value),refs);
+   choices=LayerGroup.options(LayerGroup.create(id,'组合',layers));
+   publish()
+  }catch(e){choice.replaceChildren();$('exposeAdd').disabled=true;error(e)}
+ }
+ click('exposeAdd',()=>{
+  const i=+choice.value;
+  if(!choices[i]||exposed.includes(i))return;
+  exposed.push(i);
+  const name=choices[i].name;
+  fields.insertAdjacentHTML('beforeend','<div class="row group-name"><span title="'+esc(name)+'">'+esc(name)+
+   '</span><input aria-label="自定义参数名" id="expose-'+i+'" maxlength="32" value="'+esc(name.split(' ').at(-1))+
+   '"><button title="移除参数">'+ico('Trash2')+'</button></div>');
+  const row=fields.lastElementChild;
+  row.querySelector('input').oninput=validateScene;
+  row.querySelector('button').onclick=()=>{exposed=exposed.filter(v=>v!==i);row.remove();publish()};
+  publish()
+ });
+ all('[data-capture]').forEach(el=>el.onchange=update);
+ anchor.onchange=update;
+ $('captureMotion').onchange=$('captureFlash').onchange=$('sceneName').oninput=validateScene;
+ $('captureFrom').oninput=$('captureTo').oninput=validateScene;
+ click('captureCancel',closeDlg);
+ click('captureSave',()=>{
+  if(!$('sceneName').value.trim())return $('sceneName').focus();
+  try{save(build())}catch(e){error(e)}
+ });
+ update()
+}
+
+// Session bindings are read from the current host and discarded with the panel.
+function createLayerPanel(host,body,header,t,settings,parameter){
+ const {doc,c,start}=host.subject(),controls=RiftTools.controls(t);
+ const pictures=host.pictures(),maskIds=doc.masks||[];
+ const shapeRefs=[...doc.clips.map(q=>({source:q,lane:'v',id:q.id,start:Tracks.starts(doc).map.get(q.id)})),
+  ...LayerGroup.sources(doc)].filter(p=>p.source.mask&&!doc.lock[p.lane]&&!doc.hide[p.lane]);
+ const maskOptions=maskIds.map(m=>'<option value="image-'+m.id+'">灰度 · '+esc(host.name(m.asset))+'</option>').join('');
+ const rows=t.layers.map(({kind,data,start:offset,d},i)=>{
+  const label='<div class="row"><b>'+(i+1)+' · '+LayerGroup.kinds[kind]+'</b><small>'+(offset>0?'+':'')+offset+' f　'+d+' 帧</small></div>';
+  if(kind==='title'||kind==='adjustment')return '<div class="binding-row">'+label+'</div>';
+  const images=pictures.filter(a=>kind!=='freeze'||a.kind==='video');
+  const media=images.map(a=>'<option value="'+a.asset+'">'+esc(a.name)+'</option>').join('');
+  const masks=shapeRefs.map((q,j)=>'<option value="shape-'+j+'">'+esc(LaneModel.label(doc,q.lane))+' · '+q.start+' f · '+q.id+'</option>').join('');
+  return '<div class="binding-row">'+label+
+   '<label class="row subject-row">素材<select id="sceneMedia-'+i+'"><option value="">当前主画面 · 跟随源时间</option>'+media+'</select></label>'+
+   '<label class="row subject-row" hidden>素材起始帧<input type="number" step="1" min="0" value="0" id="sceneFrame-'+i+'"></label>'+
+   (data.mask?'<label class="row subject-row">主体<select id="sceneMask-'+i+'"><option value="">'+
+   (data.mask.kind==='image'?'请选择灰度图或轮廓':'组合内的蒙版')+'</option>'+masks+maskOptions+'</select></label>':'')+'</div>'
+ }).join('');
+ body.innerHTML=header+'<div class="block move-tool layer-composition">'+
+  '<div class="row anchor-info"><select id="toolAnchor" aria-label="时间锚点">'+anchorChoices(doc,start,c.d)+'</select><b id="anchorFrame"></b></div>'+
+  '<div class="row tool-actions"><button id="resetTool" title="重置参数">'+ico('RotateCcw')+'重置</button><button class="subbtn" id="previewTool">预览</button>'+
+  '<button class="accent" id="applyTool">应用整组</button></div><p id="moveStatus" role="status"></p>'+
+  (t.flash?'<label class="row subject-row">背景蒙版<select id="sceneFlash">'+(maskOptions||'<option value="">先添加灰度图</option>')+'</select></label>':'')+
+  (t.motion?.selection==='keys'?'<label class="row subject-row">片内选区<input type="number" id="sceneFrom" min="0" value="0">至'+
+    '<input type="number" id="sceneTo" min="0" value="'+(c.d-1)+'"></label>':'')+
+  '<div class="tool-fields">'+controls.map(parameter).join('')+'</div>'+rows+
+  '<div class="row preset-row"><select id="presetList" aria-label="参数预设"></select><button id="managePresets">'+ico('Save')+'另存预设</button></div>'+
+  '<p>从下到上添加新图层，素材和蒙版仅本次生效。播放头可以在预览期间移动。按 Esc 取消。</p></div>';
+ const mark=$('toolAnchor'),area=body.querySelector('.layer-composition');
+ let pending=null;
+ function anchor(){
+  return pending?.anchor??(mark.value===''?host.subject().frame:start+Number(mark.value))
+ }
+ function selection(){
+  const bindings=LayerGroup.bindings(t);
+  bindings.forEach((b,i)=>{
+   if(!b)return;
+   const asset=$('sceneMedia-'+i).value;
+   b.asset=asset===''?null:Number(asset);
+   const still=b.asset===null||pictures.find(a=>a.asset===b.asset)?.kind!=='video';
+   const field=$('sceneFrame-'+i);
+   field.parentElement.hidden=still;
+   b.frame=still?0:field.valueAsNumber;
+   const mask=$('sceneMask-'+i)?.value;
+   if(mask){
+    const [kind,key]=mask.split('-');
+    if(kind==='image')b.mask={kind,id:Number(key)};
+    else{
+     const {lane,id}=shapeRefs[Number(key)];
+     b.mask={kind,lane,id}
+    }
+   }
+  });
+  const result={clipId:c.id,bindings};
+  if(t.flash)result.flashMask=Number($('sceneFlash').value.split('-')[1]);
+  if($('sceneFrom')){result.start=$('sceneFrom').valueAsNumber;result.end=$('sceneTo').valueAsNumber+1}
+  return result
+ }
+ function sync(){set('anchorFrame','锚点 '+anchor()+' f')}
+ function clear(){
+  if(!pending)return;
+  host.runtime.discard(pending);pending=null;host.layerPreview(null)
+ }
+ function status(msg,error=false){
+  set('moveStatus',msg);
+  $('moveStatus').classList.toggle('warning',error);
+  set('previewTool',pending?'取消预览':'预览');on($('previewTool'),!!pending);
+  $('applyTool').disabled=error;sync()
+ }
+ function discard(){clear();status((t.flash?'先选标记 · ':'')+LayerGroup.scope(t))}
+ function calculate(){return host.runtime.stage(doc,selection(),anchor(),t,settings.get())}
+ function preview(){
+  stop();
+  const draft=calculate();
+  if(draft.changed){
+   if(pending)host.runtime.discard(pending);
+   pending=draft;host.layerPreview(draft.doc);
+   status('预览中 · '+draft.count+' 项 · '+LayerGroup.scope(t))
+  }else{clear();status(draft.error||'没有变化',true)}
+ }
+ function apply(){
+  const draft=pending||calculate();
+  if(!draft.changed)return status(draft.error||'没有变化',true);
+  const result=host.runtime.commit(host.subject().doc,selection(),draft);
+  clear();
+  if(result.error)return status(result.error,true);
+  if(host.layerApply(doc,c,result.doc,!!(t.motion||t.flash)))tell('已应用整组 · Ctrl+Z 一次撤销')
+ }
+ mark.onchange=()=>{
+  clear();mark.blur();
+  if(mark.value!=='')go(anchor());
+  if($('toolAnchor')===mark)preview()
+ };
+ area.querySelectorAll('.subject-row select,.subject-row input').forEach(el=>el.onchange=preview);
+ click('resetTool',()=>{settings.set(RiftTools.defaults(t));settings.sync();$('presetList').value='';discard()});
+ click('previewTool',()=>pending?discard():preview());
+ click('applyTool',apply);
+ selection();discard();
+ return {get pending(){return pending},discard,clear,sync,preview,loadPreset(){settings.sync();preview()}}
+}
+
+</script>
+<script>
 // Definitions and presets are user preferences. They never become project dependencies.
-function createToolbox({choose,readValues,loadValues,available}) {
+function createToolbox({choose,readValues,loadValues,available,host}) {
  const storage='rift.toolbox.v1';
  const {catalog,disabled,favorites,presets,custom,addTool,addPreset,remove,restore,state}=ToolCatalog.create();
  let warning='';
@@ -3118,7 +3746,7 @@ function createToolbox({choose,readValues,loadValues,available}) {
  }
  function manage(active) {
   const items=[...catalog.values()];
-  const scope=t=>RiftTools.axesOf(t).map(k=>ToolSpec.axes[k].name).join('、');
+  const scope=t=>LayerGroup.is(t)?LayerGroup.scope(t):RiftTools.axesOf(t).map(k=>ToolSpec.axes[k].name).join('、');
   dialog('管理工具','<p>工具只能预览及调整下列属性。禁用工具会保留预设。移除导入的工具会一并删除其本地预设。已应用的关键帧始终保留。</p>'+
    items.map(t=>'<div class="row tool-entry"><span>'+esc(t.name)+'<small>'+t.id+'</small><small>仅修改'+scope(t)+'</small></span>'+
     '<button data-save="'+t.id+'" title="导出工具文件">'+ico('FileDown')+'</button>'+
@@ -3183,7 +3811,7 @@ function createToolbox({choose,readValues,loadValues,available}) {
  }
  function mount(t) {
   if(warning){tell(warning);warning=''}
-  click('composeTool',()=>composeTools(t,enabled(),presets,saveGroup));
+  click('composeTool',()=>composeTools(t,enabled(),presets,saveGroup,host));
   click('importTool',()=>$('toolFile').click());
   $('toolFile').onchange=importFile;
   click('manageTools',()=>manage(t));
@@ -3213,7 +3841,7 @@ function createToolbox({choose,readValues,loadValues,available}) {
 function createToolPanel(host) {
  const axes=Object.fromEntries(ToolSpec.curves.map(k=>[k,ToolSpec.axes[k].name]));
  const available=t=>t.id!=='background-flash'||host.hasMedia();
- const box=createToolbox({choose,readValues:()=>values,loadValues,available});
+ const box=createToolbox({choose,readValues:()=>values,loadValues,available,host});
  let tool=box.first(), values=tool?RiftTools.defaults(tool):{}, gesture=null, pending=null;
  let invalidRange=false,subject=null;
  let commands,keys,storageKey,showPresets,controls,steps;
@@ -3302,16 +3930,18 @@ function createToolPanel(host) {
  // Start with the nearest interior keys around the playhead on each curve.
  function initialRange(c, local) {
   const times=[];
-  for (const axis of Object.keys(axes)) {
+  const targets=RiftTools.axesOf(tool);
+  for (const axis of targets) {
    const inner=(c.keys[axis]||[]).map(([t])=>t).filter(t=>t>0 && t<c.d-1);
    if (inner.length) times.push(inner.filter(t=>t<=local).pop() ?? inner[0],inner.find(t=>t>=local) ?? inner[inner.length-1]);
   }
   if (!times.length) times.push(0,c.d-1);
-  return {clipId:c.id,start:Math.min(...times),end:Math.max(...times)+1,axes:Object.keys(axes)};
+  return {clipId:c.id,start:Math.min(...times),end:Math.max(...times)+1,axes:targets};
  }
  function parameter(p) {
   const id='param-'+p.id;
   const label='<label for="'+id+'">'+esc(p.label)+'</label>';
+  if (p.type==='color')return '<div class="row subject-row">'+label+'<input type="color" id="'+id+'"></div>';
   if (p.type==='boolean') return '<div class="tool-switch"><input type="checkbox" id="'+id+'">'+label+'</div>';
   const {unit}=p;
   const {c}=host.read();
@@ -3346,12 +3976,17 @@ function createToolPanel(host) {
   controls=RiftTools.controls(tool);
   steps=grouped()?ToolGroup.leaves(tool):[];
   setupKeys();
+  if(LayerGroup.is(tool)){
+   subject=createLayerPanel(host,body,header,tool,{get:()=>values,set:v=>values=v,sync:syncFields},parameter);
+   showPresets=box.mount(tool);click('configureKeys',configure);showKeys();
+   bindControls();syncFields();return
+  }
   if(tool.selection==='subject'){
    subject=createSubjectPanel(host,body,header,tool,{get:()=>values,set:v=>values=v});
    showPresets=box.mount(tool);click('configureKeys',configure);showKeys();return
   }
   const allowedAxes=RiftTools.axesOf(tool);
-  if (selection?.clipId!==c.id) host.select(initialRange(c,local));
+  if (selection?.clipId!==c.id||moving()&&!selection.axes?.some(k=>allowedAxes.includes(k))) host.select(initialRange(c,local));
   const field=(id,label)=>'<label>'+label+'<input type="number" min="0" max="'+(c.d-1)+'" step="1" id="'+id+'"></label>';
   const fields=toolFields();
   const quick=commands.filter(cmd=>cmd.delta);
@@ -3359,12 +3994,12 @@ function createToolPanel(host) {
    moving()?'拖刻度框选，拖框内移动，Esc 取消。':'虚线表示原曲线，Esc 取消预览。';
   body.innerHTML=who+header+`
    <div class="block move-tool">
-    ${anchored()?'<div class="row anchor-info">'+ico('Crosshair')+'以播放头为锚点 <b id="anchorFrame"></b></div>':
+    ${anchored()?'<div class="row anchor-info">'+ico('Crosshair')+'<select id="toolAnchor" aria-label="时间锚点"></select><b id="anchorFrame"></b></div>':
     '<div class="row frame-range">'+field('rangeStart','起始帧')+'<span>–</span>'+field('rangeEnd','结束帧')+'</div>'}
     <div class="axis-list">${allowedAxes.map(k=>
      '<label class="axis-'+k+'"><input type="checkbox" id="axis-'+k+'" '+(allowedAxes.length===1||grouped()?'hidden':'')+'>'+axes[k]+'<span id="frames-'+k+'"></span></label>').join('')}</div>
     <div id="keyLanes" class="${moving()?'move':anchored()?'insert':'scale'}" aria-label="关键帧曲线">
-     <div class="key-plot">
+     <div class="key-plot" style="grid-template-rows:repeat(${allowedAxes.length},1fr) 22px;--rows:${allowedAxes.length}">
       ${allowedAxes.map(k=>'<div class="axis-'+k+'" id="lane-'+k+'"></div>').join('')}
       <div id="moveBand"><i data-edge="start"></i><i data-edge="end"></i></div><i id="toolCursor"></i>
       <div class="key-ruler"><span>0</span><span>${Math.floor(c.d/2)}</span><span>${c.d-1}</span></div>
@@ -3387,6 +4022,16 @@ function createToolPanel(host) {
    review.after(body.querySelector('.tool-actions'));
   }
   showPresets=box.mount(tool);
+  if(anchored()){
+   const {doc,start}=host.read();
+   html('toolAnchor',anchorChoices(doc,start,c.d));
+   $('toolAnchor').onchange=()=>{
+    clearDraft();
+    const t=anchorTime();
+    if($('toolAnchor').value!=='')go(start+t);
+    if($('toolAnchor'))preview()
+   }
+  }
   click('configureKeys',configure);
   showKeys();
   quick.forEach(({id,delta})=>click(id,()=>step(delta)));
@@ -3394,14 +4039,7 @@ function createToolPanel(host) {
   click('previewTool',()=>pending&&pending.index===undefined?discard():preview());
   all('[data-preview-step]').forEach((el,i)=>el.onclick=()=>preview(i<steps.length-1?i:undefined));
   click('applyTool',apply);
-  for (const p of controls) {
-   const input=$('param-'+p.id), num=$('value-'+p.id);
-   input.oninput=()=>edit(p,num?input.valueAsNumber:input.checked);
-   if (num) {
-    num.oninput=()=>edit(p,num.valueAsNumber);
-    num.onkeydown=e=>{if(e.key==='Enter') num.blur()};
-   }
-  }
+  bindControls();
   if (!anchored()) {
    for (const id of ['rangeStart','rangeEnd']) {
     $(id).oninput=readFields;
@@ -3425,10 +4063,20 @@ function createToolPanel(host) {
   }
   syncFields();refresh();syncTime();
  }
+ function bindControls(){
+  for (const p of controls) {
+   const input=$('param-'+p.id), num=$('value-'+p.id);
+   input.oninput=()=>edit(p,num?input.valueAsNumber:p.type==='color'?input.value:input.checked);
+   if (num) {
+    num.oninput=()=>edit(p,num.valueAsNumber);
+    num.onkeydown=e=>{if(e.key==='Enter') num.blur()};
+   }
+  }
+ }
  function syncFields() {
   for (const p of controls) {
    const input=$('param-'+p.id), num=$('value-'+p.id);
-   if (!num) {input.checked=values[p.id]; continue}
+   if (!num) {if(p.type==='color')input.value=values[p.id];else input.checked=values[p.id];continue}
    input.value=values[p.id];rangePaint(input);
    if (num!==document.activeElement) num.value=values[p.id];
    if (p.when) num.parentElement.parentElement.hidden=!values[p.when];
@@ -3441,6 +4089,7 @@ function createToolPanel(host) {
   }
   $('presetList').value='';
   syncFields();
+  if(LayerGroup.is(tool))return subject.preview();
   preview();
  }
  function loadValues(preset) {
@@ -3458,7 +4107,7 @@ function createToolPanel(host) {
   $('toolCursor').style.left=local/(c.d-1)*100+'%';
   set('localFrame','第 '+local+' 帧');
   if (anchored()) {
-   set('anchorFrame','第 '+(pending?.anchor??local)+' 帧');
+   set('anchorFrame','第 '+(pending?.anchor??anchorTime())+' 帧');
    if (!pending) refresh();
   }
  }
@@ -3486,11 +4135,15 @@ function createToolPanel(host) {
     (host.read().c.keys[k]||[]).filter(([f])=>f>=selection.start&&f<selection.end).map(([f])=>f)]));
    return {...selection,axes:allowed,frames};
   }
-  if (allowed.length>1) return selection;
+  if (allowed.length>1) return {...selection,axes:selection.axes.filter(k=>allowed.includes(k))};
   const axis=allowed[0];
   return {...selection,axes:allowed,frames:selection.frames?.[axis]?{[axis]:selection.frames[axis]}:undefined};
  }
- function calculate(params=values,anchor=host.read().local) {
+ function anchorTime(){
+  const mark=$('toolAnchor')?.value;
+  return mark?Number(mark):host.read().local
+ }
+ function calculate(params=values,anchor=anchorTime()) {
   if (invalidRange) return {error:'请先修正起止帧'};
   return host.runtime.stage(host.read().doc,selectionForTool(),anchor,tool,params);
  }
@@ -3500,7 +4153,7 @@ function createToolPanel(host) {
  function discard() {if(subject)return subject.discard();clearDraft();refresh()}
  function preview(index) {
   stop();
-  const {c,local}=host.read(), anchor=pending?.anchor??local;
+  const {c}=host.read(), anchor=pending?.anchor??anchorTime();
   if ($('fineMove')) $('fineMove').open=true;
   const result=calculate(values,anchor);
   if (result.changed) {
@@ -3514,7 +4167,7 @@ function createToolPanel(host) {
   if (pending?.index!==undefined)return;
   const {c,local}=host.read();
   if (pending && c!==pending.source) return discard();
-  const anchor=pending?.anchor??local;
+  const anchor=pending?.anchor??anchorTime();
   const result=pending?.draft||calculate(values,anchor);
   if (!result.changed) return refresh(result);
   pending=null;
@@ -3550,7 +4203,7 @@ function createToolPanel(host) {
    for (const [id,val] of [['rangeStart',range.start],['rangeEnd',range.end-1]]) {
     if ($(id)!==document.activeElement) $(id).value=val;
    }
-  } else set('anchorFrame','第 '+(pending?.anchor??local)+' 帧');
+  } else set('anchorFrame','第 '+(pending?.anchor??anchorTime())+' 帧');
   for (const k of RiftTools.axesOf(tool)) drawLane(view,k,range,pct);
   const action=delta ? (delta<0?'提前 ':'延后 ')+Math.abs(delta)+' 帧 · ' : '';
   const metric=n=>Number(n.toFixed(2));
@@ -4132,13 +4785,16 @@ if(typeof module!=='undefined')module.exports=MediaFiles;
 const ProjectFile=(()=>{
  const signature='RIFT05\n', headerLimit=45000000;
  const invalid=()=>new Error('工程不完整或格式不支持，请检查文件');
- function save(doc,pool,playhead){
-  const originals=[];
-  const assets=pool.slice(8).map(({name,src,file,kind,frames,fps,nativeFrames})=>{
+ function describe(pool,originals=[]){
+  return pool.slice(8).map(({name,src,file,kind,frames,fps,nativeFrames})=>{
    if(!file)return {name,src};
    originals.push(file);
    return {name,kind,frames,bytes:file.size,type:file.type,...(fps===60?{fps,nativeFrames}:{})}
   });
+ }
+ function save(doc,pool,playhead){
+  const originals=[];
+  const assets=describe(pool,originals);
   const data={doc,assets,playhead};
   if(!validate(doc,assets))throw new Error('工程数据异常，无法保存，请先撤销上一步');
   const json=JSON.stringify(data,null,originals.length?0:2);
@@ -4182,7 +4838,7 @@ const ProjectFile=(()=>{
   for(const p of doc.parts||[])if(Tracks.isAudio(p.lane)&&!pool[p.asset-8]?.audio)throw invalid();
   return {doc,pool,frame:Number.isInteger(playhead)?playhead:0}
  }
- return {save,load}
+ return {save,load,describe}
 })();
 
 </script>
@@ -8946,7 +9602,7 @@ const trackUI=createTrackUI(),trimUI=createTrimUI(),canvasUI=createCanvasUI(),zo
 const editorKeys={' ':'play',arrowleft:'back',arrowright:'next',s:'split',delete:'cutDelete',l:'loop',m:'mute',d:'mark',n:'snap',b:'markers',f:'expand',o:'original',k:'addKey',v:'cursor'};
 let keySelection=null, previewClip=null,previewProject=null;
 const live=c=>CurveUI.clip?.id===c.id?CurveUI.clip:previewClip?.id===c.id?previewClip:draft?patched(c,proposal):c;
-const toolRuntime=ToolRuntime.create({singlePreview:true});
+const toolRuntime=ToolRuntime.create({singlePreview:true,media:()=>ProjectFile.describe(pool)});
 const toolPanel=createToolPanel({
  runtime:toolRuntime,
  editorKeys,
@@ -8955,13 +9611,14 @@ const toolPanel=createToolPanel({
  hasMedia:()=>Layers.modern(doc)||pool.length>8,
  subject:()=>({...picture(),doc,frame:f}),
  name:i=>pool[i].name,
+ pictures:()=>pool.map(({name,kind,frames},asset)=>({name,kind,frames,asset})).filter(a=>a.kind!=='audio'),
  layerPreview(project){
   previewProject=project;
   if(project)raw=false;
   buttons();paint()
  },
- layerApply(project,clip,next){
-  if(doc!==project||picture().c!==clip||blocked('v','fx'))return false;
+ layerApply(project,clip,next,motion=true){
+  if(doc!==project||picture().c!==clip||blocked('v',...(motion?['fx']:[])))return false;
   return mutate(()=>{doc=next},'v')
  },
  select(range){keySelection=range},
@@ -9069,7 +9726,7 @@ function paintResolved(project,frame,decoded){
  const peek=mode==='compare'&&!raw,comparePrev=proposal&&proposal.id===motion.id;
  const layer=(src,plain)=>drawFrame(g,project,frame,pool,src,plain,decoded);
  layer(peek&&comparePrev?patched(motion,proposal):live(motion),raw);
- if(peek){g.save();g.beginPath();g.rect(0,0,w*wipe,h);g.clip();if(previewProject&&project===previewProject)drawFrame(g,doc,frame,pool,motion,false,decoded);
+ if(peek){g.save();g.beginPath();g.rect(0,0,w*wipe,h);g.clip();if(previewProject&&project===previewProject)drawFrame(g,doc,frame,pool,motionAt(doc,frame).c,false,decoded);
   else layer(motion,!comparePrev&&!previewClip);g.restore()}
  toggle('leftTag',peek||raw);toggle('rightTag',peek);toggle('wipe',peek);toggle('nosrc',doc.hide.v&&!LaneModel.list(project,'video').some(lane=>!project.hide[lane]&&Tracks.active(project,lane,frame)));
  set('leftTag',peek&&(comparePrev||previewClip||previewProject)?'修改前':'原片');set('rightTag',previewClip||previewProject?'工具预览':comparePrev?'AI 提案':'当前');$('wipe').style.left=wipe*100+'%'

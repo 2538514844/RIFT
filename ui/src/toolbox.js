@@ -1,5 +1,5 @@
 // Definitions and presets are user preferences. They never become project dependencies.
-function createToolbox({choose,readValues,loadValues,available}) {
+function createToolbox({choose,readValues,loadValues,available,host}) {
  const storage='rift.toolbox.v1';
  const {catalog,disabled,favorites,presets,custom,addTool,addPreset,remove,restore,state}=ToolCatalog.create();
  let warning='';
@@ -41,7 +41,7 @@ function createToolbox({choose,readValues,loadValues,available}) {
  }
  function manage(active) {
   const items=[...catalog.values()];
-  const scope=t=>RiftTools.axesOf(t).map(k=>ToolSpec.axes[k].name).join('、');
+  const scope=t=>LayerGroup.is(t)?LayerGroup.scope(t):RiftTools.axesOf(t).map(k=>ToolSpec.axes[k].name).join('、');
   dialog('管理工具','<p>工具只能预览及调整下列属性。禁用工具会保留预设。移除导入的工具会一并删除其本地预设。已应用的关键帧始终保留。</p>'+
    items.map(t=>'<div class="row tool-entry"><span>'+esc(t.name)+'<small>'+t.id+'</small><small>仅修改'+scope(t)+'</small></span>'+
     '<button data-save="'+t.id+'" title="导出工具文件">'+ico('FileDown')+'</button>'+
@@ -106,7 +106,7 @@ function createToolbox({choose,readValues,loadValues,available}) {
  }
  function mount(t) {
   if(warning){tell(warning);warning=''}
-  click('composeTool',()=>composeTools(t,enabled(),presets,saveGroup));
+  click('composeTool',()=>composeTools(t,enabled(),presets,saveGroup,host));
   click('importTool',()=>$('toolFile').click());
   $('toolFile').onchange=importFile;
   click('manageTools',()=>manage(t));

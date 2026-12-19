@@ -461,13 +461,19 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .frame-range input { width:100%; padding:0 5px; font:13px var(--mono); color:var(--font); text-align:center; border:1px solid #333740 }
 .axis-x { --axis:var(--a) }
 .axis-scale { --axis:#b2baff }
-.axis-list { display:flex; gap:9px; margin:15px 0 10px }
+.axis-y { --axis:#f0c48d }
+.axis-rot { --axis:#e597bd }
+.axis-opacity { --axis:#83c0fa }
+.axis-list { display:flex; flex-wrap:wrap; gap:9px; margin:15px 0 10px }
+.axis-list:has(label:nth-child(3)) label { flex:1 1 43% }
+#toolAnchor { flex:1; min-width:0 }
 .axis-list label { color:var(--axis); cursor:pointer; gap:5px }
 .axis-list input { width:14px; height:14px; margin:0; accent-color:var(--axis); cursor:pointer }
 .axis-list span { color:var(--mid); overflow:hidden; text-overflow:ellipsis; font:11px var(--mono) }
 #keyLanes { padding:7px 8px 0; background:#111318; border-radius:6px; box-shadow:inset 0 0 0 1px #30333d; cursor:crosshair; touch-action:none }
 .key-plot { position:relative; display:grid; grid-template-rows:1fr 1fr 22px; height:calc(var(--plot-height) + 22px); background:linear-gradient(to right,#292d36 1px,transparent 1px) 0 0 / 12.5% var(--plot-height) repeat-x }
-.key-plot>.axis-x,.key-plot>.axis-scale { position:relative; pointer-events:none; color:var(--axis); border-bottom:1px solid #2a2e37 }
+.key-plot:has(>div:nth-child(3)[id^=lane-]) { --plot-height:calc(var(--rows) * 35px) }
+.key-plot>[id^=lane-] { position:relative; pointer-events:none; color:var(--axis); border-bottom:1px solid #2a2e37 }
 .key-plot .inactive { opacity:.35 }
 .key-plot svg { width:100%; height:100%; position:absolute; inset:0 }
 .key-plot path { stroke:currentColor; fill:none; stroke-width:1.5; vector-effect:non-scaling-stroke }
@@ -842,3 +848,21 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .type-reset { margin-top:9px }
 #typePath { width:100%; touch-action:none; background:#12141a; border-radius:6px }
 #typePath circle { cursor:move }
+
+.capture-list { max-height:28vh; overflow:auto; margin:9px 0 }
+#curveBounds input { flex:1; min-width:0 }
+.capture-row { display:flex; align-items:center; gap:9px; font-size:12px; padding:8px 4px; cursor:pointer }
+.capture-row input { accent-color:var(--a) }
+.capture-row:has(:disabled) { opacity:.5 }
+.capture-row span,#exposedFields span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.capture-row small,.binding-row small { color:var(--mid); font:11px var(--mono) }
+#dialog:has(#captureSave) { width:490px }
+#captureInfo.warning,.layer-composition .warning { color:var(--hot) }
+.layer-composition #moveStatus { line-height:1.55; margin:10px 0; overflow-wrap:anywhere }
+.layer-composition .binding-row { border-top:1px solid var(--line); padding:9px 0 5px }
+.binding-row b { font-size:12px; font-weight:500; color:var(--a) }
+.binding-row small { margin-left:auto }
+.layer-composition .subject-row input { margin-left:auto; min-width:0; width:70px }
+.layer-composition .tool-param { grid-template-columns:minmax(0,1fr) 80px; gap:4px }
+.layer-composition .tool-param label { grid-column:1/-1 }
+.layer-composition .tool-fields { gap:8px; margin-bottom:10px }

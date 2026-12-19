@@ -2,7 +2,7 @@
 function createToolPanel(host) {
  const axes=Object.fromEntries(ToolSpec.curves.map(k=>[k,ToolSpec.axes[k].name]));
  const available=t=>t.id!=='background-flash'||host.hasMedia();
- const box=createToolbox({choose,readValues:()=>values,loadValues,available});
+ const box=createToolbox({choose,readValues:()=>values,loadValues,available,host});
  let tool=box.first(), values=tool?RiftTools.defaults(tool):{}, gesture=null, pending=null;
  let invalidRange=false,subject=null;
  let commands,keys,storageKey,showPresets,controls,steps;
@@ -91,16 +91,18 @@ function createToolPanel(host) {
  // Start with the nearest interior keys around the playhead on each curve.
  function initialRange(c, local) {
   const times=[];
-  for (const axis of Object.keys(axes)) {
+  const targets=RiftTools.axesOf(tool);
+  for (const axis of targets) {
    const inner=(c.keys[axis]||[]).map(([t])=>t).filter(t=>t>0 && t<c.d-1);
    if (inner.length) times.push(inner.filter(t=>t<=local).pop() ?? inner[0],inner.find(t=>t>=local) ?? inner[inner.length-1]);
   }
   if (!times.length) times.push(0,c.d-1);
-  return {clipId:c.id,start:Math.min(...times),end:Math.max(...times)+1,axes:Object.keys(axes)};
+  return {clipId:c.id,start:Math.min(...times),end:Math.max(...times)+1,axes:targets};
  }
  function parameter(p) {
   const id='param-'+p.id;
   const label='<label for="'+id+'">'+esc(p.label)+'</label>';
+  if (p.type==='color')return '<div class="row subject-row">'+label+'<input type="color" id="'+id+'"></div>';
   if (p.type==='boolean') return '<div class="tool-switch"><input type="checkbox" id="'+id+'">'+label+'</div>';
   const {unit}=p;
   const {c}=host.read();
@@ -135,12 +137,17 @@ function createToolPanel(host) {
   controls=RiftTools.controls(tool);
   steps=grouped()?ToolGroup.leaves(tool):[];
   setupKeys();
+  if(LayerGroup.is(tool)){
+   subject=createLayerPanel(host,body,header,tool,{get:()=>values,set:v=>values=v,sync:syncFields},parameter);
+   showPresets=box.mount(tool);click('configureKeys',configure);showKeys();
+   bindControls();syncFields();return
+  }
   if(tool.selection==='subject'){
    subject=createSubjectPanel(host,body,header,tool,{get:()=>values,set:v=>values=v});
    showPresets=box.mount(tool);click('configureKeys',configure);showKeys();return
   }
   const allowedAxes=RiftTools.axesOf(tool);
-  if (selection?.clipId!==c.id) host.select(initialRange(c,local));
+  if (selection?.clipId!==c.id||moving()&&!selection.axes?.some(k=>allowedAxes.includes(k))) host.select(initialRange(c,local));
   const field=(id,label)=>'<label>'+label+'<input type="number" min="0" max="'+(c.d-1)+'" step="1" id="'+id+'"></label>';
   const fields=toolFields();
   const quick=commands.filter(cmd=>cmd.delta);
@@ -148,12 +155,12 @@ function createToolPanel(host) {
    moving()?'拖刻度框选，拖框内移动，Esc 取消。':'虚线表示原曲线，Esc 取消预览。';
   body.innerHTML=who+header+`
    <div class="block move-tool">
-    ${anchored()?'<div class="row anchor-info">'+ico('Crosshair')+'以播放头为锚点 <b id="anchorFrame"></b></div>':
+    ${anchored()?'<div class="row anchor-info">'+ico('Crosshair')+'<select id="toolAnchor" aria-label="时间锚点"></select><b id="anchorFrame"></b></div>':
     '<div class="row frame-range">'+field('rangeStart','起始帧')+'<span>–</span>'+field('rangeEnd','结束帧')+'</div>'}
     <div class="axis-list">${allowedAxes.map(k=>
      '<label class="axis-'+k+'"><input type="checkbox" id="axis-'+k+'" '+(allowedAxes.length===1||grouped()?'hidden':'')+'>'+axes[k]+'<span id="frames-'+k+'"></span></label>').join('')}</div>
     <div id="keyLanes" class="${moving()?'move':anchored()?'insert':'scale'}" aria-label="关键帧曲线">
-     <div class="key-plot">
+     <div class="key-plot" style="grid-template-rows:repeat(${allowedAxes.length},1fr) 22px;--rows:${allowedAxes.length}">
       ${allowedAxes.map(k=>'<div class="axis-'+k+'" id="lane-'+k+'"></div>').join('')}
       <div id="moveBand"><i data-edge="start"></i><i data-edge="end"></i></div><i id="toolCursor"></i>
       <div class="key-ruler"><span>0</span><span>${Math.floor(c.d/2)}</span><span>${c.d-1}</span></div>
@@ -176,6 +183,16 @@ function createToolPanel(host) {
    review.after(body.querySelector('.tool-actions'));
   }
   showPresets=box.mount(tool);
+  if(anchored()){
+   const {doc,start}=host.read();
+   html('toolAnchor',anchorChoices(doc,start,c.d));
+   $('toolAnchor').onchange=()=>{
+    clearDraft();
+    const t=anchorTime();
+    if($('toolAnchor').value!=='')go(start+t);
+    if($('toolAnchor'))preview()
+   }
+  }
   click('configureKeys',configure);
   showKeys();
   quick.forEach(({id,delta})=>click(id,()=>step(delta)));
@@ -183,14 +200,7 @@ function createToolPanel(host) {
   click('previewTool',()=>pending&&pending.index===undefined?discard():preview());
   all('[data-preview-step]').forEach((el,i)=>el.onclick=()=>preview(i<steps.length-1?i:undefined));
   click('applyTool',apply);
-  for (const p of controls) {
-   const input=$('param-'+p.id), num=$('value-'+p.id);
-   input.oninput=()=>edit(p,num?input.valueAsNumber:input.checked);
-   if (num) {
-    num.oninput=()=>edit(p,num.valueAsNumber);
-    num.onkeydown=e=>{if(e.key==='Enter') num.blur()};
-   }
-  }
+  bindControls();
   if (!anchored()) {
    for (const id of ['rangeStart','rangeEnd']) {
     $(id).oninput=readFields;
@@ -214,10 +224,20 @@ function createToolPanel(host) {
   }
   syncFields();refresh();syncTime();
  }
+ function bindControls(){
+  for (const p of controls) {
+   const input=$('param-'+p.id), num=$('value-'+p.id);
+   input.oninput=()=>edit(p,num?input.valueAsNumber:p.type==='color'?input.value:input.checked);
+   if (num) {
+    num.oninput=()=>edit(p,num.valueAsNumber);
+    num.onkeydown=e=>{if(e.key==='Enter') num.blur()};
+   }
+  }
+ }
  function syncFields() {
   for (const p of controls) {
    const input=$('param-'+p.id), num=$('value-'+p.id);
-   if (!num) {input.checked=values[p.id]; continue}
+   if (!num) {if(p.type==='color')input.value=values[p.id];else input.checked=values[p.id];continue}
    input.value=values[p.id];rangePaint(input);
    if (num!==document.activeElement) num.value=values[p.id];
    if (p.when) num.parentElement.parentElement.hidden=!values[p.when];
@@ -230,6 +250,7 @@ function createToolPanel(host) {
   }
   $('presetList').value='';
   syncFields();
+  if(LayerGroup.is(tool))return subject.preview();
   preview();
  }
  function loadValues(preset) {
@@ -247,7 +268,7 @@ function createToolPanel(host) {
   $('toolCursor').style.left=local/(c.d-1)*100+'%';
   set('localFrame','第 '+local+' 帧');
   if (anchored()) {
-   set('anchorFrame','第 '+(pending?.anchor??local)+' 帧');
+   set('anchorFrame','第 '+(pending?.anchor??anchorTime())+' 帧');
    if (!pending) refresh();
   }
  }
@@ -275,11 +296,15 @@ function createToolPanel(host) {
     (host.read().c.keys[k]||[]).filter(([f])=>f>=selection.start&&f<selection.end).map(([f])=>f)]));
    return {...selection,axes:allowed,frames};
   }
-  if (allowed.length>1) return selection;
+  if (allowed.length>1) return {...selection,axes:selection.axes.filter(k=>allowed.includes(k))};
   const axis=allowed[0];
   return {...selection,axes:allowed,frames:selection.frames?.[axis]?{[axis]:selection.frames[axis]}:undefined};
  }
- function calculate(params=values,anchor=host.read().local) {
+ function anchorTime(){
+  const mark=$('toolAnchor')?.value;
+  return mark?Number(mark):host.read().local
+ }
+ function calculate(params=values,anchor=anchorTime()) {
   if (invalidRange) return {error:'请先修正起止帧'};
   return host.runtime.stage(host.read().doc,selectionForTool(),anchor,tool,params);
  }
@@ -289,7 +314,7 @@ function createToolPanel(host) {
  function discard() {if(subject)return subject.discard();clearDraft();refresh()}
  function preview(index) {
   stop();
-  const {c,local}=host.read(), anchor=pending?.anchor??local;
+  const {c}=host.read(), anchor=pending?.anchor??anchorTime();
   if ($('fineMove')) $('fineMove').open=true;
   const result=calculate(values,anchor);
   if (result.changed) {
@@ -303,7 +328,7 @@ function createToolPanel(host) {
   if (pending?.index!==undefined)return;
   const {c,local}=host.read();
   if (pending && c!==pending.source) return discard();
-  const anchor=pending?.anchor??local;
+  const anchor=pending?.anchor??anchorTime();
   const result=pending?.draft||calculate(values,anchor);
   if (!result.changed) return refresh(result);
   pending=null;
@@ -339,7 +364,7 @@ function createToolPanel(host) {
    for (const [id,val] of [['rangeStart',range.start],['rangeEnd',range.end-1]]) {
     if ($(id)!==document.activeElement) $(id).value=val;
    }
-  } else set('anchorFrame','第 '+(pending?.anchor??local)+' 帧');
+  } else set('anchorFrame','第 '+(pending?.anchor??anchorTime())+' 帧');
   for (const k of RiftTools.axesOf(tool)) drawLane(view,k,range,pct);
   const action=delta ? (delta<0?'提前 ':'延后 ')+Math.abs(delta)+' 帧 · ' : '';
   const metric=n=>Number(n.toFixed(2));

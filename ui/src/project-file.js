@@ -2,13 +2,16 @@
 const ProjectFile=(()=>{
  const signature='RIFT05\n', headerLimit=45000000;
  const invalid=()=>new Error('工程不完整或格式不支持，请检查文件');
- function save(doc,pool,playhead){
-  const originals=[];
-  const assets=pool.slice(8).map(({name,src,file,kind,frames,fps,nativeFrames})=>{
+ function describe(pool,originals=[]){
+  return pool.slice(8).map(({name,src,file,kind,frames,fps,nativeFrames})=>{
    if(!file)return {name,src};
    originals.push(file);
    return {name,kind,frames,bytes:file.size,type:file.type,...(fps===60?{fps,nativeFrames}:{})}
   });
+ }
+ function save(doc,pool,playhead){
+  const originals=[];
+  const assets=describe(pool,originals);
   const data={doc,assets,playhead};
   if(!validate(doc,assets))throw new Error('工程数据异常，无法保存，请先撤销上一步');
   const json=JSON.stringify(data,null,originals.length?0:2);
@@ -52,5 +55,5 @@ const ProjectFile=(()=>{
   for(const p of doc.parts||[])if(Tracks.isAudio(p.lane)&&!pool[p.asset-8]?.audio)throw invalid();
   return {doc,pool,frame:Number.isInteger(playhead)?playhead:0}
  }
- return {save,load}
+ return {save,load,describe}
 })();

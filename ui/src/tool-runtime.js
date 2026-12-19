@@ -4,6 +4,8 @@ const ToolRuntime=(()=>{
  const engine=node?require('./tool-engine.js'):RiftTools;
  const tracks=node?require('./tracks.js'):Tracks;
  const spec=node?require('./tool-spec.js'):ToolSpec;
+ const multi=node?require('./layer-group.js'):LayerGroup;
+ const model=node?require('./model.js'):{locate,validate,span};
  const curveOK=node?require('./model.js').validCurve:validCurve;
  const schema='rift-host/1';
  const error=message=>({error:message});
@@ -91,12 +93,58 @@ const ToolRuntime=(()=>{
   if(output.steps)output.steps=output.steps.map(restore);
   return output
  }
- function create({singlePreview=false}={}){
+ function compose(doc,selection,anchor,t,values,assets){
+  engine.check(t);engine.checkValues(t,values);
+  if(!Number.isInteger(anchor)||anchor<0||anchor>=model.span(doc))spec.fail('请选择工程中的时间锚点');
+  const main=model.locate(doc,anchor),c=main.c;
+  if(c.id!==selection?.clipId)spec.fail('时间锚点不在所选画面');
+  if(doc.lock.v||doc.hide.v)spec.fail('请先显示并解锁目标画面');
+  let next=doc;
+  if(t.motion){
+   const problem=checkTarget(doc,c,false);
+   if(problem)spec.fail(problem);
+   if(multi.bundle(t.motion)){
+    const updated=multi.insertKeys(c,main.local,t.motion);
+    next={...doc,schema:'rift-ui/0.6-edit',clips:doc.clips.map(q=>q===c?updated:q)}
+   }else{
+    const axes=engine.axesOf(t.motion);
+    const range={clipId:c.id,axes,start:selection.start??0,end:selection.end??c.d};
+    const result=calculate(doc,c,range,main.local,t.motion,multi.args(t,'motion',values));
+    if(result.error)spec.fail(result.error);
+    if(result.changed)next={...doc,clips:doc.clips.map(q=>q===c?result.clip:q)}
+   }
+  }
+  if(t.flash){
+   const problem=checkTarget(doc,c,true);
+   if(problem)spec.fail(problem);
+   const mark=tracks.items(doc).find(p=>p.lane==='m'&&p.start===anchor);
+   const markId=doc.marks[mark?.id]?.uid;
+   if(!markId)spec.fail('请以绑定灰度蒙版的工程标记为锚点');
+   const refs={clipId:c.id,markId,maskId:selection.flashMask};
+   const result=calculate(next,c,refs,main.local,t.flash,multi.args(t,'flash',values));
+   if(result.error)spec.fail(result.error);
+   if(result.changed)next=result.doc
+  }
+  const metadata=assets.map(({kind,frames,fps,nativeFrames})=>({kind,frames,fps,nativeFrames}));
+  next=multi.place(next,t,anchor,main,metadata,selection.bindings,values);
+  const problem=tracks.conflict(next);
+  if(problem)spec.fail(problem);
+  if(!model.validate(next,assets))spec.fail('图层、时长或参数无效，请检查绑定的素材和蒙版');
+  return {doc:next,changed:next!==doc,anchor,count:t.layers.length+Number(!!t.motion)+Number(!!t.flash)}
+ }
+ function create({singlePreview=false,media=()=>[]}={}){
   const tickets=new WeakMap();
   let revision=0;
   function stage(doc,selection,anchor,definition,values){
    if(singlePreview)revision++;
    try{
+    if(multi.is(definition)){
+     const assets=media();
+     const draft=structuredClone(compose(doc,selection,anchor,definition,values,assets));
+     if(draft.changed)tickets.set(draft,{doc,assets,revision,stamp:JSON.stringify([doc,selection]),anchor,
+      definition:structuredClone(definition),values:structuredClone(values)});
+     return draft
+    }
     const subject=definition?.selection==='subject';
     const c=target(doc,selection,subject),problem=checkTarget(doc,c,subject);
     if(problem)return error(problem);
@@ -113,6 +161,13 @@ const ToolRuntime=(()=>{
    tickets.delete(draft);
    try{
     const {subject,c,stamp,anchor,definition,values}=ticket;
+    if(multi.is(definition)){
+     const assets=media();
+     if(doc!==ticket.doc||JSON.stringify([doc,selection])!==stamp||assets.length!==ticket.assets.length||
+      assets.some((a,i)=>Object.keys(a).length!==Object.keys(ticket.assets[i]).length||
+       Object.keys(a).some(k=>a[k]!==ticket.assets[i][k])))return error('工程或素材已变化，请重新预览');
+     return compose(doc,selection,anchor,definition,values,assets)
+    }
     if(doc!==ticket.doc||target(doc,selection,subject)!==c||signature(doc,c,selection,subject)!==stamp)
      return error('选区或工程已变化，请重新预览');
     const problem=checkTarget(doc,c,subject);

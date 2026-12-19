@@ -290,3 +290,15 @@ SceneFX.specs 新增 camera、shake、impact、motion、direction、radial、zoo
 - 文字片段可选 typography。Typography.create() 生成完整值。EditModel.style(doc,ref,settings) 返回草稿，传 null 恢复普通标题。字体名称仅供本机 Canvas，不能加载外部字体。文字颜色、不透明度和整段变换沿用 titlePose。字距、描边、阴影、字体、进场、轨道、轴旋转和锚点范围见 Typography.fields。chars 按字素索引存储 Typography.letter() 的值，索引从 0 起。切割后使用 offset 延续动画。
 - layout 支持 line、path 和 orbit。path 是四个工程像素坐标对构成的三次曲线，按弧长放置并匹配切线角。orbit 的 radiusX、radiusY 为半径，tilt 倾角，speed 度每秒，direction 为 1 或 −1，angle 起始角。subject 留空时使用文字位置，绑定 v 或某条画面轨时在出现该层的区间跟随其当前蒙版中心或构图中心。环绕前后两半按实际深度分开，分别合成在主体后方和前方。
 - space 是任意画面或调整层可用的特效，rx、ry、rz、depth、perspective、ax、ay、az 可逐项动画。Z 增大表示靠近观察者。透视平面对目标像素反向求交并双线性取样，近裁面保留 4% 焦距。
+
+## 混剪 7 · 工具轴和标记
+
+rift-tool/1 与 rift-group/1 的 move、scale、insert 接受 y、rot、opacity 和相应的 write.y、write.rot、write.opacity。范围、中心、单位来自 PARAMS。RiftTools.accents() 提供纵移、旋转、不透明度的定点动作。播放头和标记都由宿主换算成片内整数帧传给 stage，不保存标记 ID。
+
+### 跨层组合 rift-group/2
+
+- 用 LayerGroup.capture(doc, anchor, refs) 从已提交工程提取图层。anchor 为工程绝对帧，refs 仅作输入，元素包含 lane 与 id。LayerGroup.create(id, name, layers, parameters, motion, flash) 构造定义并校验。根字段固定为 schema、id、name、selection、capabilities、layers、parameters、motion、flash。selection 固定为 layers。最多 12 层、共 24 个控件、64 KiB。版本 1 的组合仍按原规则执行。
+- layers 从下到上排列，每项含 kind、start、d、data。start 为相对锚点的整数偏移，d 为帧长。freeze、overlay 只保存构图、跟随、蒙版和特效。adjustment 只存 mix，title 只存文字、构图、排版和文字特效。主体和遮罩引用使用 base 或 r0、r1 等组内位置，灰度图在运行时再绑定。蒙版 follow 仅接受 clip、screen。特效值和形状帧沿用工程校验。
+- 能力必须恰好覆盖各图层的 write.freeze、write.overlay、write.adjustment、write.title、write.mask、write.matte、write.effect.特效名及内含动作的能力。LayerGroup.options(t) 枚举可开放项。每一项的 ref 加 id 和 label 构成 parameters 里的参数。layer、index 从零计数，domain 为 effect、mask 或 type。key 必须在相应参数表中，point 为关键帧下标，未动画时填 -1。没有动态代码、对象路径或任意字段写入。
+- motion 可为空、一个运镜工具、第一版组合或 LayerGroup.captureKeys(c,localAnchor,from,to) 生成的内嵌 rift-curves/1。后者包含能力和相对整数帧曲线，拒绝越界和目标区间已有点。flash 可为空或一个背景动作，需要本次的标记与灰度图。另存参数使用 rift-preset/2，绑定组合定义和参数结构，不保存运行时选择。
+- ToolRuntime.create({media}) 的 media 是由宿主提供的工程素材描述回调，浏览器复用 ProjectFile.describe(pool)。定义没有读取权限。stage(doc,selection,absoluteFrame,t,values) 的 selection 包含 clipId 和 LayerGroup.bindings(t) 返回的 bindings。非素材层填 null，其他层含 asset、frame、mask。asset 为 null 跟随主片时间，否则用本次素材索引与起始帧。mask 为 null 沿用轮廓，或 {kind:'image',id}、{kind:'shape',lane,id}。背景使用 flashMask，调整已有曲线时 start、end 是片内左闭右开选区。commit(doc,selection,draft) 重新计算并校验，discard(draft) 撤销草稿授权。已提交内容不依赖定义。

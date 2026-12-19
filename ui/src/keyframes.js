@@ -10,7 +10,7 @@ const Keyframes = {
       return {error:'请填写片段内的有效整数帧'};
     if (!Array.isArray(axes) || !axes.length || new Set(axes).size !== axes.length ||
         !axes.every(axis => Keyframes.axes.includes(axis)))
-      return {error:'请勾选横移或缩放'};
+      return {error:'请勾选要调整的曲线'};
 
     const keys = {...source.keys}, moved = {};
     let count = 0;

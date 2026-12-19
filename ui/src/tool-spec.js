@@ -19,7 +19,8 @@ const ToolSpec=(()=>{
   return {name,capability:'write.'+axis,center,...number(min,max,unit)}
  }
  const axes={
-  x:curve('x','横移'),scale:curve('scale','缩放'),
+  x:curve('x','横移'),scale:curve('scale','缩放'),y:curve('y','纵移'),
+  rot:curve('rot','旋转'),opacity:curve('opacity','不透明度'),
   background:{name:'背景',capability:'write.background',...number(1,layers.maxDuration,'帧')}
  };
  const curves=Object.keys(axes).filter(k=>axes[k].center!==undefined);
@@ -44,11 +45,11 @@ const ToolSpec=(()=>{
  function valueOK(p,v){
   if(p.type==='color')return layers.validColor(v);
   if(p.type==='boolean')return typeof v==='boolean';
-  return p.type==='number'&&Number.isSafeInteger(v)&&v>=p.min&&v<=p.max&&(v-p.min)%p.step===0
+  return p.type==='number'&&v>=p.min&&v<=p.max&&(p.step==='any'?Number.isFinite(v):Number.isSafeInteger(v)&&(v-p.min)%p.step===0)
  }
  function checkValue(p,v){
   if(valueOK(p,v))return;
-  const help=p.type==='number'?p.min+' 至 '+p.max+'，步长 '+p.step:p.type==='color'?'#RRGGBB 颜色':'开关值';
+  const help=p.type==='number'?p.min+' 至 '+p.max+(p.step==='any'?'':'，步长 '+p.step):p.type==='color'?'#RRGGBB 颜色':'开关值';
   fail('请检查「'+p.label+'」'+help)
  }
  function checkParameter(p,rule){
@@ -115,6 +116,6 @@ const ToolSpec=(()=>{
   })
  }
  return {schema,presetSchema,legacyPreset,maxBytes,axes,curves,actions,check,controls,defaults,checkValues,checkPreset,
-  axesOf,validPoint,valueOK,checkParameter,checkHeader,checkCapabilities,validId,exact,fail}
+  axesOf,validPoint,valueOK,checkParameter,checkHeader,checkCapabilities,validId,label,exact,fail}
 })();
 if(typeof module!=='undefined')module.exports=ToolSpec;

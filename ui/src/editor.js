@@ -26,7 +26,7 @@ const trackUI=createTrackUI(),trimUI=createTrimUI(),canvasUI=createCanvasUI(),zo
 const editorKeys={' ':'play',arrowleft:'back',arrowright:'next',s:'split',delete:'cutDelete',l:'loop',m:'mute',d:'mark',n:'snap',b:'markers',f:'expand',o:'original',k:'addKey',v:'cursor'};
 let keySelection=null, previewClip=null,previewProject=null;
 const live=c=>CurveUI.clip?.id===c.id?CurveUI.clip:previewClip?.id===c.id?previewClip:draft?patched(c,proposal):c;
-const toolRuntime=ToolRuntime.create({singlePreview:true});
+const toolRuntime=ToolRuntime.create({singlePreview:true,media:()=>ProjectFile.describe(pool)});
 const toolPanel=createToolPanel({
  runtime:toolRuntime,
  editorKeys,
@@ -35,13 +35,14 @@ const toolPanel=createToolPanel({
  hasMedia:()=>Layers.modern(doc)||pool.length>8,
  subject:()=>({...picture(),doc,frame:f}),
  name:i=>pool[i].name,
+ pictures:()=>pool.map(({name,kind,frames},asset)=>({name,kind,frames,asset})).filter(a=>a.kind!=='audio'),
  layerPreview(project){
   previewProject=project;
   if(project)raw=false;
   buttons();paint()
  },
- layerApply(project,clip,next){
-  if(doc!==project||picture().c!==clip||blocked('v','fx'))return false;
+ layerApply(project,clip,next,motion=true){
+  if(doc!==project||picture().c!==clip||blocked('v',...(motion?['fx']:[])))return false;
   return mutate(()=>{doc=next},'v')
  },
  select(range){keySelection=range},
@@ -149,7 +150,7 @@ function paintResolved(project,frame,decoded){
  const peek=mode==='compare'&&!raw,comparePrev=proposal&&proposal.id===motion.id;
  const layer=(src,plain)=>drawFrame(g,project,frame,pool,src,plain,decoded);
  layer(peek&&comparePrev?patched(motion,proposal):live(motion),raw);
- if(peek){g.save();g.beginPath();g.rect(0,0,w*wipe,h);g.clip();if(previewProject&&project===previewProject)drawFrame(g,doc,frame,pool,motion,false,decoded);
+ if(peek){g.save();g.beginPath();g.rect(0,0,w*wipe,h);g.clip();if(previewProject&&project===previewProject)drawFrame(g,doc,frame,pool,motionAt(doc,frame).c,false,decoded);
   else layer(motion,!comparePrev&&!previewClip);g.restore()}
  toggle('leftTag',peek||raw);toggle('rightTag',peek);toggle('wipe',peek);toggle('nosrc',doc.hide.v&&!LaneModel.list(project,'video').some(lane=>!project.hide[lane]&&Tracks.active(project,lane,frame)));
  set('leftTag',peek&&(comparePrev||previewClip||previewProject)?'修改前':'原片');set('rightTag',previewClip||previewProject?'工具预览':comparePrev?'AI 提案':'当前');$('wipe').style.left=wipe*100+'%'
