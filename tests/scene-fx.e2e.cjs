@@ -82,3 +82,49 @@ test('文字层级、透明度与亮度轨道遮罩和混合模式输出',async 
  }
  await compare(ui,11)
 });
+
+test('片内输入帧号保留定格与调整层选中，离开层后恢复原视频所有像素',async t=>{
+ const {add,click,el,jump,evaluate}=await editor(t,1440,900);
+ await add('clock.mp4');await click('[data-asset="8"] .asset-info');await click('#startAsset');
+ await jump(66);
+ const original=await evaluate(()=>canvas.toDataURL());
+ await jump(36);await click('#freezeFrame');
+ const target=await evaluate(()=>trackUI.selection);
+ await jump(48);assert.deepEqual(await evaluate(()=>trackUI.selection),target);
+ assert.ok(await el('#freezeDuration').isVisible());
+ await jump(36);await click('#addLane');await click('#newAdjustment');
+ await el('#adjustDuration').fill('30');await click('#resizeAdjustment');
+ await jump(65);assert.ok(await el('#adjustDuration').isVisible());
+ await jump(66);
+ assert.equal(await evaluate(()=>trackUI.selection),null);
+ assert.ok(await evaluate(png=>canvas.toDataURL()===png,original),'第 66 帧必须还原为原有画面')
+});
+
+test('静态定格主体重复合成一致，发光、蒙版、素材和关键帧变化使旧缓存失效',async t=>{
+ const ui=await editor(t,1440,900);
+ const {add,click,evaluate,jump}=ui;
+ await add('clock.mp4');await click('[data-asset="8"] .asset-info');await click('#startAsset');
+ await jump(27);await click('#freezeFrame');
+ const state=await evaluate(async()=>{
+  const q=doc.parts.at(-1),e=SceneFX.create('outer');
+  q.mix={effects:[e]};q.mask=MaskModel.create('ellipse');
+  const read=async n=>{
+   go(n);await previewFrames.ready();
+   const scratch=StackRender.pool(renderSurfaces.get(g).getContext('2d'));
+   return {png:canvas.toDataURL(),entry:scratch.still}
+  };
+  const a=await read(28),b=await read(28);
+  e.params.color='#ee3333';
+  const c=await read(28);
+  q.mask.x=12;
+  const d=await read(28);
+  const old=pool[q.asset];pool[q.asset]={...old};
+  const replaced=await read(28);pool[q.asset]=old;
+  e.keys.radius=[[0,0],[4,64]];
+  const first=await read(27),next=await read(31);
+  return [!!a.entry,a.entry===b.entry,a.png===b.png,c.entry!==b.entry,c.png!==b.png,d.entry!==c.entry,
+   d.png!==c.png,replaced.entry!==d.entry,!first.entry&&!next.entry,first.png!==next.png]
+ });
+ assert.deepEqual(state,Array(10).fill(true));
+ await compare(ui,31)
+});

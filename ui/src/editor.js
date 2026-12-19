@@ -191,7 +191,11 @@ $('jumpFrame').onkeydown=e=>{
 };
 $('jumpFrame').onchange=e=>{
  const n=e.target.valueAsNumber;
- if(Number.isInteger(n)&&n>=0&&n<span(doc)){trackUI.select(null);go(n)}
+ if(Number.isInteger(n)&&n>=0&&n<span(doc)){
+  const p=Tracks.find(doc,trackUI.selection);
+  if(!p||!(Tracks.isOverlay(p.lane)||Tracks.isTitle(p.lane))||n<p.start||n>=p.start+p.d)trackUI.select(null);
+  go(n)
+ }
  else tell('请输入 0 到 '+(span(doc)-1)+' 之间的整数帧');
  e.target.value=f
 };
@@ -248,7 +252,7 @@ function markFrame(){
   const uid=Layers.markerId(doc);
   doc.marks.push({uid,start:f,bind:null})
  }else doc.marks.push(f);
- trackUI.select(null);if($('subjectMark'))inspect();timeline();paint()
+ trackUI.select(null);if($('subjectMark')||$('toolAnchor'))inspect();timeline();paint()
 }
 function split(){
  const ref=trackUI.selection;

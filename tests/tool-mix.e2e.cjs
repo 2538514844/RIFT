@@ -10,6 +10,10 @@ test('纵移、旋转与不透明度组合在标记处写点，移动播放头�
  const steps=page.locator('.group-row select');
  for(const [i,label] of ['定点纵移','定点旋转','定点不透明度'].entries())await steps.nth(i).selectOption({label});
  await click('#saveGroup');
+ await click('#mark');
+ assert.equal(await el('#toolAnchor option[value="45"]').innerText(),'标记 · 270 帧');
+ await click('#mark');
+ assert.equal(await el('#toolAnchor option[value="45"]').count(),0);
  await el('#toolAnchor').selectOption({label:'标记 · 285 帧'});
  assert.deepEqual(await evaluate(()=>[f,previewClip.keys.y,previewClip.keys.rot[1],previewClip.keys.opacity[1]]),
   [285,[[54,0],[60,-72],[66,0]],[60,8],[60,30]]);

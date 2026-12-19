@@ -17,7 +17,9 @@ const StackRender=(()=>{
   pools.set(scene,scratch);return scratch
  }
  function needed(project,main,overlays,titles){
-  return !!(project.stack||main.mix||overlays.some(p=>p.source.mix||p.source.adjustment)||titles.some(p=>p.source.titleMix||p.source.typography))
+  // An inactive track must not add another rasterization to an untouched frame.
+  return !!((project.stack&&(overlays.length||titles.length))||main.mix||
+   overlays.some(p=>p.source.mix||p.source.adjustment)||titles.some(p=>p.source.titleMix||p.source.typography))
  }
  function replace(ctx,img){
   ctx.save();ctx.globalCompositeOperation='copy';ctx.drawImage(img,0,0);ctx.restore()
@@ -70,6 +72,15 @@ const StackRender=(()=>{
   for(let i=0;i<a.length;i+=4)a[i+3]=Math.round(a[i+3]*(54*a[i]+183*a[i+1]+19*a[i+2])/65280);
   ctx.putImageData(img,0,0)
  }
+ // Keep at most one isolated, static cutout per renderer. The camera,
+ // track matte, text, opacity and blend are composited again every frame.
+ function reusable(p){
+  const c=p.source;
+  return TimeMap.frozen(c)&&c.mask&&!c.inheritMotion&&!c.mask.frames&&
+   c.mask.kind!=='image'&&!Number.isInteger(c.mask.follow)&&
+   !c.mix?.effects.some(e=>e.enabled&&(['echo','shake','impact','motion'].includes(e.kind)||
+    Object.values(e.keys).some(a=>a.length)))
+ }
  function compose(scene,project,frame,assets,override,decoded,overlays,titles,until=null,shared=null){
   const scratch=shared||pool(scene),{width:w,height:h}=scene.canvas;
   const {c,start}=locate(project,frame);
@@ -117,10 +128,24 @@ const StackRender=(()=>{
   }
   scene.save();scene.resetTransform();scene.fillStyle='#090b0d';scene.fillRect(0,0,w,h);
   const layer=scratch.take();
+  let retained=false;
   try{
    for(const p of TypeRender.sequence(project,items,until)){
     if(hidden.has(p.lane))continue;
-    layer.clearRect(0,0,w,h);isolated(layer,p);
+    layer.clearRect(0,0,w,h);
+    if(!shared&&!retained&&reusable(p)&&decoded[p.lane]){
+     retained=true;
+     const key=JSON.stringify(p.source),asset=assets[p.source.asset];
+     const prior=scratch.still;
+     if(prior?.key===key&&prior.assets.has(asset))layer.drawImage(prior.image,0,0);
+     else{
+      isolated(layer,p);
+      const image=prior?.image||new OffscreenCanvas(w,h);
+      const copy=image.getContext('2d',{willReadFrequently:true});
+      replace(copy,layer.canvas);
+      scratch.still={key,image,assets:new WeakSet([asset])}
+     }
+    }else isolated(layer,p);
     const mix=SceneFX.read(p),m=mix.matte;
     if(m){
      const matte=scratch.take(),source=items.get(m.lane);
@@ -133,7 +158,10 @@ const StackRender=(()=>{
     }
     paint(scene,mix.blend||'source-over',layer.canvas,(mix.opacity??100)/100)
    }
-  }finally{scratch.release(layer);scene.restore()}
+  }finally{
+   if(!shared&&!retained)scratch.still=null;
+   scratch.release(layer);scene.restore()
+  }
  }
  return {compose,needed,paint,replace,pool}
 })();
