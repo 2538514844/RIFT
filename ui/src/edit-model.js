@@ -24,7 +24,7 @@ const EditModel=(()=>{
   const source=p.source,d=p.d+right-left,main=p.lane==='v';
   if(d<(time.frozen(source)?1:3)||d>18000)return error('普通片段至少 3 帧，定格至少 1 帧，最多 18000 帧');
   if(main&&model.span(doc)+d-p.d>18000)return error('工程最长 10 分钟');
-  const next={...doc},clip=p.lane==='fx'||p.lane==='t'||source.mask?.follow===p.id?{...source,d}:layers.masks.offset({...source,d},left);
+  const next={...doc},clip=p.lane==='fx'||p.lane==='t'?{...source,d}:layers.masks.offset({...source,d},left,source.mask?.follow===p.id);
   if(main||T.isMedia(p.lane)){
    const asset=assets[source.asset];
    if(!asset)return error('找不到素材');
@@ -176,7 +176,7 @@ const EditModel=(()=>{
   const {source}=p;
   const part={id:T.nextId(doc),lane:added.id,bind:p.lane==='v'?p.id:p.bind,
    start:p.embedded||p.lane==='v'?0:source.start,d:p.d};
-  const fields=kind==='text'?['title','titlePose']:['asset','sourceIn','gain','mask','pose','box','time'];
+  const fields=kind==='text'?['title','titlePose']:['asset','sourceIn','gain','mask','pose','box','time','inheritMotion'];
   for(const key of fields)if(source[key]!==undefined)part[key]=structuredClone(source[key]);
   if(p.lane==='v'){part.pose??={};delete part.gain}
   const next={...added.doc,parts:[...(doc.parts||[]),part]};
@@ -205,10 +205,28 @@ const EditModel=(()=>{
    if(!layers.validPlacement(added.doc,part))return error('当前运镜超出单层构图范围，请先减小缩放或位移')
   }else if(p.source.box)part.box=structuredClone(p.source.box);
   else if(p.lane==='v'||p.source.pose)part.pose=structuredClone(p.source.pose||{});
-  if(p.source.mask)part.mask=structuredClone(layers.masks.offset(p.source,local).mask);
+  if(p.source.mask)part.mask=structuredClone(layers.masks.staticAt(layers.masks.offset(p.source,local).mask,0));
   const next={...added.doc,parts:[...(doc.parts||[]),part]};
   return finish(next,part)
  }
- return {item,trim,remap,freeze,add,addText,splitPart,replace,extract,snapTo,duplicate}
+ function isolate(doc,ref,layout,pair=false){
+  const p=item(doc,ref);
+  if(!p?.source.mask||!T.isOverlay(p.lane)&&p.lane!=='v')return error('请先设置画面蒙版');
+  const draft=duplicate(doc,ref,layout);
+  if(draft.error)return draft;
+  const part={...draft.item.source,gain:0};
+  if(p.lane==='v')part.inheritMotion=true;
+  const source={...p.source};
+  if(pair)source.mask={...source.mask,invert:!source.mask.invert};
+  else delete source.mask;
+  const next={...draft.doc};
+  next.parts=next.parts.map(q=>q===draft.item.source?part:q===p.source?source:q);
+  if(p.lane==='v')next.clips=next.clips.map(q=>q===p.source?source:q);
+  if(pair){
+   next.lanes={...next.lanes,names:{...next.lanes.names,[part.lane]:'主体'}};
+  }
+  return finish(next,part)
+ }
+ return {item,trim,remap,freeze,isolate,add,addText,splitPart,replace,extract,snapTo,duplicate}
 })();
 if(typeof module!=='undefined')module.exports=EditModel;

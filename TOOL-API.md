@@ -262,3 +262,10 @@ console.log(result.count, result.selection.frames);
 - 普通剪辑仍读 sourceIn。使用时间控制写入 time，v 为 1。定格叠画有 freeze（允许半帧），静音且可短至一帧。变速使用 spans，每段为两个曲线点组成的数组，横坐标为连续覆盖 [0,d] 的片内整数边界，纵坐标为源时间。允许在两段之间跳切。支持 linear、in、out、smooth、bezier，最多 512 段。终点是时间边界，与普通关键帧最后一帧的含义不同。
 - EditModel.freeze(doc,ref,frame,assets,layout,rect,duration) 在工程绝对帧生成独立定格，rect 是含最终缩放值的当前构图。EditModel.remap(doc,ref,assets,map,d) 只返回草稿，d 可省略。map 可由 TimeMap.replace(c,start,end,from,to,mode) 生成，null 恢复普通读取。锁定的对齐原声阻止变速。
 - Mixer 以每工程帧 1600 个采样点在相邻源时间边界间插值。没有音调补偿。保持态不输出原声。
+
+## 混剪 3 · 蒙版与主体
+
+- kind 新增 polygon。points 相对蒙版左上角按宽高归一化，最多 1024 点。strokes 按顺序记录 erase、size（以 1920 宽为基准的直径）、points。最多 512 笔，每笔最多 4096 点。expand 为 −160 至 160 个工程像素，在羽化前执行。原灰度图、矩形和椭圆仍可读。
+- frames 可含至多 512 个按 t 递增的 {t,shape}。MaskModel.sample(mask,local) 使用片内帧加 phase，插值几何和等点数的轮廓。笔触和本地分割结果在两帧间保持前值。MaskModel.key(mask,local,remove) 记录或移除形状。分割与裁剪保留局部时间，独立于关联运镜的 offset。
+- EditModel.isolate(doc,ref,layout,pair) 用新画面轨生成静音主体副本。pair 为真时原图层改用反选，其他情况恢复未遮罩画面。主画面创建的主体使用 inheritMotion 共用运镜。复用是独立副本。
+- LocalCut.fit(rgba,w,h,seeds) 输入本机像素和 [u,v,前景布尔值]，最多 96 个点。在当前画面拟合颜色分布，按相邻像素色差建图，使用二元最小割并保留带前景标记的连通域。返回 region 的 w、h、runs，按行展开的起点和长度成对记录。交互模型长边至多 512 像素。工程保存最终区域，可与手工笔触合用。

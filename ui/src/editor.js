@@ -180,6 +180,7 @@ function go(frame){
   keySelection=null;buttons();inspect();assetState();highlight()
  }else if(oldVideo!==picture().c.id){buttons();if(panel==='controls'||$('subjectMark'))inspect();assetState();highlight()}
  if($('caption') && document.activeElement!==$('caption'))$('caption').value=titleAt(doc,f,$('titleLane')?.value);
+ if(!playing&&MaskUI.active()?.matte.frames)inspect();
  updateTime();paint();syncParams();if(!playing&&$('graph'))graph()
 }
 $('jumpFrame').onfocus=()=>stop();

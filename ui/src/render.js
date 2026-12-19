@@ -31,9 +31,15 @@ function drawPicture(ctx,source,rect){
  ctx.restore()
 }
 
+function overlayBox(project,frame,assets,p,override){
+ const a=assets[p.source.asset];
+ if(!p.source.inheritMotion||project.hide.fx)return Geometry.overlay(a,p.source);
+ const {c,local}=motionAt(project,frame);
+ return Geometry.picture(a,p.source,motionValues(override?.id===c.id?override:c,local))
+}
 function maskBox(project,frame,assets,p,mask,override){
  const main=p.lane==='v',a=assets[p.source.asset];
- const rect=main?mainBox(project,frame,assets,override):Geometry.overlay(a,p.source);
+ const rect=main?mainBox(project,frame,assets,override):overlayBox(project,frame,assets,p,override);
  const base=main?Geometry.picture(a,p.source):rect;
  let movement;
  if(Number.isInteger(mask.follow)&&!project.hide.fx){
@@ -51,10 +57,13 @@ function paintLayer(ctx,project,frame,assets,override,p,img,rect,plain=false){
  if(!plain){
   if(p.lane==='v'&&project.flashes?.length&&!project.hide.fx){
    flash=Layers.resolve(project,Tracks.starts(project).map).find(q=>q.start<=frame&&frame<q.start+q.d);
-   if(flash?.mask)effects.push({mask:flash.mask,box:maskBox(project,frame,assets,p,flash.mask,override),background:true});
+   if(flash?.mask){
+    const mask=MaskModel.sample(flash.mask,frame-flash.start);
+    effects.push({mask,box:maskBox(project,frame,assets,p,mask,override),background:true})
+   }
    else if(flash)source=Composite.picture(ctx,project,frame,assets,img)
   }
-  const m=p.source.mask;
+  const m=MaskModel.sample(p.source.mask,frame-p.start);
   if(m)effects.push({mask:m,box:maskBox(project,frame,assets,p,m,override)})
  }
  Composite.paint(ctx,source,rect,effects,assets,project,flash)
@@ -71,7 +80,7 @@ function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
  const rotated=!plain&&(
   !project.hide.v&&((mainBox(project,frame,assets,override).rot%90)||main.mask||
     project.flashes?.some(e=>e.mask&&e.clipId===main.id))||
-  overlays.some(p=>p.source.mask||Geometry.overlay(assets[p.source.asset],p.source).rot%90)||
+  overlays.some(p=>p.source.mask||overlayBox(project,frame,assets,p,override).rot%90)||
   titles.some(p=>p.source.titlePose?.rot%90)
  );
  const factor=rotated?2:1;
@@ -100,7 +109,7 @@ function drawScene(ctx,project,frame,assets,override,plain,decoded,overlays,titl
  }
  for(const overlay of overlays){
   const asset=assets[overlay.source.asset],img=decoded[overlay.lane]||asset.img;
-  if(img?.width)paintLayer(ctx,project,frame,assets,override,overlay,img,Geometry.overlay(asset,overlay.source))
+  if(img?.width)paintLayer(ctx,project,frame,assets,override,overlay,img,overlayBox(project,frame,assets,overlay,override))
  }
  ctx.restore();
  if(titles.length)drawTitles(ctx,titles)

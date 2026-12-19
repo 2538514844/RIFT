@@ -8,7 +8,7 @@ const Placement=(()=>{
  function box(project,p,frame){
   if(p.matte)return maskBox(project,frame,pool,p,p.matte);
   if(p.lane==='v')return mainBox(project,frame,pool);
-  if(Tracks.isOverlay(p.lane))return Geometry.overlay(pool[p.source.asset],p.source);
+  if(Tracks.isOverlay(p.lane))return overlayBox(project,frame,pool,p);
   return titleBox(g,p.source)
  }
  function update(project,p,value){

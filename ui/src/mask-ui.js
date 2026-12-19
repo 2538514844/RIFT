@@ -7,8 +7,9 @@ const MaskUI=(()=>{
   if(!same(target,p))return;
   const flash=target.markId&&doc.flashes?.find(e=>e.markId===target.markId&&e.clipId===p.id);
   if(target.markId&&!flash)return;
-  const matte=flash?flash.mask||MaskModel.create('image',flash.maskId):p.source.mask;
-  if(matte)return {...p,matte,flash}
+  const sourceMask=flash?flash.mask||MaskModel.create('image',flash.maskId):p.source.mask;
+  const matte=MaskModel.sample(sourceMask,f-p.start);
+  if(matte)return {...p,matte,sourceMask,flash}
  }
  function active(){
   if(!target||mode!=='edit'||panel!=='controls')return;
@@ -20,15 +21,20 @@ const MaskUI=(()=>{
  function update(project,p,mask){
   const key=p.flash?'flashes':p.lane==='v'?'clips':'parts';
   const base=p.flash||p.source,next={...base};
-  if(mask)next.mask=mask;
+  if(mask)next.mask=autokey(p,mask);
   else delete next.mask;
   return {...project,schema:Layers.version,[key]:project[key].map(c=>c===base?next:c)}
+ }
+ function autokey(p,mask){
+  if(mask?.frames&&p.matte&&JSON.stringify(MaskModel.shape(mask))!==JSON.stringify(MaskModel.shape(p.matte)))
+   return MaskModel.key(mask,f-p.start);
+  return mask
  }
  function commit(p,mask){
   if(!p||toolPanel.pending||blocked(p.lane,...(p.flash?['fx']:[])))return false;
   const current=EditModel.item(doc,p);
   if(current?.source!==p.source||p.flash&&!doc.flashes.includes(p.flash))return false;
-  if(mask&&!MaskModel.valid(mask,doc,MaskModel.references(doc)))return false;
+  if(mask&&!MaskModel.valid(autokey(p,mask),doc,MaskModel.references(doc))){tell('请检查蒙版点数、图形与关键帧范围');return false}
   if(JSON.stringify(mask||null)===JSON.stringify((p.flash||p.source).mask||null)){paint();return false}
   if(!mask)reset();
   return mutate(()=>{doc=update(doc,p,mask)},p.lane)
@@ -75,7 +81,8 @@ const MaskUI=(()=>{
    '<button id="maskImage" title="导入灰度图">'+ico('ImagePlus')+'灰度图</button></div>'+
    '<input type="file" id="imageMaskFile" hidden accept="image/png,image/webp,image/jpeg">'+
    (images?'<select id="maskSource" aria-label="已有灰度蒙版"><option value="">选用已有灰度图…</option>'+images+'</select>':'');
-  if(!mask)return head+shapes+chips+'</div>';
+  const extra='<div class="row mask-shapes pen-row"><button id="maskPen">钢笔多边形</button><button id="maskBrush">画笔</button><button id="maskReuse">复用</button></div><div class="row mask-shapes pen-row"><button id="maskSmart" title="离线拟合颜色模型与图割，适合边缘清楚的物体">本机点选主体</button></div>';
+  if(!mask)return head+shapes+extra+chips+'</div>';
   const options=Tracks.items(doc,false).filter(q=>q.lane==='fx').sort((a,b)=>a.start-b.start)
    .map(q=>'<option value="'+q.id+'">运镜 · '+q.start+' 帧 · '+esc(q.source.fx||'自定义')+'</option>').join('');
   function number(k,label,unit=''){
@@ -88,10 +95,16 @@ const MaskUI=(()=>{
    return '<div class="param"><label for="mask-'+k+'">'+label+'</label>'+
     '<input type="range" class="fill" id="mask-'+k+'" min="'+min+'" max="'+max+'" step=".1">'+number(k,label,unit)+'</div>'
   }
-  return head+(edit.flash?'':shapes)+
+  const time=f-p.start+(mask.phase||0),keyed=mask.frames?.some(k=>k.t===time);
+  const keys='<div class="row shape-keys"><button class="subbtn" id="shapeKey">'+ico('Diamond')+(keyed?'删除形状帧':'记录形状')+'</button>'+
+   '<select id="shapeJump" aria-label="形状关键帧"><option value="">'+(mask.frames?.length||0)+' 个形状帧</option>'+
+   (mask.frames||[]).map(k=>k.t-(mask.phase||0)).filter(t=>t>=0&&t<p.d).map(t=>'<option value="'+t+'">片内 '+t+' 帧</option>').join('')+'</select></div>';
+  return head+(edit.flash?'':shapes+extra+keys+
+    '<div class="row split-actions isolate"><button id="extractSubject" class="subbtn" title="恢复原画面，将选区复制到独立透明画面轨">提取主体</button>'+
+    '<button id="separateSubject" class="subbtn" title="原层改用反选蒙版">主体与背景分层</button></div>')+
    '<label class="row follow-mask">'+ico('Link2')+'跟随<select id="maskFollow"><option value="clip">所在画面</option><option value="screen">固定在画布</option>'+options+'</select></label>'+
    '<div class="param"><label>位置 %</label><div class="kv">'+number('x','水平位置')+number('y','垂直位置')+'</div></div>'+
-   slider('w','宽度','%')+slider('h','高度','%')+slider('rot','旋转','°')+slider('feather','羽化','px')+
+   slider('w','宽度','%')+slider('h','高度','%')+slider('rot','旋转','°')+slider('expand','扩缩','px')+slider('feather','羽化','px')+
    '<div class="row pose-actions"><button id="maskInvert">反选</button><button id="maskCenter">居中</button><button id="maskReset">重置</button>'+
    (edit.flash?'':'<button id="maskRemove">移除</button>')+'</div>'+
    '<p>'+(Number.isInteger(mask.follow)?'从这段画面的开头同步运镜，结束后保持最后一帧。':'拖动预览改变位置，拉角缩放。选择运镜，或拖时间轴上的黄色圆点连接运镜。')+'</p></div>'
@@ -100,7 +113,7 @@ const MaskUI=(()=>{
   if(!$('maskFollow'))return;
   $('maskFollow').value=value.follow;
   for(const k of Object.keys(MaskModel.limits)){
-   const v=value[k],range=$('mask-'+k),num=$('maskValue-'+k);
+   const v=value[k]??0,range=$('mask-'+k),num=$('maskValue-'+k);
    if(range){range.value=v;rangePaint(range)}
    if(document.activeElement!==num)num.value=v
   }
@@ -120,10 +133,14 @@ const MaskUI=(()=>{
    if(old?.kind===kind&&id===old.maskId)return open(p);
    if(!choose(p))return;
    const value=MaskModel.create(kind,id);
-   if(old){Object.assign(value,old,{kind});if(id)value.maskId=id;else delete value.maskId}
+   if(old&&old.kind!=='polygon'){Object.assign(value,old,{kind});if(id)value.maskId=id;else delete value.maskId}
    commit(p,value);$('inspector').scrollTop=0
   }
   if(!edit?.flash){
+   click('maskSmart',()=>PenUI.open(edit||p,'fore'));
+   click('maskPen',()=>PenUI.open(edit||p,'pen'));
+   click('maskBrush',()=>PenUI.open(edit||p,'paint'));
+   click('maskReuse',()=>reuse(edit||p));
    click('maskEllipse',()=>add('ellipse'));click('maskRect',()=>add('rect'));
    click('maskImage',()=>$('imageMaskFile').click());
    $('imageMaskFile').onchange=e=>{
@@ -138,10 +155,29 @@ const MaskUI=(()=>{
     on($(id),(mask||p.source.mask)?.kind===k)
   }
   if(!mask)return;
+  if(!edit.flash){
+   click('shapeKey',()=>{
+    const local=f-p.start,keyed=mask.frames?.some(k=>k.t===local+(mask.phase||0));
+    commit(edit,MaskModel.key(mask,local,keyed))
+   });
+   $('shapeJump').onchange=e=>{if(e.target.value!=='')go(p.start+Number(e.target.value))};
+   for(const [id,pair] of [['extractSubject',false],['separateSubject',true]])click(id,()=>{
+    if(blocked(p.lane)||toolPanel.pending)return;
+    const result=EditModel.isolate(doc,p,LaneUI.layout(),pair);
+    if(result.error)return tell(result.error);
+    if(mutate(()=>{reset();doc=result.doc;trackUI.selection=result.item},p.lane)){
+     LaneUI.reveal(result.item.lane);canvasUI.show(true);tell(pair?'主体与反选背景已分层':'已创建透明主体层')
+    }
+   })
+  }
   const apply=patch=>commit(edit,{...mask,...patch});
   click('maskInvert',()=>apply({invert:!mask.invert}));
   click('maskCenter',()=>apply({x:0,y:0}));
-  click('maskReset',()=>commit(edit,MaskModel.create(mask.kind,mask.maskId)));
+  click('maskReset',()=>{
+   const value=MaskModel.create(mask.kind,mask.maskId);
+   if(mask.kind==='polygon')Object.assign(value,{points:mask.points,strokes:mask.strokes,region:mask.region});
+   commit(edit,value)
+  });
   if($('maskRemove'))click('maskRemove',remove);
   $('maskFollow').onchange=e=>{
    const v=e.target.value;
@@ -151,7 +187,7 @@ const MaskUI=(()=>{
   for(const k of Object.keys(MaskModel.limits)){
    for(const field of [$('mask-'+k),$('maskValue-'+k)].filter(Boolean)){
     const valid=()=>Number.isFinite(field.valueAsNumber)&&field.validity.valid;
-    const discard=()=>{field.value=mask[k];sync(edit,mask);paint();fit()};
+    const discard=()=>{field.value=mask[k]??0;sync(edit,mask);paint();fit()};
     field.onfocus=()=>stop();
     field.oninput=()=>{
      if(blocked(p.lane)||!valid())return;
@@ -169,5 +205,14 @@ const MaskUI=(()=>{
    }
   }
  }
- return {block,bind,active,editing,update,commit,open,close,reset,remove,sync}
+ function reuse(p){
+  const sources=[...doc.clips,...(doc.parts||[])].filter(q=>q.mask&&q!==p.source);
+  if(!sources.length)return tell('还没有其他画面蒙版');
+  dialog('复用蒙版','<p>复制其他图层的轮廓、笔触、形状帧与跟随设置。两层可以独立修改。</p>'+
+   sources.map((q,i)=>entry('reuseMask'+i,'Blend',esc(LaneUI.label(q.lane||'v')+' · '+pool[q.asset].name+' · '+EditModel.item(doc,{lane:q.lane||'v',id:q.id}).start+' 帧'))).join(''));
+  sources.forEach((q,i)=>click('reuseMask'+i,()=>{
+   closeDlg();if(!choose(p))return;commit({...p,matte:null},structuredClone(q.mask))
+  }))
+ }
+ return {choose,block,bind,active,editing,update,commit,open,close,reset,remove,sync}
 })();

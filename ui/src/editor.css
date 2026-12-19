@@ -786,3 +786,18 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 #speedGraph circle { cursor:move }
 #dialog .time-map label.row { justify-content:flex-start; gap:8px }
 #dialog .time-map label.row input { flex:none }
+
+#dialog:has(#penView) { width:min(1000px,95vw,calc((90vh - 180px)*16/9 + 42px)); min-width:min(95vw,480px) }
+#penView { width:100%; aspect-ratio:16/9; overflow:auto; background:#0f1115; border-radius:7px }
+#penCanvas { display:block; width:100%; height:auto; cursor:crosshair; touch-action:none }
+#dialog .pen-bar,#dialog .pen-foot { gap:7px; flex-wrap:wrap; margin:10px 0; justify-content:flex-start }
+#dialog .pen-foot { margin-bottom:0 }
+.pen-bar button,.pen-foot button,.shape-keys button { font-size:12px; height:28px; padding:0 10px; background:var(--surface); border-radius:5px }
+.pen-bar label { color:var(--mid); font-size:12px }
+.pen-bar input { background:#101115; width:58px; padding:5px; border-radius:4px }
+.pen-bar button.on,#dialog .pen-foot button.accent { background:var(--a); color:var(--ink) }
+#penHint { flex:1; font-size:12px }
+.mask-block .pen-row,.mask-block .isolate,.shape-keys { margin:7px 0 }
+.mask-block .pen-row button { padding:0 6px; white-space:nowrap; font-size:11px }
+.shape-keys { justify-content:space-between }
+.shape-keys select { min-width:85px; max-width:110px }

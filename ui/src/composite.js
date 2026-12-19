@@ -28,6 +28,101 @@ const Composite=(()=>{
   layer.globalCompositeOperation='source-over';
   return surface
  }
+ const regions=new WeakMap(),soft=new WeakMap();
+ function regionImage(region){
+  if(regions.has(region))return regions.get(region);
+  const c=new OffscreenCanvas(region.w,region.h),ctx=c.getContext('2d');
+  const data=ctx.createImageData(c.width,c.height);
+  for(let i=0;i<region.runs.length;i+=2){
+   const start=region.runs[i],length=region.runs[i+1];
+   data.data.fill(255,start*4,(start+length)*4)
+  }
+  ctx.putImageData(data,0,0);regions.set(region,c);return c
+ }
+ // Separable sliding extrema for image and brush alpha. Each pixel enters
+ // and leaves the deque at most once per pass regardless of radius.
+ function morphology(ctx,radius){
+  const w=ctx.canvas.width,h=ctx.canvas.height,r=Math.round(Math.abs(radius));
+  if(!r)return;
+  const frame=ctx.getImageData(0,0,w,h),data=frame.data,mid=new Uint8Array(w*h);
+  const queue=new Int32Array(Math.max(w,h)),expand=radius>0;
+  function pass(src,dest,width,height,first){
+   const gap=first?4:w,step=first?4*w:1;
+   for(let j=0;j<height;j++){
+    const offset=j*step+(first?3:0);
+    let head=0,tail=0;
+    for(let i=0;i<width+r;i++){
+     if(head<tail&&queue[head]<i-2*r)head++;
+     if(i<width){
+      const v=src[offset+i*gap];
+      while(head<tail){
+       const prior=src[offset+queue[tail-1]*gap];
+       if(expand?prior>v:prior<v)break;
+       tail--
+      }
+      queue[tail++]=i
+     }
+     if(i>=r){
+      const k=i-r;
+      const val=!expand&&(k<r||i>=width)?0:src[offset+queue[head]*gap];
+      dest[first?j*w+k:(k*w+j)*4+3]=val
+     }
+    }
+   }
+  }
+  pass(data,mid,w,h,true);pass(mid,data,h,w,false);
+  ctx.putImageData(frame,0,0)
+ }
+ function stencil(matte,mask,box,assets,project){
+  const {w,h}=box,scale=matte.canvas.width/1920;
+  matte.save();positionLayer(matte,box);
+  matte.fillStyle=matte.strokeStyle='#fff';
+  const point=([x,y])=>[(x-.5)*w,(y-.5)*h];
+  function path(points){
+   matte.beginPath();matte.moveTo(...point(points[0]));
+   for(let i=1;i<points.length;i++)matte.lineTo(...point(points[i]))
+  }
+  const vector=mask.kind!=='image'&&!mask.strokes?.length&&!mask.region;
+  if(mask.kind==='image'){
+   const a=assets[project.masks.find(m=>m.id===mask.maskId).asset];
+   matte.drawImage(alpha(a.img),-w/2,-h/2,w,h)
+  }else{
+   matte.beginPath();
+   if(mask.kind==='ellipse')matte.ellipse(0,0,w/2,h/2,0,0,Math.PI*2);
+   else if(mask.kind==='polygon'){
+    if(mask.points.length>=3){path(mask.points);matte.closePath()}
+   }else matte.rect(-w/2,-h/2,w,h);
+   matte.fill();
+   if(vector&&mask.expand){
+    matte.save();
+    matte.globalCompositeOperation=mask.expand<0?'destination-out':'source-over';
+    matte.lineWidth=2*Math.abs(mask.expand);matte.lineJoin='round';matte.stroke();
+    matte.restore()
+   }
+  }
+  if(mask.region)matte.drawImage(regionImage(mask.region),-w/2,-h/2,w,h);
+  for(const s of mask.strokes||[]){
+   matte.globalCompositeOperation=s.erase?'destination-out':'source-over';
+   matte.lineJoin=matte.lineCap='round';matte.lineWidth=s.size*w/1920;
+   if(s.points.length===1){
+    matte.beginPath();matte.arc(...point(s.points[0]),matte.lineWidth/2,0,2*Math.PI);matte.fill()
+   }else{path(s.points);matte.stroke()}
+  }
+  matte.restore();
+  if(!vector&&mask.expand)morphology(matte,mask.expand*scale);
+  if(mask.feather){
+   let surface=soft.get(matte);
+   const {width,height}=matte.canvas;
+   if(!surface||surface.width!==width||surface.height!==height){
+    surface=new OffscreenCanvas(width,height);soft.set(matte,surface)
+   }
+   const out=surface.getContext('2d');
+   out.clearRect(0,0,width,height);
+   out.filter='blur('+mask.feather*scale+'px)';
+   out.drawImage(matte.canvas,0,0);out.filter='none';
+   matte.save();matte.resetTransform();matte.clearRect(0,0,width,height);matte.drawImage(surface,0,0);matte.restore()
+  }
+ }
  // A single, reusable layer pair per renderer. Destination-in needs a full-frame
  // transparent mask so that even pixels outside the transformed bounds are cleared.
  const buffers=new WeakMap();
@@ -48,15 +143,7 @@ const Composite=(()=>{
   drawPicture(content,img,{...rect,opacity:100});
   for(const {mask,box,background} of masks){
    reset(matte);
-   matte.save();positionLayer(matte,box);
-   if(mask.feather)matte.filter='blur('+mask.feather*w/1920+'px)';
-   if(mask.kind==='image'){
-    const a=assets[project.masks.find(m=>m.id===mask.maskId).asset];
-    matte.drawImage(alpha(a.img),-box.w/2,-box.h/2,box.w,box.h)
-   }else if(mask.kind==='ellipse'){
-    matte.beginPath();matte.ellipse(0,0,box.w/2,box.h/2,0,0,Math.PI*2);matte.fill()
-   }else matte.fillRect(-box.w/2,-box.h/2,box.w,box.h);
-   matte.restore();
+   stencil(matte,mask,box,assets,project);
    content.save();content.resetTransform();
    content.globalCompositeOperation=mask.invert?'destination-out':'destination-in';
    content.drawImage(matte.canvas,0,0);
@@ -78,5 +165,5 @@ const Composite=(()=>{
   const asset=project.masks.find(m=>m.id===fx.maskId).asset;
   return masked(ctx,img,assets[asset].img,fx.color)
  }
- return {paint,picture,alpha,get builds(){return builds}}
+ return {paint,picture,stencil,alpha,get builds(){return builds}}
 })();

@@ -7,6 +7,7 @@ function closeDlg(){
  if(mediaJob){mediaJob.abort();return}
  closeMediaPreview();
  if(movieJob){movieJob.abort();return}
+ if($('penView'))$('dialog').replaceChildren();
  toggle('shade',false);
  main.inert=false;canvasUI.refresh()
 }

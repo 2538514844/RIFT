@@ -793,6 +793,21 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 #speedGraph circle { cursor:move }
 #dialog .time-map label.row { justify-content:flex-start; gap:8px }
 #dialog .time-map label.row input { flex:none }
+
+#dialog:has(#penView) { width:min(1000px,95vw,calc((90vh - 180px)*16/9 + 42px)); min-width:min(95vw,480px) }
+#penView { width:100%; aspect-ratio:16/9; overflow:auto; background:#0f1115; border-radius:7px }
+#penCanvas { display:block; width:100%; height:auto; cursor:crosshair; touch-action:none }
+#dialog .pen-bar,#dialog .pen-foot { gap:7px; flex-wrap:wrap; margin:10px 0; justify-content:flex-start }
+#dialog .pen-foot { margin-bottom:0 }
+.pen-bar button,.pen-foot button,.shape-keys button { font-size:12px; height:28px; padding:0 10px; background:var(--surface); border-radius:5px }
+.pen-bar label { color:var(--mid); font-size:12px }
+.pen-bar input { background:#101115; width:58px; padding:5px; border-radius:4px }
+.pen-bar button.on,#dialog .pen-foot button.accent { background:var(--a); color:var(--ink) }
+#penHint { flex:1; font-size:12px }
+.mask-block .pen-row,.mask-block .isolate,.shape-keys { margin:7px 0 }
+.mask-block .pen-row button { padding:0 6px; white-space:nowrap; font-size:11px }
+.shape-keys { justify-content:space-between }
+.shape-keys select { min-width:85px; max-width:110px }
 </style>
 </head>
 <body>
@@ -1206,11 +1221,66 @@ if(typeof module!=='undefined')module.exports=Geometry;
 // Position and size are percentages of the reference rectangle, centred at (0, 0).
 const MaskModel=(()=>{
  const G=typeof module!=='undefined'?require('./geometry.js'):Geometry;
- const limits={x:[-300,300],y:[-300,300],w:[1,400],h:[1,400],rot:[-180,180],feather:[0,200]};
- const shapes=['rect','ellipse','image'];
+ const limits={x:[-300,300],y:[-300,300],w:[1,400],h:[1,400],rot:[-180,180],feather:[0,200],expand:[-160,160]};
+ const shapes=['rect','ellipse','image','polygon'];
+ const fields=['x','y','w','h','rot','feather','expand','points','strokes','region'];
+ const scalar=fields.slice(0,7);
+ const finite=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
+ const point=p=>Array.isArray(p)&&p.length===2&&p.every(v=>finite(v,-8,9));
+ const shape=m=>Object.fromEntries(fields.filter(k=>m[k]!==undefined).map(k=>[k,m[k]]));
+ function validShape(m,kind){
+  if(!m||typeof m!=='object'||Array.isArray(m))return false;
+  if(!scalar.every(k=>k==='expand'&&m[k]===undefined||finite(m[k],...limits[k])))return false;
+  if(m.strokes!==undefined&&(!Array.isArray(m.strokes)||m.strokes.length>512||
+   !m.strokes.every(s=>s&&Object.keys(s).every(k=>['erase','size','points'].includes(k))&&typeof s.erase==='boolean'&&
+    finite(s.size,1,640)&&Array.isArray(s.points)&&s.points.length>0&&s.points.length<=4096&&s.points.every(point))))return false;
+  if(m.region!==undefined&&!validRegion(m.region))return false;
+  if(kind!=='polygon')return m.points===undefined;
+  return Array.isArray(m.points)&&m.points.length<=1024&&m.points.every(point)&&
+   (m.points.length>=3||!m.points.length&&(!!m.region||m.strokes?.some(s=>!s.erase)))
+ }
+ // Alpha runs are in mask-local coordinates. They are data, never image URLs.
+ function validRegion(r){
+  if(!r||!Number.isInteger(r.w)||!Number.isInteger(r.h)||r.w<1||r.h<1||r.w*r.h>1048576||
+    Object.keys(r).some(k=>!['w','h','runs'].includes(k))||!Array.isArray(r.runs)||r.runs.length>262144||r.runs.length%2)return false;
+  let last=0;
+  for(let i=0;i<r.runs.length;i+=2){
+   const start=r.runs[i],length=r.runs[i+1];
+   if(!Number.isInteger(start)||!Number.isInteger(length)||length<1||start<last||start+length>r.w*r.h)return false;
+   last=start+length
+  }
+  return true
+ }
+ function sample(mask,local){
+  if(!mask?.frames?.length)return mask;
+  const t=local+(mask.phase||0),keys=mask.frames;
+  const next=keys.findIndex(q=>q.t>=t);
+  const a=keys[next<0?keys.length-1:Math.max(0,next-1)],b=keys[next]||a;
+  const result={...mask};
+  for(const k of fields)delete result[k];
+  if(a===b||t===b.t)return Object.assign(result,b.shape);
+  const u=(t-a.t)/(b.t-a.t),mix=(x,y)=>x+(y-x)*u;
+  Object.assign(result,a.shape);
+  for(const k of scalar)result[k]=mix(a.shape[k]||0,b.shape[k]||0);
+  if(a.shape.points?.length===b.shape.points?.length&&a.shape.points)
+   result.points=a.shape.points.map((p,i)=>p.map((v,j)=>mix(v,b.shape.points[i][j])));
+  return result
+ }
+ function key(mask,local,remove=false){
+  const t=local+(mask.phase||0),out={...mask},frames=(mask.frames||[]).filter(q=>q.t!==t);
+  if(!remove)frames.push({t,shape:structuredClone(shape(mask))});
+  if(frames.length)out.frames=frames.sort((a,b)=>a.t-b.t);
+  else {delete out.frames;delete out.phase}
+  return out
+ }
+ function staticAt(mask,t){
+  const out={...sample(mask,t)};
+  delete out.frames;delete out.phase;
+  return out
+ }
  function create(kind,maskId){
-  const image=kind==='image';
-  return {kind,...(image?{maskId}:{}),x:0,y:0,w:image?100:kind==='ellipse'?45:65,h:image?100:80,
+  const image=kind==='image'||kind==='polygon';
+  return {kind,...(kind==='image'?{maskId}:kind==='polygon'?{points:[]}:{}),x:0,y:0,w:image?100:kind==='ellipse'?45:65,h:image?100:80,
    rot:0,feather:0,invert:false,follow:'clip'}
  }
  const references=doc=>new Set([
@@ -1222,13 +1292,19 @@ const MaskModel=(()=>{
   if(m.kind==='image'?!doc.masks?.some(s=>s.id===m.maskId):m.maskId!==undefined)return false;
   if(!['screen','clip'].includes(m.follow)&&!ids.has(m.follow))return false;
   if(m.offset!==undefined&&(!Number.isSafeInteger(m.offset)||Math.abs(m.offset)>18000||!Number.isInteger(m.follow)))return false;
-  return Object.entries(limits).every(([k,range])=>Number.isFinite(m[k])&&G.clamp(m[k],range)===m[k])&&
-   Object.keys(m).every(k=>Object.hasOwn(limits,k)||['kind','maskId','follow','offset','invert'].includes(k))
+  if(m.frames!==undefined&&(!Array.isArray(m.frames)||!m.frames.length||m.frames.length>512||
+   !m.frames.every((q,i)=>Number.isInteger(q?.t)&&Math.abs(q.t)<=54000&&(!i||q.t>m.frames[i-1].t)&&
+     validShape(q.shape,m.kind)&&Object.keys(q.shape).every(k=>fields.includes(k))&&
+     Object.keys(q).every(k=>k==='t'||k==='shape'))))return false;
+  if(m.phase!==undefined&&(!m.frames||!Number.isInteger(m.phase)||Math.abs(m.phase)>36000))return false;
+  return !!validShape(m,m.kind)&&Object.keys(m).every(k=>fields.includes(k)||
+   ['kind','maskId','follow','offset','invert','frames','phase'].includes(k))
  }
  function check(doc,canMask,isVisual){
   const ids=references(doc);
   for(const c of [...doc.clips,...(doc.parts||[]),...(doc.flashes||[])]){
    if(c.mask===undefined)continue;
+   if(doc.schema!=='rift-ui/0.6-edit'&&(c.mask?.kind==='polygon'||['expand','strokes','region','frames','phase'].some(k=>c.mask?.[k]!==undefined)))return false;
    if(!canMask||!valid(c.mask,doc,ids)||c.lane&&!isVisual(c.lane))return false;
    if(c.markId!==undefined&&(c.mask.kind!=='image'||c.mask.maskId!==c.maskId))return false
   }
@@ -1238,9 +1314,11 @@ const MaskModel=(()=>{
   const m={...mask,follow};delete m.offset;
   return m
  }
- function offset(c,frames){
-  if(!Number.isInteger(c.mask?.follow))return c;
-  const m={...c.mask,offset:G.clamp((c.mask.offset||0)+frames,[-18000,18000])};
+ function offset(c,frames,own=false){
+  if(!c.mask||!c.mask.frames&&(own||!Number.isInteger(c.mask.follow)))return c;
+  const m={...c.mask};
+  if(m.frames)m.phase=G.clamp((m.phase||0)+frames,[-36000,36000]);
+  if(!own&&Number.isInteger(m.follow))m.offset=G.clamp((m.offset||0)+frames,[-18000,18000]);
   return {...c,mask:m}
  }
  // Change references on a draft only. A removed motion returns the mask to its picture.
@@ -1276,7 +1354,7 @@ const MaskModel=(()=>{
   const k=G.clamp(ratio,[1/Math.min(m.w,m.h),400/Math.max(m.w,m.h)]);
   return {...m,w:G.round(m.w*k),h:G.round(m.h*k)}
  }
- return {limits,create,valid,check,references,follows,offset,relink,basis,box,translate,resize}
+ return {limits,create,shape,sample,key,staticAt,validRegion,valid,check,references,follows,offset,relink,basis,box,translate,resize}
 })();
 if(typeof module!=='undefined')module.exports=MaskModel;
 
@@ -1912,8 +1990,8 @@ function cutClip(doc,f,id){
  if(doc.lock.v||doc.clips.length>=120||Tracks.splitIssue(doc,c,local))return false;
  if(!LayerModel.split(doc,c.id,id,f,Tracks.starts(doc).map))return false;
  let r=copy(c);
+ r=LayerModel.masks.offset(r,local,r.mask?.follow===c.id);
  if(r.mask?.follow===c.id)r.mask.follow=id;
- else r=LayerModel.masks.offset(r,local);
  r.id=id;r.d-=local;
  if(c.sourceIn!==undefined)Object.assign(r,SourceTime.offset(c,local,r.d));
  r.keys=sliceKeys(c,local,r.d);
@@ -1972,6 +2050,7 @@ function validate(doc,assets){
  }
  if(!LayerModel.validate(doc,assets))return false;
  function validMedia(c){
+  if(c.inheritMotion!==undefined&&(!LayerModel.supports(doc,4)||!Tracks.isOverlay(c.lane)||!c.pose||typeof c.inheritMotion!=='boolean'))return false;
   if(!LayerModel.validPlacement(doc,c))return false;
   if(!Number.isInteger(c.asset)||c.asset<0||c.asset>=8+assets.length)return false;
   const source=assets[c.asset-8];
@@ -4105,6 +4184,101 @@ const Composite=(()=>{
   layer.globalCompositeOperation='source-over';
   return surface
  }
+ const regions=new WeakMap(),soft=new WeakMap();
+ function regionImage(region){
+  if(regions.has(region))return regions.get(region);
+  const c=new OffscreenCanvas(region.w,region.h),ctx=c.getContext('2d');
+  const data=ctx.createImageData(c.width,c.height);
+  for(let i=0;i<region.runs.length;i+=2){
+   const start=region.runs[i],length=region.runs[i+1];
+   data.data.fill(255,start*4,(start+length)*4)
+  }
+  ctx.putImageData(data,0,0);regions.set(region,c);return c
+ }
+ // Separable sliding extrema for image and brush alpha. Each pixel enters
+ // and leaves the deque at most once per pass regardless of radius.
+ function morphology(ctx,radius){
+  const w=ctx.canvas.width,h=ctx.canvas.height,r=Math.round(Math.abs(radius));
+  if(!r)return;
+  const frame=ctx.getImageData(0,0,w,h),data=frame.data,mid=new Uint8Array(w*h);
+  const queue=new Int32Array(Math.max(w,h)),expand=radius>0;
+  function pass(src,dest,width,height,first){
+   const gap=first?4:w,step=first?4*w:1;
+   for(let j=0;j<height;j++){
+    const offset=j*step+(first?3:0);
+    let head=0,tail=0;
+    for(let i=0;i<width+r;i++){
+     if(head<tail&&queue[head]<i-2*r)head++;
+     if(i<width){
+      const v=src[offset+i*gap];
+      while(head<tail){
+       const prior=src[offset+queue[tail-1]*gap];
+       if(expand?prior>v:prior<v)break;
+       tail--
+      }
+      queue[tail++]=i
+     }
+     if(i>=r){
+      const k=i-r;
+      const val=!expand&&(k<r||i>=width)?0:src[offset+queue[head]*gap];
+      dest[first?j*w+k:(k*w+j)*4+3]=val
+     }
+    }
+   }
+  }
+  pass(data,mid,w,h,true);pass(mid,data,h,w,false);
+  ctx.putImageData(frame,0,0)
+ }
+ function stencil(matte,mask,box,assets,project){
+  const {w,h}=box,scale=matte.canvas.width/1920;
+  matte.save();positionLayer(matte,box);
+  matte.fillStyle=matte.strokeStyle='#fff';
+  const point=([x,y])=>[(x-.5)*w,(y-.5)*h];
+  function path(points){
+   matte.beginPath();matte.moveTo(...point(points[0]));
+   for(let i=1;i<points.length;i++)matte.lineTo(...point(points[i]))
+  }
+  const vector=mask.kind!=='image'&&!mask.strokes?.length&&!mask.region;
+  if(mask.kind==='image'){
+   const a=assets[project.masks.find(m=>m.id===mask.maskId).asset];
+   matte.drawImage(alpha(a.img),-w/2,-h/2,w,h)
+  }else{
+   matte.beginPath();
+   if(mask.kind==='ellipse')matte.ellipse(0,0,w/2,h/2,0,0,Math.PI*2);
+   else if(mask.kind==='polygon'){
+    if(mask.points.length>=3){path(mask.points);matte.closePath()}
+   }else matte.rect(-w/2,-h/2,w,h);
+   matte.fill();
+   if(vector&&mask.expand){
+    matte.save();
+    matte.globalCompositeOperation=mask.expand<0?'destination-out':'source-over';
+    matte.lineWidth=2*Math.abs(mask.expand);matte.lineJoin='round';matte.stroke();
+    matte.restore()
+   }
+  }
+  if(mask.region)matte.drawImage(regionImage(mask.region),-w/2,-h/2,w,h);
+  for(const s of mask.strokes||[]){
+   matte.globalCompositeOperation=s.erase?'destination-out':'source-over';
+   matte.lineJoin=matte.lineCap='round';matte.lineWidth=s.size*w/1920;
+   if(s.points.length===1){
+    matte.beginPath();matte.arc(...point(s.points[0]),matte.lineWidth/2,0,2*Math.PI);matte.fill()
+   }else{path(s.points);matte.stroke()}
+  }
+  matte.restore();
+  if(!vector&&mask.expand)morphology(matte,mask.expand*scale);
+  if(mask.feather){
+   let surface=soft.get(matte);
+   const {width,height}=matte.canvas;
+   if(!surface||surface.width!==width||surface.height!==height){
+    surface=new OffscreenCanvas(width,height);soft.set(matte,surface)
+   }
+   const out=surface.getContext('2d');
+   out.clearRect(0,0,width,height);
+   out.filter='blur('+mask.feather*scale+'px)';
+   out.drawImage(matte.canvas,0,0);out.filter='none';
+   matte.save();matte.resetTransform();matte.clearRect(0,0,width,height);matte.drawImage(surface,0,0);matte.restore()
+  }
+ }
  // A single, reusable layer pair per renderer. Destination-in needs a full-frame
  // transparent mask so that even pixels outside the transformed bounds are cleared.
  const buffers=new WeakMap();
@@ -4125,15 +4299,7 @@ const Composite=(()=>{
   drawPicture(content,img,{...rect,opacity:100});
   for(const {mask,box,background} of masks){
    reset(matte);
-   matte.save();positionLayer(matte,box);
-   if(mask.feather)matte.filter='blur('+mask.feather*w/1920+'px)';
-   if(mask.kind==='image'){
-    const a=assets[project.masks.find(m=>m.id===mask.maskId).asset];
-    matte.drawImage(alpha(a.img),-box.w/2,-box.h/2,box.w,box.h)
-   }else if(mask.kind==='ellipse'){
-    matte.beginPath();matte.ellipse(0,0,box.w/2,box.h/2,0,0,Math.PI*2);matte.fill()
-   }else matte.fillRect(-box.w/2,-box.h/2,box.w,box.h);
-   matte.restore();
+   stencil(matte,mask,box,assets,project);
    content.save();content.resetTransform();
    content.globalCompositeOperation=mask.invert?'destination-out':'destination-in';
    content.drawImage(matte.canvas,0,0);
@@ -4155,7 +4321,7 @@ const Composite=(()=>{
   const asset=project.masks.find(m=>m.id===fx.maskId).asset;
   return masked(ctx,img,assets[asset].img,fx.color)
  }
- return {paint,picture,alpha,get builds(){return builds}}
+ return {paint,picture,stencil,alpha,get builds(){return builds}}
 })();
 
 </script>
@@ -4335,9 +4501,15 @@ function drawPicture(ctx,source,rect){
  ctx.restore()
 }
 
+function overlayBox(project,frame,assets,p,override){
+ const a=assets[p.source.asset];
+ if(!p.source.inheritMotion||project.hide.fx)return Geometry.overlay(a,p.source);
+ const {c,local}=motionAt(project,frame);
+ return Geometry.picture(a,p.source,motionValues(override?.id===c.id?override:c,local))
+}
 function maskBox(project,frame,assets,p,mask,override){
  const main=p.lane==='v',a=assets[p.source.asset];
- const rect=main?mainBox(project,frame,assets,override):Geometry.overlay(a,p.source);
+ const rect=main?mainBox(project,frame,assets,override):overlayBox(project,frame,assets,p,override);
  const base=main?Geometry.picture(a,p.source):rect;
  let movement;
  if(Number.isInteger(mask.follow)&&!project.hide.fx){
@@ -4355,10 +4527,13 @@ function paintLayer(ctx,project,frame,assets,override,p,img,rect,plain=false){
  if(!plain){
   if(p.lane==='v'&&project.flashes?.length&&!project.hide.fx){
    flash=Layers.resolve(project,Tracks.starts(project).map).find(q=>q.start<=frame&&frame<q.start+q.d);
-   if(flash?.mask)effects.push({mask:flash.mask,box:maskBox(project,frame,assets,p,flash.mask,override),background:true});
+   if(flash?.mask){
+    const mask=MaskModel.sample(flash.mask,frame-flash.start);
+    effects.push({mask,box:maskBox(project,frame,assets,p,mask,override),background:true})
+   }
    else if(flash)source=Composite.picture(ctx,project,frame,assets,img)
   }
-  const m=p.source.mask;
+  const m=MaskModel.sample(p.source.mask,frame-p.start);
   if(m)effects.push({mask:m,box:maskBox(project,frame,assets,p,m,override)})
  }
  Composite.paint(ctx,source,rect,effects,assets,project,flash)
@@ -4375,7 +4550,7 @@ function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
  const rotated=!plain&&(
   !project.hide.v&&((mainBox(project,frame,assets,override).rot%90)||main.mask||
     project.flashes?.some(e=>e.mask&&e.clipId===main.id))||
-  overlays.some(p=>p.source.mask||Geometry.overlay(assets[p.source.asset],p.source).rot%90)||
+  overlays.some(p=>p.source.mask||overlayBox(project,frame,assets,p,override).rot%90)||
   titles.some(p=>p.source.titlePose?.rot%90)
  );
  const factor=rotated?2:1;
@@ -4404,7 +4579,7 @@ function drawScene(ctx,project,frame,assets,override,plain,decoded,overlays,titl
  }
  for(const overlay of overlays){
   const asset=assets[overlay.source.asset],img=decoded[overlay.lane]||asset.img;
-  if(img?.width)paintLayer(ctx,project,frame,assets,override,overlay,img,Geometry.overlay(asset,overlay.source))
+  if(img?.width)paintLayer(ctx,project,frame,assets,override,overlay,img,overlayBox(project,frame,assets,overlay,override))
  }
  ctx.restore();
  if(titles.length)drawTitles(ctx,titles)
@@ -5056,7 +5231,7 @@ const EditModel=(()=>{
   const source=p.source,d=p.d+right-left,main=p.lane==='v';
   if(d<(time.frozen(source)?1:3)||d>18000)return error('普通片段至少 3 帧，定格至少 1 帧，最多 18000 帧');
   if(main&&model.span(doc)+d-p.d>18000)return error('工程最长 10 分钟');
-  const next={...doc},clip=p.lane==='fx'||p.lane==='t'||source.mask?.follow===p.id?{...source,d}:layers.masks.offset({...source,d},left);
+  const next={...doc},clip=p.lane==='fx'||p.lane==='t'?{...source,d}:layers.masks.offset({...source,d},left,source.mask?.follow===p.id);
   if(main||T.isMedia(p.lane)){
    const asset=assets[source.asset];
    if(!asset)return error('找不到素材');
@@ -5208,7 +5383,7 @@ const EditModel=(()=>{
   const {source}=p;
   const part={id:T.nextId(doc),lane:added.id,bind:p.lane==='v'?p.id:p.bind,
    start:p.embedded||p.lane==='v'?0:source.start,d:p.d};
-  const fields=kind==='text'?['title','titlePose']:['asset','sourceIn','gain','mask','pose','box','time'];
+  const fields=kind==='text'?['title','titlePose']:['asset','sourceIn','gain','mask','pose','box','time','inheritMotion'];
   for(const key of fields)if(source[key]!==undefined)part[key]=structuredClone(source[key]);
   if(p.lane==='v'){part.pose??={};delete part.gain}
   const next={...added.doc,parts:[...(doc.parts||[]),part]};
@@ -5237,11 +5412,29 @@ const EditModel=(()=>{
    if(!layers.validPlacement(added.doc,part))return error('当前运镜超出单层构图范围，请先减小缩放或位移')
   }else if(p.source.box)part.box=structuredClone(p.source.box);
   else if(p.lane==='v'||p.source.pose)part.pose=structuredClone(p.source.pose||{});
-  if(p.source.mask)part.mask=structuredClone(layers.masks.offset(p.source,local).mask);
+  if(p.source.mask)part.mask=structuredClone(layers.masks.staticAt(layers.masks.offset(p.source,local).mask,0));
   const next={...added.doc,parts:[...(doc.parts||[]),part]};
   return finish(next,part)
  }
- return {item,trim,remap,freeze,add,addText,splitPart,replace,extract,snapTo,duplicate}
+ function isolate(doc,ref,layout,pair=false){
+  const p=item(doc,ref);
+  if(!p?.source.mask||!T.isOverlay(p.lane)&&p.lane!=='v')return error('请先设置画面蒙版');
+  const draft=duplicate(doc,ref,layout);
+  if(draft.error)return draft;
+  const part={...draft.item.source,gain:0};
+  if(p.lane==='v')part.inheritMotion=true;
+  const source={...p.source};
+  if(pair)source.mask={...source.mask,invert:!source.mask.invert};
+  else delete source.mask;
+  const next={...draft.doc};
+  next.parts=next.parts.map(q=>q===draft.item.source?part:q===p.source?source:q);
+  if(p.lane==='v')next.clips=next.clips.map(q=>q===p.source?source:q);
+  if(pair){
+   next.lanes={...next.lanes,names:{...next.lanes.names,[part.lane]:'主体'}};
+  }
+  return finish(next,part)
+ }
+ return {item,trim,remap,freeze,isolate,add,addText,splitPart,replace,extract,snapTo,duplicate}
 })();
 if(typeof module!=='undefined')module.exports=EditModel;
 
@@ -5966,7 +6159,7 @@ const Placement=(()=>{
  function box(project,p,frame){
   if(p.matte)return maskBox(project,frame,pool,p,p.matte);
   if(p.lane==='v')return mainBox(project,frame,pool);
-  if(Tracks.isOverlay(p.lane))return Geometry.overlay(pool[p.source.asset],p.source);
+  if(Tracks.isOverlay(p.lane))return overlayBox(project,frame,pool,p);
   return titleBox(g,p.source)
  }
  function update(project,p,value){
@@ -6070,6 +6263,394 @@ const Placement=(()=>{
 
 </script>
 <script>
+// Interactive segmentation. Learn foreground/background colour mixtures on
+// the current frame and solve a contrast-weighted binary graph cut locally.
+const LocalCut=(()=>{
+ const sq=x=>x*x;
+ function distance(data,a,b){
+  return sq(data[a]-data[b])+sq(data[a+1]-data[b+1])+sq(data[a+2]-data[b+2])
+ }
+ function train(data,indices,k){
+  if(!indices.length)return ()=>32;
+  // Farthest-first seeding followed by hard EM for diagonal Gaussian mixtures.
+  const centroids=[],n=indices.length,nearest=new Float64Array(n).fill(Infinity);
+  const component=new Uint8Array(n);
+  let seed=indices[n>>1];
+  while(centroids.length<k){
+   centroids.push([data[seed],data[seed+1],data[seed+2]]);
+   let max=0,far=seed;
+   for(let j=0;j<n;j++){
+    const d=nearest[j]=Math.min(nearest[j],distance(data,seed,indices[j]));
+    if(d>max){max=d;far=indices[j]}
+   }
+   if(max<160)break;seed=far
+  }
+  let sums;
+  for(let iter=0;iter<6;iter++){
+   sums=centroids.map(()=>new Float64Array(7));
+   for(let j=0;j<n;j++){
+    const i=indices[j];let best=Infinity;
+    for(let b=0;b<centroids.length;b++){
+     const c=centroids[b],v=sq(data[i]-c[0])+sq(data[i+1]-c[1])+sq(data[i+2]-c[2]);
+     if(v<best){best=v;component[j]=b}
+    }
+    const s=sums[component[j]];s[6]++;
+    for(let a=0;a<3;a++){s[a]+=data[i+a];s[a+3]+=sq(data[i+a])}
+   }
+   sums.forEach((s,j)=>{if(s[6])for(let a=0;a<3;a++)centroids[j][a]=s[a]/s[6]})
+  }
+  const models=[];
+  sums.forEach((s,j)=>{
+   if(!s[6])return;
+   const c=centroids[j],inv=[0,1,2].map(a=>.5/(144+Math.max(0,s[a+3]/s[6]-sq(c[a]))));
+   models.push({c,inv,cost:Math.min(1.5,-.22*Math.log(s[6]/n))})
+  });
+  return i=>{
+   let cost=40;
+   for(const {c,inv,cost:base} of models){
+    const v=base+sq(data[i]-c[0])*inv[0]+sq(data[i+1]-c[1])*inv[1]+sq(data[i+2]-c[2])*inv[2];
+    if(v<cost)cost=v
+   }
+   return cost
+  }
+ }
+ // Sparse residual network. Level paths use an explicit stack so a long,
+ // narrow object cannot exhaust the JS call stack.
+ function graph(n){
+  const source=n,sink=n+1,head=new Int32Array(n+2).fill(-1),to=new Int32Array(n*6);
+  const next=new Int32Array(n*6),cap=new Int32Array(n*6);
+  let m=0;
+  function edge(a,b,f,r=0){
+   to[m]=b;next[m]=head[a];head[a]=m;cap[m++]=f;
+   to[m]=a;next[m]=head[b];head[b]=m;cap[m++]=r
+  }
+  const level=new Int32Array(n+2),cur=new Int32Array(n+2),queue=new Int32Array(n+2);
+  function bfs(){
+   level.fill(-1);level[source]=0;queue[0]=source;
+   let end=1;
+   for(let i=0;i<end;i++){
+    const a=queue[i];
+    for(let e=head[a];e>=0;e=next[e]){
+     const b=to[e];
+     if(cap[e]&&level[b]<0){level[b]=level[a]+1;queue[end++]=b}
+    }
+   }
+   return level[sink]>=0
+  }
+  function solve(){
+   const path=new Int32Array(n+2),limit=new Int32Array(n+2);limit[0]=1e8;
+   while(bfs()){
+    cur.set(head);
+    let at=source,d=0;
+    for(;;){
+     if(at===sink){
+      const flow=limit[d];
+      for(let j=0;j<d;j++){cap[path[j]]-=flow;cap[path[j]^1]+=flow}
+      at=source;d=0;continue
+     }
+     let e=cur[at];
+     while(e>=0&&(!cap[e]||level[to[e]]!==level[at]+1))e=next[e];
+     cur[at]=e;
+     if(e<0){
+      if(!d)break;
+      level[at]=-1;at=to[path[--d]^1];continue
+     }
+     path[d]=e;limit[d+1]=Math.min(limit[d],cap[e]);d++;at=to[e]
+    }
+   }
+   return level
+  }
+  return {edge,solve,source,sink}
+ }
+ function fit(data,w,h,points){
+  const n=w*h;
+  if(!Number.isInteger(w)||!Number.isInteger(h)||w<4||h<4||n>262144||data.length!==n*4||!points?.length||points.length>96)throw Error('分割尺寸或点数超限');
+  const seeds=new Int8Array(n),fore=[],back=[],border=[],starts=[];
+  for(const [u,v,positive] of points){
+   if(!(u>=0&&v>=0&&u<=1&&v<=1))throw Error('请在画面范围内选点');
+   const x=Math.min(w-1,Math.floor(w*u)),y=Math.min(h-1,Math.floor(h*v));
+   for(let j=Math.max(0,y-1);j<=Math.min(h-1,y+1);j++)for(let i=Math.max(0,x-1);i<=Math.min(w-1,x+1);i++){
+    if(data[(j*w+i)*4+3]>16)seeds[j*w+i]=positive?1:-1
+   }
+  }
+  for(let i=0;i<n;i++){
+   const x=i%w,y=Math.floor(i/w);
+   if(seeds[i]>0){fore.push(i*4);starts.push(i)}
+   else if(seeds[i]<0)back.push(i*4);
+   else if((x<2||y<2||x>=w-2||y>=h-2)&&data[i*4+3]>16)border.push(i*4)
+  }
+  if(!fore.length)throw Error('先在主体内部添加前景点');
+  const fg=train(data,fore,8),bg=train(data,border,10),exclude=train(data,back,8);
+  // A negative sample constrains its connected colour region. A disconnected
+  // patch of identical colour can still belong to a positive subject.
+  const excluded=new Uint8Array(n),work=new Int32Array(n);
+  let length=0;
+  function grow(i){
+   if(excluded[i]||seeds[i]>0||data[i*4+3]<=16||exclude(i*4)>5)return;
+   excluded[i]=1;work[length++]=i
+  }
+  for(const i of back)grow(i/4);
+  for(let j=0;j<length;j++){
+   const i=work[j],x=i%w;
+   if(x)grow(i-1);if(x+1<w)grow(i+1);if(i>=w)grow(i-w);if(i+w<n)grow(i+w)
+  }
+  const net=graph(n);
+  function pair(i,j){
+   const diff=distance(data,i*4,j*4);
+   const capacity=1+Math.round(115*Math.exp(-diff/850));
+   net.edge(i,j,capacity,capacity)
+  }
+  for(let i=0;i<n;i++){
+   const x=i%w,j=i*4;
+   if(x)pair(i,i-1);if(i>=w)pair(i,i-w);
+   const a=fg(j),b=bg(j),c=excluded[i]?exclude(j):40;
+   // Unknown colours get a small foreground prior only when sufficiently
+   // distinct from the learned border. Negative clicks have their own model.
+   let score=Math.max(-20,Math.min(20,Math.min(b,c)-a-1));
+   if(a>20&&b>12&&c>12)score=1;
+   if(c<1&&a>c+.5)score=-22;
+   if(x===0||x===w-1||i<w||i>=n-w)score-=14;
+   if(data[j+3]<=16)score=-1e5;
+   if(seeds[i])score=seeds[i]*1e5;
+   if(score>0)net.edge(net.source,i,Math.ceil(score*3));
+   else net.edge(i,net.sink,Math.max(1,Math.ceil(-score*3)))
+  }
+  const side=net.solve(),selected=new Uint8Array(n);
+  // Only keep foreground components containing an explicit positive click.
+  const queue=new Int32Array(n);let end=0;
+  function visit(i){
+   if(!selected[i]&&side[i]>=0){selected[i]=1;queue[end++]=i}
+  }
+  starts.forEach(visit);
+  for(let j=0;j<end;j++){
+   const i=queue[j],x=i%w;
+   if(x)visit(i-1);if(x+1<w)visit(i+1);if(i>=w)visit(i-w);if(i+w<n)visit(i+w)
+  }
+  const runs=[];
+  for(let i=0;i<n;){
+   if(!selected[i]){i++;continue}
+   const start=i;while(i<n&&selected[i])i++;
+   runs.push(start,i-start)
+  }
+  return {w,h,runs}
+ }
+ return {fit}
+})();
+if(typeof module!=='undefined')module.exports=LocalCut;
+
+</script>
+<script>
+// Edit an isolated source frame. Guides and tint stay in this temporary canvas.
+const PenUI=(()=>{
+ const width=960,height=540;
+ async function sourceFrame(p,project,frame,assets){
+  const source=new OffscreenCanvas(width,height),ctx=source.getContext('2d',{willReadFrequently:true});
+  const main=p.lane==='v',asset=assets[p.source.asset],slot=main?'main':p.lane;
+  const reader=createFrameReader();
+  try{
+   const img=asset.kind==='video'?(await reader.read([{slot,asset,frame:TimeMap.frame(p.source,frame-p.start,asset)}]))[slot]:asset.img;
+   const box=main?mainBox(project,frame,assets):overlayBox(project,frame,assets,p);
+   ctx.setTransform(.5,0,0,.5,width/2,height/2);
+   drawPicture(ctx,img,{...box,opacity:100});
+   return source
+  }finally{await reader.close()}
+ }
+ function open(p,initial){
+  if(toolPanel.pending||blocked(p.lane))return;
+  stop();
+  if(f<p.start||f>=p.start+p.d)go(p.start);
+  const frame=f,project=doc,assets=pool;
+  const prior=MaskModel.sample(p.source.mask,frame-p.start);
+  let mask=structuredClone(prior&&(initial==='paint'||prior.kind==='polygon'&&initial!=='fore')?prior:MaskModel.create('polygon'));
+  // The held shape can reference the stored first/last key. Detach it from
+  // the timeline before mutating vertex arrays and recording a new key.
+  if(mask.frames)mask.frames=structuredClone(mask.frames);
+  let source,tool=initial,selected=-1,drag,zoom=1,seeds=[],pixels;
+  const past=[],future=[];
+  dialog('主体蒙版 · '+frame+' 帧',
+   '<div class="row pen-bar">'+(mask.kind==='polygon'?'<button id="penMode">钢笔</button><button id="deleteNode">删点</button>':'')+
+    (initial==='fore'?'<button id="foreMode">前景 ＋</button><button id="backMode">背景 −</button>':'')+
+    '<button id="paintMode">涂抹</button><button id="eraseMode">擦除</button>'+
+    '<label>笔径 <input id="brushSize" type="number" min="1" max="640" value="44"> px</label>'+
+    '<button id="penZoom" title="放大后滚动查看细节">1×</button><button id="penUndo">撤销</button><button id="penRedo">重做</button></div>'+
+   '<div id="penView"><canvas id="penCanvas" width="960" height="540" aria-label="轮廓和画笔编辑"></canvas></div>'+
+   '<div class="row pen-foot"><span class="dim" id="penHint">正在读取当前源帧…</span>'+
+    '<button id="penCancel">取消</button><button id="penApply" class="accent" disabled>应用蒙版</button></div>');
+  const el=$('penCanvas'),ctx=el.getContext('2d'),matte=new OffscreenCanvas(width,height).getContext('2d',{willReadFrequently:true});
+  const box=maskBox(project,frame,assets,p,mask);
+  const penPoint=([u,v])=>{
+   const pt=Geometry.point(box,(u-.5)*box.w,(v-.5)*box.h);
+   return [width/2+pt.x/2,height/2+pt.y/2]
+  };
+  const maskPoint=([x,y])=>{
+   const v=Geometry.local(box,x*2-960,y*2-540);
+   return [v.x/box.w+.5,v.y/box.h+.5].map(n=>clamp(Math.round(n*1e5)/1e5,-8,9))
+  };
+  function local(e){
+   const b=el.getBoundingClientRect();
+   return [(e.clientX-b.left)*width/b.width,(e.clientY-b.top)*height/b.height]
+  }
+  function draw(){
+   if(!source||!el.isConnected)return;
+   ctx.fillStyle='#0d0f15';ctx.fillRect(0,0,width,height);ctx.drawImage(source,0,0);
+   matte.resetTransform();matte.clearRect(0,0,width,height);
+   matte.setTransform(.5,0,0,.5,width/2,height/2);
+   Composite.stencil(matte,mask,box,assets,project);
+   matte.save();matte.resetTransform();matte.globalCompositeOperation=mask.invert?'source-out':'source-in';
+   matte.fillStyle='#40ffcd';matte.fillRect(0,0,width,height);matte.restore();
+   ctx.globalAlpha=.32;ctx.drawImage(matte.canvas,0,0);ctx.globalAlpha=1;
+   if(tool==='pen'&&mask.points?.length){
+    const points=mask.points.map(penPoint);
+    ctx.beginPath();ctx.moveTo(...points[0]);points.slice(1).forEach(p=>ctx.lineTo(...p));ctx.closePath();
+    ctx.strokeStyle='#7bffde';ctx.lineWidth=1.6/zoom;ctx.stroke();
+    for(const [i,p] of points.entries()){
+     ctx.beginPath();ctx.arc(...p,(i===selected?6:4.5)/zoom,0,Math.PI*2);
+     ctx.fillStyle=i===selected?'#ff8b74':'#78ffe1';ctx.fill();ctx.strokeStyle='#101418';ctx.stroke()
+    }
+   }
+   if(tool==='fore'||tool==='back')for(const [x,y,fg] of seeds){
+    const pos=penPoint([x,y]);
+    ctx.fillStyle=fg?'#5affcc':'#ff735f';ctx.strokeStyle='#101115';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(...pos,7,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#11151b';ctx.font='bold 14px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(fg?'+':'−',...pos)
+   }
+   for(const id of ['pen','paint','erase','fore','back'])if($(id+'Mode'))on($(id+'Mode'),tool===id);
+   if($('deleteNode'))$('deleteNode').disabled=selected<0;
+   $('penUndo').disabled=!past.length;$('penRedo').disabled=!future.length;
+   $('penApply').disabled=!MaskModel.valid(mask,project,MaskModel.references(project));
+   set('penHint',tool==='fore'||tool==='back'?'本机颜色模型与图割 · 点主体内不同颜色，背景点排除误选。可继续用画笔修正。':tool==='pen'?(mask.points?.length||0)+' 点 · 点空白加点，点边插点，拖动移点，右键删点。':'绿色为保留区，拖动画笔修正，松手后可撤销。')
+  }
+  function predict(point){
+   const w=Math.min(512,Math.max(16,Math.round(512*box.w/Math.max(box.w,box.h))));
+   const h=Math.min(512,Math.max(16,Math.round(512*box.h/Math.max(box.w,box.h))));
+   if(!pixels){
+    const src=source.getContext('2d').getImageData(0,0,width,height).data;
+    pixels=new Uint8ClampedArray(w*h*4);
+    const origin=penPoint([0,0]),ex=penPoint([1,0]),ey=penPoint([0,1]);
+    for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+     const x=(i+.5)/w,y=(j+.5)/h;
+     const sx=Math.floor(origin[0]+(ex[0]-origin[0])*x+(ey[0]-origin[0])*y);
+     const sy=Math.floor(origin[1]+(ex[1]-origin[1])*x+(ey[1]-origin[1])*y);
+     if(sx<0||sy<0||sx>=width||sy>=height)continue;
+     const k=(sy*width+sx)*4;
+     pixels.set(src.subarray(k,k+4),(j*w+i)*4)
+    }
+   }
+   const next=seeds.concat([[...point,tool==='fore']]);
+   const region=LocalCut.fit(pixels,w,h,next);
+   if(!region.runs.length)throw Error('未找到主体，请换一个前景点');
+   mask.region=region;seeds=next
+  }
+  function record(before,oldSeeds=seeds){
+   if(JSON.stringify(before)===JSON.stringify(mask))return;
+   past.push({mask:before,seeds:oldSeeds});if(past.length>40)past.shift();future.length=0
+  }
+  function undo(from,to){
+   if(drag||!from.length)return;
+   to.push({mask,seeds});({mask,seeds}=from.pop());selected=-1;draw()
+  }
+  function remove(){
+   if(selected<0||drag)return;
+   if(mask.frames&&mask.points.length<=3)return tell('形状动画至少保留三个点');
+   const before=structuredClone(mask),n=mask.points.length;
+   for(const q of mask.frames||[])if(q.shape.points?.length===n)q.shape.points.splice(selected,1);
+   mask.points.splice(selected,1);selected=-1;record(before);draw()
+  }
+  function nearest(x,y){
+   return (mask.points||[]).map((p,i)=>{
+    const [a,b]=penPoint(p);return {i,d:Math.hypot(x-a,y-b)}
+   }).filter(v=>v.d<=10/zoom).sort((a,b)=>a.d-b.d)[0]?.i??-1
+  }
+  function insert(x,y,point){
+   const n=mask.points.length;
+   if(n>=1024)return -1;
+   let index=n,distance=7/zoom,ratio=.5;
+   if(n>=3)for(let i=0;i<n;i++){
+    const [ax,ay]=penPoint(mask.points[i]),[bx,by]=penPoint(mask.points[(i+1)%n]);
+    const dx=bx-ax,dy=by-ay,u=clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1),0,1);
+    const d=Math.hypot(x-ax-dx*u,y-ay-dy*u);
+    if(d<distance){index=i+1;distance=d;ratio=u}
+   }
+   for(const q of mask.frames||[]){
+    const pts=q.shape.points;
+    if(!n||pts?.length!==n)continue;
+    const a=pts[index-1],b=pts[index%n];
+    pts.splice(index,0,a.map((v,k)=>v+(b[k]-v)*ratio))
+   }
+   mask.points.splice(index,0,point);return index
+  }
+  el.oncontextmenu=e=>{
+   e.preventDefault();if(tool!=='pen')return;
+   selected=nearest(...local(e));remove()
+  };
+  el.onpointerdown=e=>{
+   if(!source||drag||e.button!==0)return;
+   const pos=local(e),point=maskPoint(pos);
+   const before=structuredClone(mask);
+   if(tool==='fore'||tool==='back'){
+    const oldSeeds=seeds;
+    try{predict(point);record(before,oldSeeds);draw()}
+    catch(err){set('penHint',err.message+'。仍可改用钢笔或画笔。')}
+    return
+   }
+   if(tool==='pen'){
+    selected=nearest(...pos);
+    if(selected<0)selected=insert(...pos,point);
+    if(selected<0)return tell('单个轮廓最多 1024 点')
+   }else{
+    if(mask.strokes?.length>=512)return tell('画笔已达 512 笔');
+    const size=$('brushSize').valueAsNumber;
+    if(!(size>=1&&size<=640))return tell('笔径范围 1 到 640 像素');
+    (mask.strokes??=[]).push({size,erase:tool==='erase',points:[point]})
+   }
+   drag={id:e.pointerId,before};el.setPointerCapture(e.pointerId);draw()
+  };
+  el.onpointermove=e=>{
+   if(!drag||e.pointerId!==drag.id)return;
+   const pt=maskPoint(local(e));
+   if(tool==='pen')mask.points[selected]=pt;
+   else{
+    const points=mask.strokes.at(-1).points;
+    if(points.length>=4096)return;
+    const last=points.at(-1);
+    if(Math.hypot((last[0]-pt[0])*box.w,(last[1]-pt[1])*box.h)<1)return;
+    points.push(pt)
+   }
+   draw()
+  };
+  el.onpointerup=e=>{
+   if(!drag||e.pointerId!==drag.id)return;
+   record(drag.before);drag=null;draw()
+  };
+  el.onpointercancel=el.onlostpointercapture=()=>{
+   if(!drag)return;
+   mask=drag.before;drag=null;selected=-1;draw()
+  };
+  for(const id of ['pen','paint','erase','fore','back'])if($(id+'Mode'))click(id+'Mode',()=>{tool=id;selected=-1;draw()});
+  if($('deleteNode'))click('deleteNode',remove);
+  click('penZoom',()=>{
+   zoom=zoom===1?2:zoom===2?4:1;el.style.width=zoom*100+'%';set('penZoom',zoom+'×');draw()
+  });
+  click('penUndo',()=>undo(past,future));click('penRedo',()=>undo(future,past));
+  click('penCancel',closeDlg);
+  click('penApply',()=>{
+   if(drag||!source||project!==doc||frame!==f)return;
+   closeDlg();
+   if(MaskUI.choose(p)){
+    if(!MaskUI.commit({...p,matte:prior},mask))MaskUI.open(p);
+    $('inspector').scrollTop=0
+   }
+  });
+  sourceFrame(p,project,frame,assets).then(img=>{
+   if(!el.isConnected||$('shade').hidden)return;
+   source=img;draw()
+  }).catch(()=>{if(el.isConnected)set('penHint','无法读取这帧，请换一个位置重试')})
+ }
+ return {open}
+})();
+
+</script>
+<script>
 // The mask editor owns only an ID. Each change resolves the current picture again.
 const MaskUI=(()=>{
  let target=null;
@@ -6079,8 +6660,9 @@ const MaskUI=(()=>{
   if(!same(target,p))return;
   const flash=target.markId&&doc.flashes?.find(e=>e.markId===target.markId&&e.clipId===p.id);
   if(target.markId&&!flash)return;
-  const matte=flash?flash.mask||MaskModel.create('image',flash.maskId):p.source.mask;
-  if(matte)return {...p,matte,flash}
+  const sourceMask=flash?flash.mask||MaskModel.create('image',flash.maskId):p.source.mask;
+  const matte=MaskModel.sample(sourceMask,f-p.start);
+  if(matte)return {...p,matte,sourceMask,flash}
  }
  function active(){
   if(!target||mode!=='edit'||panel!=='controls')return;
@@ -6092,15 +6674,20 @@ const MaskUI=(()=>{
  function update(project,p,mask){
   const key=p.flash?'flashes':p.lane==='v'?'clips':'parts';
   const base=p.flash||p.source,next={...base};
-  if(mask)next.mask=mask;
+  if(mask)next.mask=autokey(p,mask);
   else delete next.mask;
   return {...project,schema:Layers.version,[key]:project[key].map(c=>c===base?next:c)}
+ }
+ function autokey(p,mask){
+  if(mask?.frames&&p.matte&&JSON.stringify(MaskModel.shape(mask))!==JSON.stringify(MaskModel.shape(p.matte)))
+   return MaskModel.key(mask,f-p.start);
+  return mask
  }
  function commit(p,mask){
   if(!p||toolPanel.pending||blocked(p.lane,...(p.flash?['fx']:[])))return false;
   const current=EditModel.item(doc,p);
   if(current?.source!==p.source||p.flash&&!doc.flashes.includes(p.flash))return false;
-  if(mask&&!MaskModel.valid(mask,doc,MaskModel.references(doc)))return false;
+  if(mask&&!MaskModel.valid(autokey(p,mask),doc,MaskModel.references(doc))){tell('请检查蒙版点数、图形与关键帧范围');return false}
   if(JSON.stringify(mask||null)===JSON.stringify((p.flash||p.source).mask||null)){paint();return false}
   if(!mask)reset();
   return mutate(()=>{doc=update(doc,p,mask)},p.lane)
@@ -6147,7 +6734,8 @@ const MaskUI=(()=>{
    '<button id="maskImage" title="导入灰度图">'+ico('ImagePlus')+'灰度图</button></div>'+
    '<input type="file" id="imageMaskFile" hidden accept="image/png,image/webp,image/jpeg">'+
    (images?'<select id="maskSource" aria-label="已有灰度蒙版"><option value="">选用已有灰度图…</option>'+images+'</select>':'');
-  if(!mask)return head+shapes+chips+'</div>';
+  const extra='<div class="row mask-shapes pen-row"><button id="maskPen">钢笔多边形</button><button id="maskBrush">画笔</button><button id="maskReuse">复用</button></div><div class="row mask-shapes pen-row"><button id="maskSmart" title="离线拟合颜色模型与图割，适合边缘清楚的物体">本机点选主体</button></div>';
+  if(!mask)return head+shapes+extra+chips+'</div>';
   const options=Tracks.items(doc,false).filter(q=>q.lane==='fx').sort((a,b)=>a.start-b.start)
    .map(q=>'<option value="'+q.id+'">运镜 · '+q.start+' 帧 · '+esc(q.source.fx||'自定义')+'</option>').join('');
   function number(k,label,unit=''){
@@ -6160,10 +6748,16 @@ const MaskUI=(()=>{
    return '<div class="param"><label for="mask-'+k+'">'+label+'</label>'+
     '<input type="range" class="fill" id="mask-'+k+'" min="'+min+'" max="'+max+'" step=".1">'+number(k,label,unit)+'</div>'
   }
-  return head+(edit.flash?'':shapes)+
+  const time=f-p.start+(mask.phase||0),keyed=mask.frames?.some(k=>k.t===time);
+  const keys='<div class="row shape-keys"><button class="subbtn" id="shapeKey">'+ico('Diamond')+(keyed?'删除形状帧':'记录形状')+'</button>'+
+   '<select id="shapeJump" aria-label="形状关键帧"><option value="">'+(mask.frames?.length||0)+' 个形状帧</option>'+
+   (mask.frames||[]).map(k=>k.t-(mask.phase||0)).filter(t=>t>=0&&t<p.d).map(t=>'<option value="'+t+'">片内 '+t+' 帧</option>').join('')+'</select></div>';
+  return head+(edit.flash?'':shapes+extra+keys+
+    '<div class="row split-actions isolate"><button id="extractSubject" class="subbtn" title="恢复原画面，将选区复制到独立透明画面轨">提取主体</button>'+
+    '<button id="separateSubject" class="subbtn" title="原层改用反选蒙版">主体与背景分层</button></div>')+
    '<label class="row follow-mask">'+ico('Link2')+'跟随<select id="maskFollow"><option value="clip">所在画面</option><option value="screen">固定在画布</option>'+options+'</select></label>'+
    '<div class="param"><label>位置 %</label><div class="kv">'+number('x','水平位置')+number('y','垂直位置')+'</div></div>'+
-   slider('w','宽度','%')+slider('h','高度','%')+slider('rot','旋转','°')+slider('feather','羽化','px')+
+   slider('w','宽度','%')+slider('h','高度','%')+slider('rot','旋转','°')+slider('expand','扩缩','px')+slider('feather','羽化','px')+
    '<div class="row pose-actions"><button id="maskInvert">反选</button><button id="maskCenter">居中</button><button id="maskReset">重置</button>'+
    (edit.flash?'':'<button id="maskRemove">移除</button>')+'</div>'+
    '<p>'+(Number.isInteger(mask.follow)?'从这段画面的开头同步运镜，结束后保持最后一帧。':'拖动预览改变位置，拉角缩放。选择运镜，或拖时间轴上的黄色圆点连接运镜。')+'</p></div>'
@@ -6172,7 +6766,7 @@ const MaskUI=(()=>{
   if(!$('maskFollow'))return;
   $('maskFollow').value=value.follow;
   for(const k of Object.keys(MaskModel.limits)){
-   const v=value[k],range=$('mask-'+k),num=$('maskValue-'+k);
+   const v=value[k]??0,range=$('mask-'+k),num=$('maskValue-'+k);
    if(range){range.value=v;rangePaint(range)}
    if(document.activeElement!==num)num.value=v
   }
@@ -6192,10 +6786,14 @@ const MaskUI=(()=>{
    if(old?.kind===kind&&id===old.maskId)return open(p);
    if(!choose(p))return;
    const value=MaskModel.create(kind,id);
-   if(old){Object.assign(value,old,{kind});if(id)value.maskId=id;else delete value.maskId}
+   if(old&&old.kind!=='polygon'){Object.assign(value,old,{kind});if(id)value.maskId=id;else delete value.maskId}
    commit(p,value);$('inspector').scrollTop=0
   }
   if(!edit?.flash){
+   click('maskSmart',()=>PenUI.open(edit||p,'fore'));
+   click('maskPen',()=>PenUI.open(edit||p,'pen'));
+   click('maskBrush',()=>PenUI.open(edit||p,'paint'));
+   click('maskReuse',()=>reuse(edit||p));
    click('maskEllipse',()=>add('ellipse'));click('maskRect',()=>add('rect'));
    click('maskImage',()=>$('imageMaskFile').click());
    $('imageMaskFile').onchange=e=>{
@@ -6210,10 +6808,29 @@ const MaskUI=(()=>{
     on($(id),(mask||p.source.mask)?.kind===k)
   }
   if(!mask)return;
+  if(!edit.flash){
+   click('shapeKey',()=>{
+    const local=f-p.start,keyed=mask.frames?.some(k=>k.t===local+(mask.phase||0));
+    commit(edit,MaskModel.key(mask,local,keyed))
+   });
+   $('shapeJump').onchange=e=>{if(e.target.value!=='')go(p.start+Number(e.target.value))};
+   for(const [id,pair] of [['extractSubject',false],['separateSubject',true]])click(id,()=>{
+    if(blocked(p.lane)||toolPanel.pending)return;
+    const result=EditModel.isolate(doc,p,LaneUI.layout(),pair);
+    if(result.error)return tell(result.error);
+    if(mutate(()=>{reset();doc=result.doc;trackUI.selection=result.item},p.lane)){
+     LaneUI.reveal(result.item.lane);canvasUI.show(true);tell(pair?'主体与反选背景已分层':'已创建透明主体层')
+    }
+   })
+  }
   const apply=patch=>commit(edit,{...mask,...patch});
   click('maskInvert',()=>apply({invert:!mask.invert}));
   click('maskCenter',()=>apply({x:0,y:0}));
-  click('maskReset',()=>commit(edit,MaskModel.create(mask.kind,mask.maskId)));
+  click('maskReset',()=>{
+   const value=MaskModel.create(mask.kind,mask.maskId);
+   if(mask.kind==='polygon')Object.assign(value,{points:mask.points,strokes:mask.strokes,region:mask.region});
+   commit(edit,value)
+  });
   if($('maskRemove'))click('maskRemove',remove);
   $('maskFollow').onchange=e=>{
    const v=e.target.value;
@@ -6223,7 +6840,7 @@ const MaskUI=(()=>{
   for(const k of Object.keys(MaskModel.limits)){
    for(const field of [$('mask-'+k),$('maskValue-'+k)].filter(Boolean)){
     const valid=()=>Number.isFinite(field.valueAsNumber)&&field.validity.valid;
-    const discard=()=>{field.value=mask[k];sync(edit,mask);paint();fit()};
+    const discard=()=>{field.value=mask[k]??0;sync(edit,mask);paint();fit()};
     field.onfocus=()=>stop();
     field.oninput=()=>{
      if(blocked(p.lane)||!valid())return;
@@ -6241,7 +6858,16 @@ const MaskUI=(()=>{
    }
   }
  }
- return {block,bind,active,editing,update,commit,open,close,reset,remove,sync}
+ function reuse(p){
+  const sources=[...doc.clips,...(doc.parts||[])].filter(q=>q.mask&&q!==p.source);
+  if(!sources.length)return tell('还没有其他画面蒙版');
+  dialog('复用蒙版','<p>复制其他图层的轮廓、笔触、形状帧与跟随设置。两层可以独立修改。</p>'+
+   sources.map((q,i)=>entry('reuseMask'+i,'Blend',esc(LaneUI.label(q.lane||'v')+' · '+pool[q.asset].name+' · '+EditModel.item(doc,{lane:q.lane||'v',id:q.id}).start+' 帧'))).join(''));
+  sources.forEach((q,i)=>click('reuseMask'+i,()=>{
+   closeDlg();if(!choose(p))return;commit({...p,matte:null},structuredClone(q.mask))
+  }))
+ }
+ return {choose,block,bind,active,editing,update,commit,open,close,reset,remove,sync}
 })();
 
 </script>
@@ -7012,6 +7638,7 @@ function closeDlg(){
  if(mediaJob){mediaJob.abort();return}
  closeMediaPreview();
  if(movieJob){movieJob.abort();return}
+ if($('penView'))$('dialog').replaceChildren();
  toggle('shade',false);
  main.inert=false;canvasUI.refresh()
 }
@@ -7272,6 +7899,7 @@ function go(frame){
   keySelection=null;buttons();inspect();assetState();highlight()
  }else if(oldVideo!==picture().c.id){buttons();if(panel==='controls'||$('subjectMark'))inspect();assetState();highlight()}
  if($('caption') && document.activeElement!==$('caption'))$('caption').value=titleAt(doc,f,$('titleLane')?.value);
+ if(!playing&&MaskUI.active()?.matte.frames)inspect();
  updateTime();paint();syncParams();if(!playing&&$('graph'))graph()
 }
 $('jumpFrame').onfocus=()=>stop();

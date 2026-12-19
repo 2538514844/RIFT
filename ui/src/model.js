@@ -60,8 +60,8 @@ function cutClip(doc,f,id){
  if(doc.lock.v||doc.clips.length>=120||Tracks.splitIssue(doc,c,local))return false;
  if(!LayerModel.split(doc,c.id,id,f,Tracks.starts(doc).map))return false;
  let r=copy(c);
+ r=LayerModel.masks.offset(r,local,r.mask?.follow===c.id);
  if(r.mask?.follow===c.id)r.mask.follow=id;
- else r=LayerModel.masks.offset(r,local);
  r.id=id;r.d-=local;
  if(c.sourceIn!==undefined)Object.assign(r,SourceTime.offset(c,local,r.d));
  r.keys=sliceKeys(c,local,r.d);
@@ -120,6 +120,7 @@ function validate(doc,assets){
  }
  if(!LayerModel.validate(doc,assets))return false;
  function validMedia(c){
+  if(c.inheritMotion!==undefined&&(!LayerModel.supports(doc,4)||!Tracks.isOverlay(c.lane)||!c.pose||typeof c.inheritMotion!=='boolean'))return false;
   if(!LayerModel.validPlacement(doc,c))return false;
   if(!Number.isInteger(c.asset)||c.asset<0||c.asset>=8+assets.length)return false;
   const source=assets[c.asset-8];
