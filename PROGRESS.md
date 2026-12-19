@@ -6,6 +6,12 @@
 
 用户确认本轮验收到 v0.6.4。已将原 0.6.x 八项计划补入 [路线图](./RIFT-Next.md)，可复现条件见 [验收清单](./TESTING.md)。先完成画质与变换、蒙版连线、多轨与时间轴缩放，再做 0.6.0 至 0.6.4 的基座与工具验收。AI 工具生成从 0.6.5 单独开始。下方各版记录以实测为准。
 
+## v0.6.2 统一工具能力、参数、控件与预设校验
+
+新增 tool-spec.js 和 tests/tool-spec 两组测试，调整 tool-engine、keyframes、layers、tools、layers-ui、toolbox、检查器与离线版。属性范围沿用工程定义，时长沿用背景模型。按动作匹配参数 ID，控件显示相应单位和开关。预设和执行复用同一数值检查。更新 README、ARCHITECTURE、TOOL-API、TOOL-DEVELOPMENT 与 TESTING。
+
+node build.mjs、node tests/check-tool.cjs examples/gentle.rift-tool.json、node --test tests/*.test.cjs 通过，65 项单元。启用 RIFT_FFMPEG 执行 node --test --test-concurrency=3 tests/tool*.e2e.cjs tests/layers.e2e.cjs tests/editor.e2e.cjs，Chrome 与 Edge 各 5 项断网通过。实测 10% 和 90% 横移，错误步长 51% 不保留草稿，背景时长改用 1、3 至 15 帧后拒绝 4。未在本版跑完整十分钟输出。回退 v0.6.1，接下来做组合与嵌套。
+
 ## v0.6.1 工具开发规范、工作规则与离线示例验收
 
 新增 TOOL-DEVELOPMENT.md、HANDOFF.md、examples/soft-zoom.rift-tool.json、tests/check-tool.cjs 和两份 tool-guide 测试。更新 AGENTS、README、TESTING、TOOL-API 和离线版。规范覆盖最小变更、参数、权限、失效、测试、交付与回退。交接记录本轮截至 0.6.4 的范围及未完成项。

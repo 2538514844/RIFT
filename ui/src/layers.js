@@ -10,6 +10,7 @@ const Layers=(()=>{
  const fields=geometry.pipLimits;
  const box=c=>geometry.pose(c,'ov');
  const id=n=>Number.isSafeInteger(n)&&n>0&&n<=1e9;
+ const maxDuration=300;
  const validColor=s=>typeof s==='string'&&/^#[a-f0-9]{6}$/i.test(s);
  function validBox(c){
   return c.box===undefined||lanes.isOverlay(c.lane)&&geometry.valid(c.box,'ov')
@@ -69,7 +70,7 @@ const Layers=(()=>{
   }
   if(doc.flashes===undefined)return true;
   return Array.isArray(doc.flashes)&&doc.flashes.length<=480&&
-   doc.flashes.every(e=>id(e?.clipId)&&id(e.markId)&&ids.has(e.maskId)&&validColor(e.color)&&Number.isInteger(e.d)&&e.d>=1&&e.d<=300)
+   doc.flashes.every(e=>id(e?.clipId)&&id(e.markId)&&ids.has(e.maskId)&&validColor(e.color)&&Number.isInteger(e.d)&&e.d>=1&&e.d<=maxDuration)
  }
  function preview(doc,refs,d,color,starts){
   if(doc.lock.v||doc.lock.fx)return {error:'请解锁画面和运镜轨'};
@@ -77,7 +78,7 @@ const Layers=(()=>{
   if(!doc.clips.some(c=>c.id===clipId))return {error:'请选择目标画面'};
   if(!id(markId)||!doc.marks.some(m=>m.uid===markId))return {error:'请先按 D 标记一帧'};
   if(!id(maskId)||!doc.masks?.some(m=>m.id===maskId))return {error:'请先选择灰度蒙版'};
-  if(!validColor(color)||!Number.isInteger(d)||d<1||d>300)return {error:'请检查闪色参数'};
+  if(!validColor(color)||!Number.isInteger(d)||d<1||d>maxDuration)return {error:'请检查闪色参数'};
   const effect={clipId,markId,maskId,d,color};
   const old=doc.flashes?.find(e=>e.markId===markId);
   if(old?.mask)effect.mask=old.maskId===maskId?old.mask:{...old.mask,maskId};
@@ -100,6 +101,6 @@ const Layers=(()=>{
   doc.flashes=doc.flashes.map((e,i)=>e.clipId===left&&effects[i].start>=frame?{...e,clipId:right}:e);
   return true
  }
- return {version,supports,masks,modern,mediaSchema,validPlacement,fields,box,validBox,validColor,markerId,register,resolve,conflict,validate,preview,removeMark,split}
+ return {version,maxDuration,supports,masks,modern,mediaSchema,validPlacement,fields,box,validBox,validColor,markerId,register,resolve,conflict,validate,preview,removeMark,split}
 })();
 if(typeof module!=='undefined')module.exports=Layers;

@@ -1,11 +1,11 @@
 // Shared host controls for registered and imported tools.
 function createToolPanel(host) {
- const axes={x:'横移',scale:'缩放'};
+ const axes=Object.fromEntries(ToolSpec.curves.map(k=>[k,ToolSpec.axes[k].name]));
  const available=t=>t.id!=='background-flash'||host.hasMedia();
  const box=createToolbox({choose,readValues:()=>values,loadValues,available});
  let tool=box.first(), values=tool?RiftTools.defaults(tool):{}, gesture=null, pending=null;
  let invalidRange=false,subject=null;
- let commands,keys,storageKey,showPresets;
+ let commands,keys,storageKey,showPresets,controls;
  const moving=()=>tool.action.type==='move';
  const anchored=()=>tool.selection==='playhead';
  function choose(next) {
@@ -17,7 +17,7 @@ function createToolPanel(host) {
   host.remount();
  }
  function setupKeys() {
-  const p=tool.parameters.find(p=>p.id===tool.action.offset);
+  const p=controls.find(p=>p.slot==='offset');
   const quick=moving() && p.min<=-1 && p.max>=1 && p.step===1;
   commands=quick?[
    {id:'earlier',label:'提前 1 帧',delta:-1,key:'['},
@@ -101,10 +101,9 @@ function createToolPanel(host) {
   const id='param-'+p.id;
   const label='<label for="'+id+'">'+esc(p.label)+'</label>';
   if (p.type==='boolean') return '<div class="tool-switch"><input type="checkbox" id="'+id+'">'+label+'</div>';
-  const a=tool.action;
-  const unit=p.id===a.offset?'帧':p.id===a.center && a.axis==='x'?'px':'%';
+  const {unit}=p;
   const {c}=host.read();
-  const span=p.id===a.offset && p.step===1 && p.min<0 && p.max>0?c.d-1:null;
+  const span=p.slot==='offset' && p.step===1 && p.min<0 && p.max>0?c.d-1:null;
   const attrs=' min="'+(span?Math.max(-span,p.min):p.min)+'" max="'+(span?Math.min(span,p.max):p.max)+'" step="'+p.step+'"';
   return '<div class="tool-param">'+label+'<input type="range" id="'+id+'"'+attrs+'>'+
    '<div class="field"><input aria-label="'+esc(p.label)+'数值" id="value-'+p.id+'" type="number"'+attrs+'>'+unit+'</div></div>';
@@ -124,6 +123,7 @@ function createToolPanel(host) {
    box.mount(null);
    return;
   }
+  controls=RiftTools.controls(tool);
   setupKeys();
   if(tool.selection==='subject'){
    subject=createSubjectPanel(host,body,header,tool,{get:()=>values,set:v=>values=v});
@@ -132,7 +132,7 @@ function createToolPanel(host) {
   const allowedAxes=RiftTools.axesOf(tool);
   if (selection?.clipId!==c.id) host.select(initialRange(c,local));
   const field=(id,label)=>'<label>'+label+'<input type="number" min="0" max="'+(c.d-1)+'" step="1" id="'+id+'"></label>';
-  const fields=tool.parameters.map(parameter).join('');
+  const fields=controls.map(parameter).join('');
   const quick=commands.filter(cmd=>cmd.delta);
   const hint=anchored()?'按播放头位置插入 '+tool.action.points.length+' 个点。已有点不会被覆盖。':
    moving()?'拖刻度框选，拖框内移动，Esc 取消。':'虚线表示原曲线，Esc 取消预览。';
@@ -167,7 +167,7 @@ function createToolPanel(host) {
   click('resetTool',()=>{showPresets();loadValues(null)});
   click('previewTool',()=>pending?discard():preview());
   click('applyTool',apply);
-  for (const p of tool.parameters) {
+  for (const p of controls) {
    const input=$('param-'+p.id), num=$('value-'+p.id);
    input.oninput=()=>edit(p,num?input.valueAsNumber:input.checked);
    if (num) {
@@ -199,19 +199,18 @@ function createToolPanel(host) {
   syncFields();refresh();syncTime();
  }
  function syncFields() {
-  for (const p of tool.parameters) {
+  for (const p of controls) {
    const input=$('param-'+p.id), num=$('value-'+p.id);
    if (!num) {input.checked=values[p.id]; continue}
    input.value=values[p.id];rangePaint(input);
    if (num!==document.activeElement) num.value=values[p.id];
-   if (p.id===tool.action.center) num.parentElement.parentElement.hidden=!values[tool.action.useCenter];
+   if (p.when) num.parentElement.parentElement.hidden=!values[p.when];
   }
  }
  function edit(p,v) {
   values[p.id]=v;
-  if (p.id===tool.action.useCenter && !v) {
-   const center=tool.parameters.find(item=>item.id===tool.action.center);
-   if (!$('value-'+center.id).validity.valid || !Number.isFinite(values[center.id])) values[center.id]=center.default;
+  if (!v) for (const other of controls) {
+   if (other.when===p.id && !ToolSpec.valueOK(other,values[other.id])) values[other.id]=other.default;
   }
   $('presetList').value='';
   syncFields();
@@ -290,7 +289,7 @@ function createToolPanel(host) {
    set('moveStatus','已插入 '+result.count+' 个点 · 移动播放头可再次插入');
    $('moveStatus').classList.remove('warning');
   }
-  else if (!moving() && !anchored()) set('moveStatus','已应用 · 峰值 '+Number(result.after.toFixed(2))+(tool.action.axis==='x'?' px':' %'));
+  else if (!moving() && !anchored()) set('moveStatus','已应用 · 峰值 '+Number(result.after.toFixed(2))+(' '+ToolSpec.axes[tool.action.axis].unit));
   tell('已应用 '+result.count+' 个关键帧 · Ctrl+Z 撤销');
  }
  function status(message,invalid) {
@@ -319,7 +318,7 @@ function createToolPanel(host) {
   const action=delta ? (delta<0?'提前 ':'延后 ')+Math.abs(delta)+' 帧 · ' : '';
   const metric=n=>Number(n.toFixed(2));
   const summary=moving()?action+'已选 '+info.count+' 个点':anchored()?'插入 '+info.count+' 个点':
-   '峰值 '+metric(info.before||0)+' → '+metric(info.after||0)+(tool.action.axis==='x'?' px':' %');
+   '峰值 '+metric(info.before||0)+' → '+metric(info.after||0)+(' '+ToolSpec.axes[tool.action.axis].unit);
   status(info.error||summary,info.error);
   set('previewTool',pending?'取消预览':'预览');
   on($('previewTool'),pending);

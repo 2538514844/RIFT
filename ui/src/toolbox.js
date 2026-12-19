@@ -12,12 +12,7 @@ function createToolbox({choose,readValues,loadValues,available}) {
   catalog.set(t.id,t);
  }
  function addPreset(p) {
-  if (!p || p.schema!=='rift-preset/1' || Object.keys(p).length!==4 ||
-      typeof p.name!=='string' || !p.name.trim() || p.name.length>32 || /[<>]/.test(p.name))
-    throw Error('预设名称或格式无效');
-  const t=catalog.get(p.tool);
-  if (!t) throw Error('请先导入预设对应的工具');
-  RiftTools.checkValues(t,p.values);
+  RiftTools.checkPreset(catalog.get(p?.tool),p);
   if (presets.some(v=>v.tool===p.tool && v.name===p.name)) throw Error('已有同名预设');
   presets.push(p);
  }
@@ -45,9 +40,9 @@ function createToolbox({choose,readValues,loadValues,available}) {
   e.target.value='';
   if (!file) return;
   try {
-   if (file.size>65536) throw Error('工具或预设不能超过 64 KB');
+   if (file.size>ToolSpec.maxBytes) throw Error('工具或预设不能超过 64 KB');
    const value=JSON.parse(await file.text());
-   const preset=value?.schema==='rift-preset/1';
+   const preset=value?.schema===ToolSpec.presetSchema;
    if (preset) addPreset(value);
    else addTool(value);
    const id=preset?value.tool:value.id;
@@ -99,7 +94,7 @@ function createToolbox({choose,readValues,loadValues,available}) {
   $('presetName').focus();
   $('presetName').onkeydown=e=>{if (e.key==='Enter' && !e.isComposing) $('savePreset').click()};
   click('savePreset',()=>{
-   const p={schema:'rift-preset/1',tool:t.id,name:$('presetName').value.trim(),values:{...readValues()}};
+   const p={schema:ToolSpec.presetSchema,tool:t.id,name:$('presetName').value.trim(),values:{...readValues()}};
    try {addPreset(p)} catch (err) {return tell(err.message)}
    presetList(t,p);closeDlg();
    if (persist()) tell('已保存参数预设');

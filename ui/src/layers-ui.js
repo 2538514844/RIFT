@@ -11,7 +11,8 @@ function registerMask(i,existing){
 }
 // The subject tool uses the same catalog, presets and commands, with a different selection.
 function createSubjectPanel(host,body,header,tool,settings){
- const action=tool.action,duration=tool.parameters.find(p=>p.id===action.duration);
+ const action=tool.action,controls=RiftTools.controls(tool);
+ const duration=controls.find(p=>p.slot==='duration'),color=controls.find(p=>p.slot==='color');
  const origin=host.subject(),clip=origin.c,project=origin.doc;
  let pending=null;
  const marks=Tracks.items(project).filter(p=>p.lane==='m'&&p.start>=origin.start&&p.start<origin.start+clip.d)
@@ -28,9 +29,9 @@ function createSubjectPanel(host,body,header,tool,settings){
   '<div class="row subject-row"><label for="subjectMask">蒙版</label><select id="subjectMask">'+
   (options(masks,m=>host.name(m.asset))||'<option value="0">请选择灰度图</option>')+'</select><button id="subjectImport" class="subbtn">导入蒙版</button>'+
   '<input type="file" id="maskFile" accept="image/png,image/webp,image/jpeg" hidden></div>'+
-  '<div class="row subject-row"><label for="subjectColor">背景</label><input id="subjectColor" type="color"><span id="colorCode"></span><button id="black" class="subbtn">黑色</button></div>'+
+  '<div class="row subject-row"><label for="subjectColor">'+esc(color.label)+'</label><input id="subjectColor" type="color"><span id="colorCode"></span><button id="black" class="subbtn">黑色</button></div>'+
   '<div class="tool-param"><label for="subjectLength">'+esc(duration.label)+'</label><input id="subjectLength" type="range">'+
-  '<div class="field"><input type="number" aria-label="闪色帧数" id="subjectFrames">帧</div></div>'+
+  '<div class="field"><input type="number" aria-label="'+esc(duration.label)+'帧数" id="subjectFrames">'+duration.unit+'</div></div>'+
   '<div id="moveStatus" role="status"></div>'+
   '<div class="row tool-actions"><button id="resetTool">重置</button><button id="previewTool" class="subbtn">预览</button><button id="applyTool" class="accent">应用</button></div>'+
   '<div class="row preset-row"><select id="presetList" aria-label="参数预设"></select><button id="managePresets">'+ico('Save')+'另存预设</button></div>'+

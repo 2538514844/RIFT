@@ -1,5 +1,6 @@
 // 片内帧区间 [start, end)。后续步进按 frames 跟随同一组点，避免吸入新点。
 const Keyframes = {
+  axes:(typeof module!=='undefined'?require('./tool-spec.js'):ToolSpec).curves,
   preview(doc, selection, delta) {
     const {clipId, start, end, axes, frames} = selection || {};
     const source = doc.clips.find(c => c.id === clipId) || doc.parts?.find(p=>p.lane==='fx' && p.id===clipId);
@@ -8,7 +9,7 @@ const Keyframes = {
     if (![start,end,delta].every(Number.isSafeInteger) || start < 0 || start >= end || end > source.d)
       return {error:'请填写片段内的有效整数帧'};
     if (!Array.isArray(axes) || !axes.length || new Set(axes).size !== axes.length ||
-        !axes.every(axis => axis === 'x' || axis === 'scale'))
+        !axes.every(axis => Keyframes.axes.includes(axis)))
       return {error:'请勾选横移或缩放'};
 
     const keys = {...source.keys}, moved = {};

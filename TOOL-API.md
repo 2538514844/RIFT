@@ -2,6 +2,14 @@
 
 自定义工具的制作、示例验收、离线检查命令与变更规则见 [工具开发规范](./TOOL-DEVELOPMENT.md)。
 
+## 0.6.2 共用能力与参数
+
+`ui/src/tool-spec.js` 在浏览器中为 ToolSpec，在 Node 中直接 require。axes 给出每项能力的名称、单位、上下限和曲线中心。actions 列出允许的动作、必选字段和成组出现的可选参数。数字步长以参数下限为起点。属性范围来自工程，具体工具可进一步收窄范围。调整幅度后还要检查输出是否仍在属性范围内。片长、锁和冲突由执行时另行检查。
+
+- `RiftTools.check(t)` 校验定义。`RiftTools.controls(t)` 对已校验定义按声明顺序返回新对象，附带 slot、unit 和可选的 when（决定该控件显隐的开关 ID）。这些描述用于显示，不是工具文件的新字段。
+- `RiftTools.defaults(t)` 返回参数 ID 到默认值的映射。`RiftTools.checkValues(t,values)` 校验全部参数。`RiftTools.checkPreset(t,preset)` 还检查预设版本、名称、目标工具 ID 和字段，成功返回原预设，失败抛出错误。
+- 导入、另存和重开都验证预设。无效输入不能应用，工具面板上的可用偏移还会随当前片长收窄。原有 rift-tool/1、rift-preset/1 文件格式不变。
+
 ## 0.6.0 稳定宿主契约
 
 `rift-host/1` 是编辑器内部的工具事务接口。工程版本、工具定义版本、预设版本分别独立。定义校验继续用 RiftTools.check 和 checkValues，纯计算仍可用 preview。用户操作需要走 ToolRuntime.create() 创建的会话。调用方传入已校验的工程、只读选区、片内锚点、定义和参数。不要把素材、HTML、浏览器对象或历史传入工具。

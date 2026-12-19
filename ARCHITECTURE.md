@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 工程与几何 | lanes、geometry、mask、layers、tracks、model、edit-model、keyframes | 输入工程、稳定 ID、整数帧，产生新对象或明确失败。cutClip 等原地操作仅对私有副本或已登记的编辑执行 |
 | 声画与文件 | media、project-file、video、mixer、audio、render、composite、export、lossless-mov | 宿主管理解码器、媒体缓存、封装与文件。画面与声音不进入工具定义 |
-| 工具计算 | tool-engine、tool-runtime | 定义和数值为数据。纯计算只产生结果。应用前重新计算并核对选区、源对象、锁和时间冲突 |
+| 工具计算 | tool-spec、tool-engine、tool-runtime | 定义和数值为数据。纯计算只产生结果。应用前重新计算并核对选区、源对象、锁和时间冲突 |
 | 工具交互 | tools、toolbox、layers-ui、editor | 面板管理临时状态和本机偏好，宿主独占历史和工程替换权 |
 | 编辑器交互 | 各区域的 -ui 文件、editor | 手势、对话框和播放状态留在浏览器。图层操作共用模型和历史 |
 
@@ -32,6 +32,7 @@ ui/index.html 固定装配顺序，经典脚本共享编辑器上下文。带 Co
 - mixer.js 从工程位置生成音频计划，以整数工程帧定位每个源采样，播放和导出共用。audio-ui.js 管理片段音量和节拍设置。
 - audio.js 与 render.js 提供时间采样及绘制。导出模块使用独立画布和已提交工程快照。分屏、参考线和工具临时态仅用于预览。耗时资源在成功、取消和失败时都要释放。
 - editor.js 负责装配、选择、传输和命令。library-ui.js、timeline-ui.js、track-ui.js、inspector-ui.js、tools.js、project-ui.js、export-ui.js 各管一个界面区域或交互。保留经典脚本共享的编辑器上下文，新计算逻辑独立导出，避免在按钮回调复制计算。
+- tool-spec.js 维护动作允许的参数、单位、适用选区和写入能力。横移和缩放取自 model.PARAMS，背景时长取自 layers.maxDuration。定义、预设、控件、运行时和离线检查器复用这份规则。
 - toolbox.js 管理本机工具与参数。外来工具是声明数据，由宿主校验后生成控件，不能执行任意脚本、读文件、发网络请求或操作保存与发布。
 
 ## 长工程与音画同步
