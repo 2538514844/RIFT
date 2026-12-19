@@ -1,0 +1,13 @@
+{
+  "schema": "rift-tool/1",
+  "id": "gentle-pan",
+  "name": "柔和摇摆",
+  "selection": "keys",
+  "capabilities": ["write.x"],
+  "parameters": [
+    {"id":"strength","label":"摇摆幅度","type":"number","min":10,"max":90,"step":5,"default":50},
+    {"id":"fixed","label":"指定中心","type":"boolean","default":false},
+    {"id":"pivot","label":"中心位置","type":"number","min":-150,"max":150,"step":1,"default":0}
+  ],
+  "action": {"type":"scale","axis":"x","amount":"strength","useCenter":"fixed","center":"pivot"}
+}

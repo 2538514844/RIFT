@@ -93,4 +93,4 @@ function validate(doc,assets){
  }
  return span(doc)<=18000&&doc.marks.length<20000&&doc.marks.every(x=>Number.isInteger(x)&&x>=0&&x<span(doc))
 }
-if(typeof module!=='undefined')module.exports={seed,at,put,cutClip,suggest,patched,locate,span,validate,tc}
+if(typeof module!=='undefined')module.exports={seed,at,put,cutClip,suggest,patched,locate,span,validate,tc,PARAMS}

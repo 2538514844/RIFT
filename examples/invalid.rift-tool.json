@@ -1,0 +1,9 @@
+{
+  "schema":"rift-tool/1",
+  "id":"invalid-pan",
+  "name":"错误样例 · 未授权横移",
+  "selection":"keys",
+  "capabilities":["write.scale"],
+  "parameters":[{"id":"strength","label":"摇摆幅度","type":"number","min":0,"max":100,"step":1,"default":50}],
+  "action":{"type":"scale","axis":"x","amount":"strength"}
+}
