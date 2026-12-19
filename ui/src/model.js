@@ -1,0 +1,96 @@
+/* RIFT interaction model 0.1 · integer frames, [start, end). No IO here. */
+const FPS=30, BEAT=15;
+const PARAMS={
+ scale:['缩放',65,170,100,'%'], x:['水平位置',-400,400,0,'px'],y:['垂直位置',-300,300,0,'px'],
+ rot:['旋转',-45,45,0,'°'], opacity:['不透明度',0,100,100,'%']
+};
+const FX=['节拍推近','横向摇摆','呼吸缩放','轻微旋转','渐显','静止'];
+const files=['01','02','03','04','05','06','07','08'].map(i=>'media/'+i+'.webp');
+const names=['远处的楼','橙色单车','高架桥下','河岸芦苇','蓝调跑道','路灯下','田野烟花','街角'];
+const copy=o=>JSON.parse(JSON.stringify(o)),clamp=(n,l,h)=>Math.max(l,Math.min(h,n));
+const pad=n=>('0'+n).slice(-2), tc=f=>[Math.floor(f/108000),Math.floor(f/1800)%60,Math.floor(f/30)%60,f%30].map(pad).join(':');
+function span(doc){return doc.clips.reduce((s,c)=>s+c.d,0)}
+function locate(doc,f){
+ let start=0;for (let c of doc.clips){if(f<start+c.d)return {c,start,local:f-start};start+=c.d}
+ const c=doc.clips[doc.clips.length-1];return {c,start:start-c.d,local:c.d-1}
+}
+function at(c,k,f){
+ const a=c.keys[k];if(!a||!a.length)return PARAMS[k][3];
+ let b=a.findIndex(p=>p[0]>=f);if(b===0)return a[0][1];if(b<0)return a[a.length-1][1];
+ let [u,x]=a[b-1],[v,y]=a[b],p=(f-u)/(v-u);return x+(y-x)*(c.ease==='linear'?p:p*p*(3-2*p))
+}
+function put(c,k,f,v){
+ const points=c.keys[k]||[],op=PARAMS[k];
+ c.keys[k]=points.filter(p=>p[0]!==f).concat([[f,clamp(Math.round(v*10)/10,op[1],op[2])]]).sort((a,b)=>a[0]-b[0])
+}
+function seq(c,k,values){
+ c.keys[k]=[];values.forEach((v,i)=>put(c,k,Math.round(i*(c.d-1)/(values.length-1)),v))
+}
+function effect(c,id){
+ if(id===0)seq(c,'scale',[100,119,106,114,100]);
+ if(id===1){seq(c,'x',[0,-55,48,-24,0]);seq(c,'scale',[108,117,110,115,108])}
+ if(id===2)seq(c,'scale',[100,109,100]);
+ if(id===3)seq(c,'rot',[0,4,-4,2,0]);
+ if(id===4)seq(c,'opacity',[0,100,100,100]);
+ if(id===5)c.keys={};
+ c.fx=id===5?'':FX[id];return c
+}
+function seed(){
+ let order=[6,3,4,5,2,1,7,0],ds=[90,60,75,120,60,105,75,135];
+ const clips=order.map((asset,i)=>({id:i+1,asset,d:ds[i],keys:{},ease:'smooth',fx:'',title:i===0?'夏夜漫游':i===7?'再骑一圈':''}));
+ effect(clips[0],2);effect(clips[3],1);effect(clips[5],0);effect(clips[7],2);
+ clips[3].keys.scale=[[0,104],[27,121],[59,108],[89,117],[119,104]];
+ return {schema:'rift-ui/0.1',fps:FPS,clips,marks:[90,150,225,285,345,405,510,585],mute:false,hide:{},lock:{}}
+}
+function cutClip(doc,f,id){
+ const {c,local}=locate(doc,f);if(local<3||c.d-local<3)return false;
+ const r=copy(c);r.id=id;r.d-=local;
+ for(let k of Object.keys(c.keys)){
+   let a=at(c,k,local-1),b=at(c,k,local);
+   r.keys[k]=c.keys[k].filter(x=>x[0]>=local).map(([t,v])=>[t-local,v]);
+   c.keys[k]=c.keys[k].filter(x=>x[0]<local);
+   put(c,k,local-1,a);put(r,k,0,b)
+ }
+ c.d=local;doc.clips.splice(doc.clips.indexOf(c)+1,0,r);return r
+}
+// Demonstration adapter. A production adapter returns a constrained patch only.
+function suggest(c,query){
+ const next=copy(c);let k='scale',note='',change=1;
+ if(/摇|平移|晃|左右/.test(query)){
+   k='x';const existing=c.keys.x||[];
+   change=/减半|一半|50%/.test(query)? .5 :/轻|收|弱|少|小/.test(query)? .7 :/大|强|猛/.test(query)?1.4:1;
+   if(existing.length>1&&change!==1)next.keys.x=existing.map(([t,v])=>[t,clamp(Math.round(v*change*10)/10,-400,400)]);
+   else seq(next,k,[0,-60*change,46*change,-22*change,0]);
+   note='只调整水平位移，保留缩放、旋转和切点。'
+ }else if(/推|缩放|拉近|放大|呼吸/.test(query)){
+   const a=query.match(/(\d{2,3})\s*[%％]/);
+   const max=a?clamp(+a[1],101,170):/轻|弱|小|呼吸/.test(query)?108:121;
+   next.keys.scale=[];let pts=[0];for(let t=BEAT;t<c.d-1&&pts.length<30;t+=BEAT)pts.push(t);
+   pts.push(c.d-1);if(pts.length===2)pts.splice(1,0,Math.floor(c.d/2));
+   pts.forEach((t,i)=>put(next,k,t,i%2&&i<pts.length-1?max:100));
+   note='以片段起点为第一拍，每 15 帧交替推近和回落。峰值 '+max+'%。'
+ }else if(/旋转|倾斜/.test(query)){k='rot';seq(next,k,[0,-3,2,-1,0]);note='轻微左右旋转，首尾回正。'}
+ else if(/透明|淡入|渐显/.test(query)){k='opacity';seq(next,k,[0,100,100,100]);note='前 1/3 段逐渐显现。'}
+ else return null;
+ return {id:c.id,query,k,keys:next.keys[k],note}
+}
+function patched(c,p){return !p||p.id!==c.id?c:{...c,fx:'AI · '+PARAMS[p.k][0],keys:{...c.keys,[p.k]:p.keys}}}
+// Validate JSON before building a project. Unknown media and invalid key orders are rejected.
+function validate(doc,assets){
+ const isRecord=o=>o!==null&&typeof o==='object'&&!Array.isArray(o);
+ const flags=o=>isRecord(o)&&Object.entries(o).every(([n,v])=>['t','v','fx','a'].includes(n)&&typeof v==='boolean');
+ if(!isRecord(doc)||typeof doc.mute!=='boolean'||!flags(doc.lock)||!flags(doc.hide))return false;
+ if(!doc||doc.schema!=='rift-ui/0.1'||doc.fps!==FPS||!Array.isArray(doc.clips)||!doc.clips.length||doc.clips.length>120||!Array.isArray(doc.marks)||!doc.lock||!doc.hide||!Array.isArray(assets)||assets.length>24)return false;
+ if(assets.some(a=>!isRecord(a)||typeof a.name!=='string'||typeof a.src!=='string'||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(a.src)))return false;
+ let ids=new Set;
+ for(let c of doc.clips){
+  if(!isRecord(c)||!isRecord(c.keys)||!['linear','smooth'].includes(c.ease)||c.id>1e9||!Number.isSafeInteger(c.id)||c.id<=0||ids.has(c.id)||!Number.isInteger(c.d)||c.d<3||c.d>18000||!Number.isInteger(c.asset)||c.asset<0||c.asset>=8+assets.length||!c.keys||typeof c.title!=='string'||typeof c.fx!=='string')return false;
+  ids.add(c.id);
+  for(let [k,pts] of Object.entries(c.keys)){
+   if(!Object.prototype.hasOwnProperty.call(PARAMS,k)||!Array.isArray(pts)||pts.length>5000)return false;
+   if(!pts.every((p,i)=>Array.isArray(p)&&p.length===2&&Number.isInteger(p[0])&&p[0]>=0&&p[0]<c.d&&(!i||p[0]>pts[i-1][0])&&Number.isFinite(p[1])&&p[1]>=PARAMS[k][1]&&p[1]<=PARAMS[k][2]))return false
+  }
+ }
+ return span(doc)<=18000&&doc.marks.length<20000&&doc.marks.every(x=>Number.isInteger(x)&&x>=0&&x<span(doc))
+}
+if(typeof module!=='undefined')module.exports={seed,at,put,cutClip,suggest,patched,locate,span,validate,tc}

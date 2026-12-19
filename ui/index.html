@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob: 'self' file:; media-src blob:; style-src 'self' file: 'unsafe-inline'; script-src 'self' file: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RIFT · 夏夜漫游</title>
+<link rel="stylesheet" href="src/editor.css">
+</head>
+<body>
+<main id="app">
+<header class="top">
+  <div class="row brandline">
+    <div class="brand"><svg viewBox="0 0 36 29" aria-hidden="true"><path fill="currentColor" d="M0 27 11 2H18L7 27zm10 0L21 2h10a4 4 0 0 1 3.6 5.7L31 15a5 5 0 0 1-4.5 2.8h-2L29 27h-8l-4-9-4 9z" fill-rule="evenodd"/><path fill="#121316" d="M22 8h5l-1.8 4H20z"/></svg><b>RIFT</b></div>
+    <i class="sep"></i>
+    <button id="projectMenu" class="project" title="工程菜单"><i data-i="Folder"></i><b>夏夜漫游</b><i data-i="ChevronDown"></i></button>
+  </div>
+  <div class="row switch" id="modes">
+    <button data-mode="edit" class="active"><i data-i="PanelsTopLeft"></i>剪辑</button>
+    <button data-mode="motion"><i data-i="Spline"></i>曲线</button>
+    <button data-mode="compare"><i data-i="Columns2"></i>对比</button>
+  </div>
+  <div class="row endline"><button title="撤销 Ctrl Z" id="undo" data-i="Undo2"></button><button id="redo" data-i="Redo2" title="重做 Ctrl Shift Z"></button><i class="sep"></i><button title="快捷键与说明" id="help" data-i="Keyboard"></button><button id="export" class="accent"><i data-i="Download"></i><span>导出</span></button></div>
+</header>
+<div class="work">
+<aside class="left panel">
+  <nav class="tabs" id="assetTabs"><button data-tab="media" class="active"><i data-i="Film"></i>素材</button><button data-tab="fx"><i data-i="Blend"></i>效果</button><button data-tab="text"><i data-i="Type"></i>文字</button></nav>
+  <div class="libbar row"><div id="libcaption">项目素材</div><div class="row libtools"><button id="search" title="搜索素材" data-i="Search"></button><button id="list" title="切换列表" data-i="List"></button><button id="plus" class="subbtn"><i data-i="Plus"></i>导入</button></div></div>
+  <input id="filter" placeholder="搜索当前面板" hidden>
+  <div class="scroll" id="library"></div>
+  <input id="files" type="file" accept="image/png,image/jpeg,image/webp" hidden multiple>
+  <input id="load" type="file" accept=".json" hidden>
+</aside>
+<section class="stage panel">
+  <div class="stripe row">
+    <div class="row"><strong id="viewName">预览</strong><span class="dim" id="viewType">16:9</span></div>
+    <div class="row"><button id="original" title="开关原片预览（O）"><i data-i="ScanEye"></i>原片</button><i class="sep"></i>
+    <button id="safe" data-i="Scan" title="安全框"></button><button id="expand" data-i="Maximize2" title="专注预览（F）"></button></div>
+  </div>
+  <div id="monitor"><div id="screen"><canvas id="canvas" width="1280" height="720" aria-label="画面预览"></canvas>
+    <div id="guides" hidden></div><div class="flag" id="leftTag" hidden>原片</div><div class="flag" id="rightTag" hidden>当前</div>
+    <div id="wipe" hidden><b>‹ ›</b></div>
+    <div id="nosrc" hidden>画面轨已隐藏</div>
+  </div></div>
+  <div class="row transport"><div class="counter"><b id="now"></b><span> / </span><span id="total"></span></div>
+    <div class="row playgroup"><button id="loop" data-i="Repeat" title="选段循环（L）"></button><button id="back" data-i="StepBack" title="上一帧（←）"></button>
+    <button data-i="Play" title="播放 / 暂停（空格）" id="play"></button><button id="next" title="下一帧（→）" data-i="StepForward"></button><button data-i="DiamondPlus" id="addKey" title="在当前帧添加关键帧（K）"></button></div>
+    <div class="row volume"><button data-i="Volume2" id="mute" title="静音（M）"></button><input id="gain" type="range" min="0" max="100" value="54" aria-label="音量"></div>
+  </div>
+  <form id="prompt"><i data-i="Sparkles"></i><span class="target" id="target"></span><input id="ask" placeholder="告诉 AI 如何调整这个片段…" aria-label="AI 修改指令"><button title="预览本地规则提案" class="send" type="submit" data-i="ArrowUp"></button></form>
+</section>
+<aside class="right panel">
+  <nav class="tabs" id="insTabs"><button data-panel="controls" class="active"><i data-i="SlidersHorizontal"></i>属性</button><button data-panel="agent"><i data-i="Sparkles"></i>AI 助手<span class="notice" hidden></span></button></nav>
+  <div id="inspector" class="scroll"></div>
+</aside>
+</div>
+<section id="bottom" class="panel">
+  <div class="row tools">
+    <div class="row">
+      <button id="cursor" data-i="MousePointer2" title="选择工具（V）" class="on"></button>
+      <button id="split" data-i="Scissors" title="在播放头分割（S）"></button>
+      <button id="cutDelete" data-i="Trash2" title="删除选中片段并合拢（Delete）"></button>
+      <i class="sep"></i>
+      <button id="snap" data-i="Magnet" title="吸附到节拍（N）" class="on"></button>
+      <button id="markers" data-i="AudioLines" title="显示节拍线（B）" class="on"></button>
+      <button id="mark" data-i="DiamondPlus" title="切换节奏标记（D）"></button>
+      <i class="sep"></i><span class="tempo"><b>120</b> BPM</span>
+    </div>
+    <div class="row" id="zoomgroup"><button id="fit" data-i="MoveHorizontal" title="适应时间轴"></button><i class="sep"></i><button id="smaller" data-i="Minus" title="缩小"></button>
+    <input type="range" min="100" max="400" step="10" value="100" id="zoom" aria-label="时间轴缩放"><button id="bigger" data-i="Plus" title="放大"></button></div>
+  </div>
+  <div id="arrange"><div id="lanes"></div><div id="viewport"><div id="tracks"></div></div></div>
+</section>
+<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.1</span></span></footer>
+<nav class="mobile" id="mob"><button data-dock="left"><i data-i="Film"></i>素材</button><button data-dock="main" class="active"><i data-i="Layers3"></i>剪辑</button><button data-dock="right"><i data-i="SlidersHorizontal"></i>属性</button><button data-dock="agent"><i data-i="Sparkles"></i>AI</button></nav>
+</main>
+<div id="shade" hidden><div id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle"></div></div><div id="toast" role="status" hidden></div>
+<script src="src/icons.js"></script>
+<script src="src/model.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/editor.js"></script>
+</body></html>
