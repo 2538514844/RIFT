@@ -20,6 +20,23 @@
 
 音乐片段在 doc.parts，lane 为 a1 或 a2。gain 为片段音量百分比 0 到 200，主视频和音乐默认 100，叠画默认 0。master 为总音量 0 到 100。Mixer.plan 和 Mixer.samples 以 48 kHz 取样，每帧 1600 个采样点，保留单声道或立体声。手动节拍 doc.tempo 含 bpm 与起点 start。0.5 工程中新增标记的 uid 随绑定、移动保留，旧工程仍可使用数字标记。
 
+### 0.5.5 画中画与背景工具
+
+叠画的 box 含 x、y、size 和 opacity 四个百分比。x 和 y 表示剩余可移动空间中的位置。尺寸 5 至 100，其他参数 0 至 100。图层顺序从下到上为背景、主画面主体、叠画、标题。灰度图白色保留，黑色替换，灰色按亮度乘自身透明度。
+
+[背景闪色定义示例](./examples/flash.rift-tool.json) 使用 `selection: "subject"`、单一能力 `write.background`、`action.type: "background"`，参数映射 duration 为 1 到 300 的整数帧，color 为六位十六进制颜色。引用只来自当前工程。蒙版表 masks 存储 {id,asset}，应用结果 flashes 为 {clipId,markId,maskId,d,color}。markId 对应标记 uid，不依赖数组顺序。每个标记最多一组，修改后复用已计算的蒙版。使用当前片段和有效标记尝试如下调用。
+
+```js
+const tools=require('./ui/src/tool-engine.js');
+const layers=require('./ui/src/layers.js');
+const {seed}=require('./ui/src/model.js');
+const doc=layers.register(seed(),8).doc; // 8 指向项目导入的第一张灰度图
+const tool=require('./examples/flash.rift-tool.json');
+const refs={clipId:4,markId:doc.marks[3].uid,maskId:1};
+const draft=tools.preview(doc,refs,0,tool,tools.defaults(tool));
+console.log(draft.start,draft.effect.d); // 285 4
+```
+
 ## 工具定义
 
 `.rift-tool.json` 是 UTF-8 JSON。每个文件最多 64 KB，只声明一个动作。宿主根据参数顺序生成滑杆、数值框和开关。下面是一个可直接导入的例子。
@@ -45,8 +62,8 @@
 | `schema` | 固定为 `rift-tool/1` |
 | `id` 和参数 ID | 以小写英文字母开头，后接英文字母、数字、下划线或连字符，共 1 至 48 个字符。工具 ID 在工具箱内唯一，参数 ID 在单个工具内唯一 |
 | `name`、参数的 `label` | 非空文本，最多 32 个字符，拒绝尖括号和控制字符 |
-| `selection` | `keys` 使用片内关键帧选区，`playhead` 使用当前片段内的播放头 |
-| `parameters` | 每项含 `id,label,type,default`。布尔开关使用 `boolean`。数值使用 `number` 并提供整数 `min,max,step`。步长为正，上限、默认值和输入值均须从下限按步长到达。每项必须且只能被动作引用一次 |
+| `selection` | `keys` 使用片内关键帧选区，`playhead` 使用当前片段内的播放头，`subject` 使用主画面、标记和蒙版引用 |
+| `parameters` | 每项含 `id,label,type,default`。布尔开关使用 `boolean`。背景颜色使用 `color` 和 `#RRGGBB`。数值使用 `number` 并提供整数 `min,max,step`。步长为正，上限、默认值和输入值均须从下限按步长到达。每项必须且只能被动作引用一次 |
 | `capabilities` | 声明下表所需的全部写入能力，禁止增加额外能力 |
 
 ## 能力和单位
@@ -54,6 +71,7 @@
 | 能力 | 允许的操作 | 结果范围 |
 | --- | --- | --- |
 | `write.x` | 移动、调整幅度或插入横移点 | −400 至 400 项目像素，默认中心 0 |
+| `write.background` | 主画面标记处合成背景 | 1 到 300 帧，且不得越过切点 |
 | `write.scale` | 移动、调整幅度或插入缩放点 | 65% 至 170%，默认中心 100% |
 
 | 动作 | 选区 | `action` 的其他字段与计算方法 |

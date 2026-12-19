@@ -1,10 +1,10 @@
 // Definitions and presets are user preferences. They never become project dependencies.
-function createToolbox({choose,readValues,loadValues}) {
+function createToolbox({choose,readValues,loadValues,available}) {
  const storage='rift.toolbox.v1';
  const catalog=new Map(RiftTools.builtins.map(t=>[t.id,t]));
  const disabled=new Set(), favorites=new Set(), presets=[];
  const custom=t=>!RiftTools.builtins.includes(t);
- const enabled=()=>[...catalog.values()].filter(t=>!disabled.has(t.id))
+ const enabled=()=>[...catalog.values()].filter(t=>!disabled.has(t.id)&&available(t))
   .sort((a,b)=>Number(favorites.has(b.id))-Number(favorites.has(a.id)));
  function addTool(t) {
   RiftTools.check(t);
@@ -131,5 +131,5 @@ function createToolbox({choose,readValues,loadValues}) {
   presetList(t);
   return preset=>presetList(t,preset);
  }
- return {mount,first:()=>enabled()[0]};
+ return {mount,first:()=>enabled()[0],has:id=>catalog.has(id)&&!disabled.has(id)};
 }

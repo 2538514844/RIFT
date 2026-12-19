@@ -24,12 +24,13 @@ async function loadProject(file){
   tell(signal.aborted?'已取消打开':error instanceof MediaFiles.Problem?error.message:'工程不完整或格式不支持，已保留当前工程')
  }
 }
-async function importMedia(list){
+async function importMedia(list,asMask=false){
  if(mediaJob||blocked())return;
  if(toolPanel.pending)return tell('请先应用或取消工具预览');
  const signal=startMediaJob('导入素材'),items=[],errors=[];
  for(const file of list){
   set('mediaStatus','检查 '+(items.length+errors.length+1)+' / '+list.length+' · '+file.name);
+  if(asMask&&!/^image\/(webp|png|jpeg)$/.test(file.type)){errors.push('蒙版请选择 PNG、JPEG 或 WebP 灰度图');continue}
   try{items.push(await MediaFiles.open(file,pool.slice(8).concat(items),signal))}
   catch(err){errors.push(file.name+' · '+err.message)}
   if(signal.aborted)break
@@ -40,7 +41,8 @@ async function importMedia(list){
   tab='media';$('filter').value='';
   mutate(()=>{
    pool.push(...items);
-   if(items.some(a=>a.file))doc.schema='rift-ui/0.5'
+   if(items.some(a=>a.file))doc.schema='rift-ui/0.5';
+   if(asMask)doc=Layers.register(doc,pool.length-1).doc
   });
   $('library').scrollTop=0
  }
@@ -51,14 +53,14 @@ async function importMedia(list){
  }else tell(result)
 }
 function assetUses(i){
- return doc.clips.concat(doc.parts||[]).filter(c=>c.asset===i)
+ return doc.clips.concat(doc.parts||[],doc.masks||[]).filter(c=>c.asset===i)
 }
 function removeAsset(i){
  if(i<8||assetUses(i).length)return tell('请先移除使用这份素材的片段');
  closeDlg();
  mutate(()=>{
   pool.splice(i,1);
-  for(const item of doc.clips.concat(doc.parts||[]))if(item.asset>i)item.asset--
+  for(const item of doc.clips.concat(doc.parts||[],doc.masks||[]))if(item.asset>i)item.asset--
  })
 }
 function showAsset(i){
@@ -83,6 +85,11 @@ function showAsset(i){
   click('overlayAsset',()=>addLayer(i,'ov'));
   click('startAsset',()=>startWith(i));
   click('appendAsset',()=>{closeDlg();append(i)})
+ }
+ if(!a.file){
+  const mask=doc.masks?.find(m=>m.asset===i);
+  $('mediaActions').insertAdjacentHTML('beforeend',entry('useMask','Layers3',mask?'取消蒙版用途':'用作灰度蒙版'));
+  click('useMask',()=>registerMask(i,mask));
  }
  $('removeAsset').disabled=!!inUse;
  click('removeAsset',()=>removeAsset(i))

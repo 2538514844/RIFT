@@ -15,6 +15,9 @@ function timeline(){
   lines+='<i class="tick '+(j%period===0?'big':'')+'" style="left:'+pct(j)+'">'+(j%period===0?'<span style="'+(!j?'transform:none;left:7px':'')+'">'+tc(j).slice(3,8)+(period===15&&j%30?'.5':'')+'</span>':'')+'</i>'
  }
  const layer=trackUI.layers(total,w,pct,style);
+ for(const effect of Layers.resolve(doc,Tracks.starts(doc).map)){
+  layer.fx+='<i class="flash-range" title="背景闪色 · '+effect.d+' 帧" style="left:'+pct(effect.start)+';width:'+pct(effect.d)+';background:'+effect.color+'"></i>'
+ }
  let shape='<div class="ruler">'+lines+layer.m+'</div>';
  let s=0;
  for(let c of doc.clips){

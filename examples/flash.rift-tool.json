@@ -1,0 +1,12 @@
+{
+  "schema": "rift-tool/1",
+  "id": "short-flash",
+  "name": "短促背景闪色",
+  "selection": "subject",
+  "capabilities": ["write.background"],
+  "parameters": [
+    {"id":"duration","type":"number","label":"时长","min":1,"max":15,"step":1,"default":4},
+    {"id":"color","type":"color","label":"背景颜色","default":"#000000"}
+  ],
+  "action":{"type":"background","duration":"duration","color":"color"}
+}

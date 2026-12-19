@@ -1,5 +1,6 @@
 // Timeline positions are either project frames (bind=null) or offsets from a stable picture ID.
 const TrackModel=(()=>{
+ const layers=typeof module!=='undefined'?require('./layers.js'):Layers;
  const labels={v:'画面',t:'文字',fx:'运镜',ov:'叠画',a:'练习音乐',a1:'音乐 1',a2:'音乐 2',m:'标记'};
  const isAudio=lane=>lane==='a1'||lane==='a2';
  const isMedia=lane=>lane==='ov'||isAudio(lane);
@@ -50,6 +51,7 @@ const TrackModel=(()=>{
    if(end[p.lane]>p.start)return labels[p.lane]+'会与同轨元素重叠';
    end[p.lane]=p.start+p.d;
   }
+  return layers.conflict(doc,map)
  }
  function validate(doc,ids,validCurves,validMedia) {
   const position=p=>p && typeof p==='object' && !Array.isArray(p) && Number.isSafeInteger(p.start)
@@ -60,7 +62,7 @@ const TrackModel=(()=>{
    if(Number.isInteger(m))continue;
    if(!position(m))return false;
    if(m.uid!==undefined){
-    if(!Number.isSafeInteger(m.uid)||m.uid<=0||keys.has(m.uid)||doc.schema!=='rift-ui/0.5')return false;
+    if(!Number.isSafeInteger(m.uid)||m.uid>1e9||m.uid<=0||keys.has(m.uid)||doc.schema!=='rift-ui/0.5')return false;
     keys.add(m.uid)
    }
   }
@@ -96,6 +98,7 @@ const TrackModel=(()=>{
   const {map}=starts(doc);
   if(bind!==null && !map.has(bind))return {error:'找不到绑定的画面'};
   if(p.start===start && p.bind===bind)return {doc,item:p};
+  if(p.lane==='m'&&doc.flashes?.some(e=>e.markId===doc.marks[p.id]?.uid)&&(doc.lock.v||doc.lock.fx))return {error:'关联闪色的轨道已锁定'};
   const pos={bind,start:bind===null?start:start-map.get(bind)};
   const next={...doc,schema:doc.schema==='rift-ui/0.1'?'rift-ui/0.3.1':doc.schema};
   let id=p.id;
@@ -136,7 +139,11 @@ const TrackModel=(()=>{
     map.get(p.bind)!==before.get(p.bind))return {error:'绑定的'+labels[p.lane]+'已锁定'};
   if(doc.parts)next.parts=doc.parts.filter(p=>p.bind!==id);
   if(doc.music?.bind===id)next.music={start:audioStart(doc),bind:null};
-  next.marks=doc.marks.filter(m=>typeof m==='number'?m<total:m.bind!==id);
+  next.marks=doc.marks.filter(m=>typeof m==='number'?m<total:m.bind!==id&&(m.bind!==null||m.start<total));
+  if(doc.flashes){
+   next.flashes=doc.flashes.filter(e=>e.clipId!==id&&next.marks.some(m=>m.uid===e.markId));
+   if(doc.lock.fx&&next.flashes.length!==doc.flashes.length)return {error:'关联闪色的运镜轨已锁定'}
+  }
   const error=conflict(next);
   return error?{error}:{doc:next};
  }

@@ -1,9 +1,10 @@
 // Shared host controls for registered and imported tools.
 function createToolPanel(host) {
  const axes={x:'横移',scale:'缩放'};
- const box=createToolbox({choose,readValues:()=>values,loadValues});
+ const available=t=>t.id!=='background-flash'||host.hasMedia();
+ const box=createToolbox({choose,readValues:()=>values,loadValues,available});
  let tool=box.first(), values=tool?RiftTools.defaults(tool):{}, gesture=null, pending=null;
- let invalidRange=false;
+ let invalidRange=false,subject=null;
  let commands,keys,storageKey,showPresets;
  const moving=()=>tool.action.type==='move';
  const anchored=()=>tool.selection==='playhead';
@@ -110,6 +111,7 @@ function createToolPanel(host) {
  }
  function mount(body,who) {
   invalidRange=false;
+  if(!tool||!available(tool)){tool=box.first();values=tool?RiftTools.defaults(tool):{}}
   const {c,local,selection}=host.read();
   const header='<div class="row tool-head">'+(tool?
    '<select id="toolSelect" aria-label="选择工具"></select><button id="favoriteTool" title="收藏工具" aria-label="收藏工具"></button>'+
@@ -123,6 +125,10 @@ function createToolPanel(host) {
    return;
   }
   setupKeys();
+  if(tool.selection==='subject'){
+   subject=createSubjectPanel(host,body,header,tool,{get:()=>values,set:v=>values=v});
+   showPresets=box.mount(tool);click('configureKeys',configure);showKeys();return
+  }
   const allowedAxes=RiftTools.axesOf(tool);
   if (selection?.clipId!==c.id) host.select(initialRange(c,local));
   const field=(id,label)=>'<label>'+label+'<input type="number" min="0" max="'+(c.d-1)+'" step="1" id="'+id+'"></label>';
@@ -181,6 +187,15 @@ function createToolPanel(host) {
    lanes.onpointerup=finish;
    lanes.onpointercancel=lanes.onlostpointercapture=cancel;
   }
+  if(!host.hasMedia()&&box.has('background-flash')){
+   body.insertAdjacentHTML('beforeend','<div class="block"><button id="enableFlash" class="subbtn">导入灰度图，启用背景闪色</button><input id="firstMask" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>');
+   click('enableFlash',()=>$('firstMask').click());
+   $('firstMask').onchange=async e=>{
+    const file=e.target.files[0];if(!file)return;
+    discard();await importMedia([file],true);
+    if(host.hasMedia()&&$('toolSelect'))choose(RiftTools.builtins.find(t=>t.id==='background-flash'))
+   }
+  }
   syncFields();refresh();syncTime();
  }
  function syncFields() {
@@ -205,11 +220,13 @@ function createToolPanel(host) {
  function loadValues(preset) {
   values=preset?{...preset.values}:RiftTools.defaults(tool);
   if (preset) showPresets(preset);
+  if(subject)return subject.loadPreset();
   syncFields();
   if (preset) preview();
   else discard();
  }
  function syncTime() {
+  if(subject)return subject.sync();
   if (!$('toolCursor')) return;
   const {c,local}=host.read();
   $('toolCursor').style.left=local/(c.d-1)*100+'%';
@@ -247,7 +264,7 @@ function createToolPanel(host) {
  function clearDraft() {
   if (pending) {pending=null;host.preview(null)}
  }
- function discard() {clearDraft();refresh()}
+ function discard() {if(subject)return subject.discard();clearDraft();refresh()}
  function preview() {
   stop();
   const {c,local}=host.read(), anchor=pending?.anchor??local;
@@ -406,8 +423,9 @@ function createToolPanel(host) {
   if ($('keyLanes')) refresh();
  }
  function reset() {
+  subject?.clear();subject=null;
   cancel();
   clearDraft();
  }
- return {mount,syncTime,keydown,cancel,reset,discard,get pending(){return !!pending},get dragging(){return !!gesture}};
+ return {mount,syncTime,keydown,cancel,reset,discard,get pending(){return !!pending||!!subject?.pending},get dragging(){return !!gesture}};
 }

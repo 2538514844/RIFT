@@ -3,6 +3,8 @@ const RiftTools = (() => {
  const node=typeof module!=='undefined';
  const frames=node?require('./keyframes.js'):Keyframes;
  const limits=node?require('./model.js').PARAMS:PARAMS;
+ const layers=node?require('./layers.js'):Layers;
+ const tracks=node?require('./tracks.js'):Tracks;
  const schema='rift-tool/1';
  const builtins=[
   {schema,id:'move-keys',name:'整组挪动关键帧',selection:'keys',capabilities:['write.x','write.scale'],
@@ -18,7 +20,12 @@ const RiftTools = (() => {
    parameters:[
     {id:'amount',label:'幅度',type:'number',min:10,max:200,step:5,default:100},
     {id:'reverse',label:'反向',type:'boolean',default:false}
-   ],action:{type:'insert',axis:'x',points:[[-6,0],[0,48],[6,0]],amount:'amount',reverse:'reverse'}}
+   ],action:{type:'insert',axis:'x',points:[[-6,0],[0,48],[6,0]],amount:'amount',reverse:'reverse'}},
+  {schema,id:'background-flash',name:'背景闪色',selection:'subject',capabilities:['write.background'],
+   parameters:[
+    {id:'duration',label:'时长',type:'number',min:1,max:300,step:1,default:4},
+    {id:'color',label:'背景颜色',type:'color',default:'#000000'}
+   ],action:{type:'background',duration:'duration',color:'color'}}
  ];
  const fail=message=>{throw Error(message)};
  const validId=id=>typeof id==='string' && /^[a-z][a-zA-Z0-9_-]{0,47}$/.test(id) && !(id in Object.prototype);
@@ -29,6 +36,7 @@ const RiftTools = (() => {
     fail('缺少必要字段或包含未支持的字段');
  }
  function valueOK(p,v) {
+  if(p.type==='color')return layers.validColor(v);
   return p.type==='boolean' ? typeof v==='boolean' :
    Number.isSafeInteger(v) && v>=p.min && v<=p.max && (v-p.min)%p.step===0;
  }
@@ -37,7 +45,7 @@ const RiftTools = (() => {
   exact(values,t.parameters.map(p=>p.id));
   for (const p of t.parameters) if (!valueOK(p,values[p.id])) fail('请检查「'+p.label+'」的类型、范围和步长');
  }
- const axesOf=t=>t.action.type==='move'?t.action.axes:[t.action.axis];
+ const axesOf=t=>t.action.type==='background'?['background']:t.action.type==='move'?t.action.axes:[t.action.axis];
  function validPoint(axis,v) {
   return Number.isFinite(v) && v>=limits[axis][1] && v<=limits[axis][2];
  }
@@ -59,12 +67,15 @@ const RiftTools = (() => {
    exact(a,['type','axis','points','amount',...(reverse?['reverse']:[])]);
    slots.amount=[0,400];
    if (reverse) slots.reverse='boolean';
+  } else if(a?.type==='background'){
+   exact(a,['type','duration','color']);
+   slots.duration=[1,300];slots.color='color'
   } else fail('未知工具动作');
-  if (t.selection!==(a.type==='insert'?'playhead':'keys')) fail('选区类型不适用于该动作');
+  if (t.selection!==(a.type==='background'?'subject':a.type==='insert'?'playhead':'keys')) fail('选区类型不适用于该动作');
   const axes=axesOf(t), caps=t.capabilities;
   if (!Array.isArray(axes) || !axes.length || axes.length>2 || new Set(axes).size!==axes.length ||
       !Array.isArray(caps) || axes.length!==caps.length ||
-      !axes.every(k=>['x','scale'].includes(k) && caps.includes('write.'+k))) fail('工具能力与写入的属性不匹配');
+      !axes.every(k=>(a.type==='background'?k==='background':['x','scale'].includes(k)) && caps.includes('write.'+k))) fail('工具能力与写入的属性不匹配');
   if (a.type==='insert' && (!Array.isArray(a.points) || !a.points.length || a.points.length>128 ||
       !a.points.every((p,i)=>Array.isArray(p) && p.length===2 && Number.isInteger(p[0]) &&
        Math.abs(p[0])<18000 && (!i || p[0]>a.points[i-1][0]) && validPoint(a.axis,p[1]))))
@@ -73,12 +84,12 @@ const RiftTools = (() => {
   if (!Array.isArray(params) || params.length!==Object.keys(slots).length) fail('参数数量与动作不符');
   const used=new Set();
   for (const [slot,bounds] of Object.entries(slots)) {
-   const p=params.find(p=>p?.id===a[slot]), toggle=bounds==='boolean';
+   const p=params.find(p=>p?.id===a[slot]), simple=typeof bounds==='string';
    if (!p || !validId(p.id) || used.has(p.id) || !label(p.label)) fail('参数引用、名称或 ID 无效');
    used.add(p.id);
-   exact(p,['id','label','type','default',...(toggle?[]:['min','max','step'])]);
-   if (p.type!==(toggle?'boolean':'number')) fail('参数类型与动作不符');
-   if (!toggle && (![p.min,p.max,p.step].every(Number.isSafeInteger) || p.min<bounds[0] ||
+   exact(p,['id','label','type','default',...(simple?[]:['min','max','step'])]);
+   if (p.type!==(simple?bounds:'number')) fail('参数类型与动作不符');
+   if (!simple && (![p.min,p.max,p.step].every(Number.isSafeInteger) || p.min<bounds[0] ||
        p.max>bounds[1] || p.min>=p.max || p.step<=0 || (p.max-p.min)%p.step!==0)) fail('参数范围或步长无效');
   }
   checkValues(t,defaults(t));
@@ -92,6 +103,7 @@ const RiftTools = (() => {
    if (!source) fail('请重新选择片段');
    if (doc.lock.fx) fail('请先解锁运镜轨');
    const get=slot=>Object.hasOwn(a,slot)?values[a[slot]]:undefined;
+   if(a.type==='background')return layers.preview(doc,selection,get('duration'),get('color'),tracks.starts(doc).map);
    if (a.type==='move') {
     if (!Array.isArray(selection.axes) || !selection.axes.every(k=>a.axes.includes(k))) fail('选区超出工具能力');
     const delta=get('offset'), result=frames.preview(doc,selection,delta);

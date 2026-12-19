@@ -629,6 +629,16 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 #tempo { font-size:11px; color:var(--a); min-width:57px; padding:2px 6px; white-space:nowrap; height:26px }
 #dialog .bpm-field { font-size:13px; margin:15px 0 }
 #bpmValue { width:80px }
+.pip-block .row,.subject-row { font-size:12px; color:var(--mid); gap:8px; margin:7px 0 }
+.pip-block .row input { flex:1; min-width:0 }
+.pip-block output { font:12px var(--mono); color:var(--a); width:34px }
+.subject-row select { flex:1; min-width:0; width:0 }
+.subject-row button { padding:0 7px; height:26px; font-size:12px }
+#subjectColor { width:46px; height:25px; padding:0; border:0; background:none }
+#colorCode { font:12px var(--mono); flex:1 }
+.subject-tool #moveStatus { margin:9px 0; font-size:12px; white-space:normal }
+.remove-flash { margin:6px auto 0; color:var(--hot); font-size:12px }
+.flash-range { position:absolute; bottom:2px; height:8px; min-width:4px; pointer-events:none; border:1px solid var(--a); border-radius:3px }
 </style>
 </head>
 <body>
@@ -709,7 +719,7 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
   </div>
   <div id="arrange"><div id="lanes"></div><div id="viewport"><div id="tracks"></div></div></div>
 </section>
-<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.4</span></span></footer>
+<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.5</span></span></footer>
 <nav class="mobile" id="mob"><button data-dock="left"><i data-i="Film"></i>素材</button><button data-dock="main" class="active"><i data-i="Layers3"></i>剪辑</button><button data-dock="right"><i data-i="SlidersHorizontal"></i>属性</button><button data-dock="agent"><i data-i="Sparkles"></i>AI</button></nav>
 </main>
 <div id="partTip" hidden></div>
@@ -859,8 +869,104 @@ const glyphs = {
 
 </script>
 <script>
+// Stable source and marker IDs keep effects independent of array order.
+const Layers=(()=>{
+ const fields={x:[0,100,100],y:[0,100,100],size:[5,100,32],opacity:[0,100,100]};
+ const box=c=>c.box||{x:94,y:94,size:32,opacity:100};
+ const id=n=>Number.isSafeInteger(n)&&n>0&&n<=1e9;
+ const validColor=s=>typeof s==='string'&&/^#[a-f0-9]{6}$/i.test(s);
+ function validBox(c){
+  if(c.box===undefined)return true;
+  return c.lane==='ov'&&c.box&&typeof c.box==='object'&&Object.keys(c.box).length===4&&
+   Object.entries(fields).every(([k,[min,max]])=>Number.isInteger(c.box[k])&&c.box[k]>=min&&c.box[k]<=max)
+ }
+ function markerId(doc){
+  const used=new Set(doc.marks.map(m=>m?.uid));
+  let n=1;
+  while(used.has(n))n++;
+  return n
+ }
+ function register(doc,asset){
+  const masks=doc.masks||[];
+  if(masks.some(m=>m.asset===asset))return {error:'这张图片已在蒙版列表中'};
+  let n=1;
+  while(masks.some(m=>m.id===n))n++;
+  const used=new Set(doc.marks.map(m=>m?.uid));
+  let k=1;
+  const marks=doc.marks.map(m=>{
+   if(m?.uid)return m;
+   while(used.has(k))k++;
+   return {...(typeof m==='number'?{bind:null,start:m}:m),uid:k++}
+  });
+  return {doc:{...doc,schema:'rift-ui/0.5',masks:[...masks,{id:n,asset}],marks}}
+ }
+ function resolve(doc,starts){
+  if(!doc.flashes?.length)return [];
+  const times=new Map(doc.marks.map(m=>[m.uid,m.bind===null?m.start:starts.get(m.bind)+m.start]));
+  return doc.flashes.map(effect=>({...effect,start:times.get(effect.markId)}))
+ }
+ function conflict(doc,starts){
+  if(!doc.flashes?.length)return;
+  const groups=resolve(doc,starts).sort((a,b)=>a.start-b.start);
+  let end=-1;
+  for(const p of groups){
+   const clip=doc.clips.find(c=>c.id===p.clipId),offset=p.start-starts.get(p.clipId);
+   if(!clip||!Number.isInteger(offset)||offset<0||offset+p.d>clip.d)return '闪色将超出目标片段，请移动标记或缩短闪色';
+   if(!doc.masks?.some(m=>m.id===p.maskId))return '找不到对应的灰度蒙版';
+   if(p.start<end)return '闪色会与已有闪色重叠';
+   end=p.start+p.d
+  }
+ }
+ function validate(doc,assets){
+  if(doc.masks===undefined&&doc.flashes===undefined)return true;
+  if(doc.schema!=='rift-ui/0.5'||!Array.isArray(doc.masks)||doc.masks.length>24)return false;
+  const ids=new Set(),sources=new Set();
+  for(const m of doc.masks){
+   if(!id(m?.id)||ids.has(m.id)||!Number.isInteger(m.asset)||sources.has(m.asset)||
+    !assets[m.asset-8]||assets[m.asset-8].kind!==undefined)return false;
+   ids.add(m.id);sources.add(m.asset)
+  }
+  if(doc.flashes===undefined)return true;
+  return Array.isArray(doc.flashes)&&doc.flashes.length<=480&&
+   doc.flashes.every(e=>id(e?.clipId)&&id(e.markId)&&ids.has(e.maskId)&&validColor(e.color)&&Number.isInteger(e.d)&&e.d>=1&&e.d<=300)
+ }
+ function preview(doc,refs,d,color,starts){
+  if(doc.lock.v||doc.lock.fx)return {error:'请解锁画面和运镜轨'};
+  const {clipId,markId,maskId}=refs||{};
+  if(!doc.clips.some(c=>c.id===clipId))return {error:'请选择目标画面'};
+  if(!id(markId)||!doc.marks.some(m=>m.uid===markId))return {error:'请先按 D 标记一帧'};
+  if(!id(maskId)||!doc.masks?.some(m=>m.id===maskId))return {error:'请先选择灰度蒙版'};
+  if(!validColor(color)||!Number.isInteger(d)||d<1||d>300)return {error:'请检查闪色参数'};
+  const effect={clipId,markId,maskId,d,color};
+  const old=doc.flashes?.find(e=>e.markId===markId);
+  const flashes=(doc.flashes||[]).filter(e=>e.markId!==markId).concat(effect);
+  if(flashes.length>480)return {error:'已达到 480 组闪色上限'};
+  const next={...doc,flashes},error=conflict(next,starts);
+  if(error)return {error};
+  const start=resolve(next,starts).at(-1).start;
+  return {doc:next,effect,start,count:d,changed:!old||Object.keys(effect).some(k=>old[k]!==effect[k])}
+ }
+ function removeMark(doc,index){
+  const uid=doc.marks[index]?.uid;
+  if(uid&&doc.flashes)doc.flashes=doc.flashes.filter(p=>p.markId!==uid);
+  doc.marks.splice(index,1)
+ }
+ function split(doc,left,right,frame,starts){
+  if(!doc.flashes?.length)return true;
+  const effects=resolve(doc,starts);
+  if(effects.some(e=>e.clipId===left&&e.start<frame&&e.start+e.d>frame))return false;
+  doc.flashes=doc.flashes.map((e,i)=>e.clipId===left&&effects[i].start>=frame?{...e,clipId:right}:e);
+  return true
+ }
+ return {fields,box,validBox,validColor,markerId,register,resolve,conflict,validate,preview,removeMark,split}
+})();
+if(typeof module!=='undefined')module.exports=Layers;
+
+</script>
+<script>
 // Timeline positions are either project frames (bind=null) or offsets from a stable picture ID.
 const TrackModel=(()=>{
+ const layers=typeof module!=='undefined'?require('./layers.js'):Layers;
  const labels={v:'画面',t:'文字',fx:'运镜',ov:'叠画',a:'练习音乐',a1:'音乐 1',a2:'音乐 2',m:'标记'};
  const isAudio=lane=>lane==='a1'||lane==='a2';
  const isMedia=lane=>lane==='ov'||isAudio(lane);
@@ -911,6 +1017,7 @@ const TrackModel=(()=>{
    if(end[p.lane]>p.start)return labels[p.lane]+'会与同轨元素重叠';
    end[p.lane]=p.start+p.d;
   }
+  return layers.conflict(doc,map)
  }
  function validate(doc,ids,validCurves,validMedia) {
   const position=p=>p && typeof p==='object' && !Array.isArray(p) && Number.isSafeInteger(p.start)
@@ -921,7 +1028,7 @@ const TrackModel=(()=>{
    if(Number.isInteger(m))continue;
    if(!position(m))return false;
    if(m.uid!==undefined){
-    if(!Number.isSafeInteger(m.uid)||m.uid<=0||keys.has(m.uid)||doc.schema!=='rift-ui/0.5')return false;
+    if(!Number.isSafeInteger(m.uid)||m.uid>1e9||m.uid<=0||keys.has(m.uid)||doc.schema!=='rift-ui/0.5')return false;
     keys.add(m.uid)
    }
   }
@@ -957,6 +1064,7 @@ const TrackModel=(()=>{
   const {map}=starts(doc);
   if(bind!==null && !map.has(bind))return {error:'找不到绑定的画面'};
   if(p.start===start && p.bind===bind)return {doc,item:p};
+  if(p.lane==='m'&&doc.flashes?.some(e=>e.markId===doc.marks[p.id]?.uid)&&(doc.lock.v||doc.lock.fx))return {error:'关联闪色的轨道已锁定'};
   const pos={bind,start:bind===null?start:start-map.get(bind)};
   const next={...doc,schema:doc.schema==='rift-ui/0.1'?'rift-ui/0.3.1':doc.schema};
   let id=p.id;
@@ -997,7 +1105,11 @@ const TrackModel=(()=>{
     map.get(p.bind)!==before.get(p.bind))return {error:'绑定的'+labels[p.lane]+'已锁定'};
   if(doc.parts)next.parts=doc.parts.filter(p=>p.bind!==id);
   if(doc.music?.bind===id)next.music={start:audioStart(doc),bind:null};
-  next.marks=doc.marks.filter(m=>typeof m==='number'?m<total:m.bind!==id);
+  next.marks=doc.marks.filter(m=>typeof m==='number'?m<total:m.bind!==id&&(m.bind!==null||m.start<total));
+  if(doc.flashes){
+   next.flashes=doc.flashes.filter(e=>e.clipId!==id&&next.marks.some(m=>m.uid===e.markId));
+   if(doc.lock.fx&&next.flashes.length!==doc.flashes.length)return {error:'关联闪色的运镜轨已锁定'}
+  }
   const error=conflict(next);
   return error?{error}:{doc:next};
  }
@@ -1013,6 +1125,7 @@ if(typeof module!=='undefined')module.exports=TrackModel;
 </script>
 <script>
 /* RIFT interaction model 0.1 · integer frames, [start, end). No IO here. */
+const LayerModel=typeof module!=='undefined'?require('./layers.js'):Layers;
 const FPS=30, BEAT=15;
 const Tracks=typeof module!=='undefined'?require('./tracks.js'):TrackModel;
 const PARAMS={
@@ -1059,6 +1172,7 @@ function seed(){
 }
 function cutClip(doc,f,id){
  const {c,local}=locate(doc,f);if(local<3||c.d-local<3)return false;
+ if(!LayerModel.split(doc,c.id,id,f,Tracks.starts(doc).map))return false;
  const r=copy(c);r.id=id;r.d-=local;
  if(c.sourceIn!==undefined)r.sourceIn+=local;
  for(let k of Object.keys(c.keys)){
@@ -1109,7 +1223,9 @@ function validate(doc,assets){
      !Number.isSafeInteger(a.bytes)||a.bytes<1||a.bytes>1024**3||typeof a.type!=='string'||a.type.length>256)return false;
   }else if(typeof a.src!=='string'||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(a.src))return false;
  }
+ if(!LayerModel.validate(doc,assets))return false;
  function validMedia(c){
+  if(!LayerModel.validBox(c))return false;
   if(!Number.isInteger(c.asset)||c.asset<0||c.asset>=8+assets.length)return false;
   const source=assets[c.asset-8];
   if(c.gain!==undefined&&(!modern||!Number.isInteger(c.gain)||c.gain<0||c.gain>200))return false;
@@ -1193,6 +1309,8 @@ const RiftTools = (() => {
  const node=typeof module!=='undefined';
  const frames=node?require('./keyframes.js'):Keyframes;
  const limits=node?require('./model.js').PARAMS:PARAMS;
+ const layers=node?require('./layers.js'):Layers;
+ const tracks=node?require('./tracks.js'):Tracks;
  const schema='rift-tool/1';
  const builtins=[
   {schema,id:'move-keys',name:'整组挪动关键帧',selection:'keys',capabilities:['write.x','write.scale'],
@@ -1208,7 +1326,12 @@ const RiftTools = (() => {
    parameters:[
     {id:'amount',label:'幅度',type:'number',min:10,max:200,step:5,default:100},
     {id:'reverse',label:'反向',type:'boolean',default:false}
-   ],action:{type:'insert',axis:'x',points:[[-6,0],[0,48],[6,0]],amount:'amount',reverse:'reverse'}}
+   ],action:{type:'insert',axis:'x',points:[[-6,0],[0,48],[6,0]],amount:'amount',reverse:'reverse'}},
+  {schema,id:'background-flash',name:'背景闪色',selection:'subject',capabilities:['write.background'],
+   parameters:[
+    {id:'duration',label:'时长',type:'number',min:1,max:300,step:1,default:4},
+    {id:'color',label:'背景颜色',type:'color',default:'#000000'}
+   ],action:{type:'background',duration:'duration',color:'color'}}
  ];
  const fail=message=>{throw Error(message)};
  const validId=id=>typeof id==='string' && /^[a-z][a-zA-Z0-9_-]{0,47}$/.test(id) && !(id in Object.prototype);
@@ -1219,6 +1342,7 @@ const RiftTools = (() => {
     fail('缺少必要字段或包含未支持的字段');
  }
  function valueOK(p,v) {
+  if(p.type==='color')return layers.validColor(v);
   return p.type==='boolean' ? typeof v==='boolean' :
    Number.isSafeInteger(v) && v>=p.min && v<=p.max && (v-p.min)%p.step===0;
  }
@@ -1227,7 +1351,7 @@ const RiftTools = (() => {
   exact(values,t.parameters.map(p=>p.id));
   for (const p of t.parameters) if (!valueOK(p,values[p.id])) fail('请检查「'+p.label+'」的类型、范围和步长');
  }
- const axesOf=t=>t.action.type==='move'?t.action.axes:[t.action.axis];
+ const axesOf=t=>t.action.type==='background'?['background']:t.action.type==='move'?t.action.axes:[t.action.axis];
  function validPoint(axis,v) {
   return Number.isFinite(v) && v>=limits[axis][1] && v<=limits[axis][2];
  }
@@ -1249,12 +1373,15 @@ const RiftTools = (() => {
    exact(a,['type','axis','points','amount',...(reverse?['reverse']:[])]);
    slots.amount=[0,400];
    if (reverse) slots.reverse='boolean';
+  } else if(a?.type==='background'){
+   exact(a,['type','duration','color']);
+   slots.duration=[1,300];slots.color='color'
   } else fail('未知工具动作');
-  if (t.selection!==(a.type==='insert'?'playhead':'keys')) fail('选区类型不适用于该动作');
+  if (t.selection!==(a.type==='background'?'subject':a.type==='insert'?'playhead':'keys')) fail('选区类型不适用于该动作');
   const axes=axesOf(t), caps=t.capabilities;
   if (!Array.isArray(axes) || !axes.length || axes.length>2 || new Set(axes).size!==axes.length ||
       !Array.isArray(caps) || axes.length!==caps.length ||
-      !axes.every(k=>['x','scale'].includes(k) && caps.includes('write.'+k))) fail('工具能力与写入的属性不匹配');
+      !axes.every(k=>(a.type==='background'?k==='background':['x','scale'].includes(k)) && caps.includes('write.'+k))) fail('工具能力与写入的属性不匹配');
   if (a.type==='insert' && (!Array.isArray(a.points) || !a.points.length || a.points.length>128 ||
       !a.points.every((p,i)=>Array.isArray(p) && p.length===2 && Number.isInteger(p[0]) &&
        Math.abs(p[0])<18000 && (!i || p[0]>a.points[i-1][0]) && validPoint(a.axis,p[1]))))
@@ -1263,12 +1390,12 @@ const RiftTools = (() => {
   if (!Array.isArray(params) || params.length!==Object.keys(slots).length) fail('参数数量与动作不符');
   const used=new Set();
   for (const [slot,bounds] of Object.entries(slots)) {
-   const p=params.find(p=>p?.id===a[slot]), toggle=bounds==='boolean';
+   const p=params.find(p=>p?.id===a[slot]), simple=typeof bounds==='string';
    if (!p || !validId(p.id) || used.has(p.id) || !label(p.label)) fail('参数引用、名称或 ID 无效');
    used.add(p.id);
-   exact(p,['id','label','type','default',...(toggle?[]:['min','max','step'])]);
-   if (p.type!==(toggle?'boolean':'number')) fail('参数类型与动作不符');
-   if (!toggle && (![p.min,p.max,p.step].every(Number.isSafeInteger) || p.min<bounds[0] ||
+   exact(p,['id','label','type','default',...(simple?[]:['min','max','step'])]);
+   if (p.type!==(simple?bounds:'number')) fail('参数类型与动作不符');
+   if (!simple && (![p.min,p.max,p.step].every(Number.isSafeInteger) || p.min<bounds[0] ||
        p.max>bounds[1] || p.min>=p.max || p.step<=0 || (p.max-p.min)%p.step!==0)) fail('参数范围或步长无效');
   }
   checkValues(t,defaults(t));
@@ -1282,6 +1409,7 @@ const RiftTools = (() => {
    if (!source) fail('请重新选择片段');
    if (doc.lock.fx) fail('请先解锁运镜轨');
    const get=slot=>Object.hasOwn(a,slot)?values[a[slot]]:undefined;
+   if(a.type==='background')return layers.preview(doc,selection,get('duration'),get('color'),tracks.starts(doc).map);
    if (a.type==='move') {
     if (!Array.isArray(selection.axes) || !selection.axes.every(k=>a.axes.includes(k))) fail('选区超出工具能力');
     const delta=get('offset'), result=frames.preview(doc,selection,delta);
@@ -1334,12 +1462,12 @@ if(typeof module!=='undefined') module.exports=RiftTools;
 </script>
 <script>
 // Definitions and presets are user preferences. They never become project dependencies.
-function createToolbox({choose,readValues,loadValues}) {
+function createToolbox({choose,readValues,loadValues,available}) {
  const storage='rift.toolbox.v1';
  const catalog=new Map(RiftTools.builtins.map(t=>[t.id,t]));
  const disabled=new Set(), favorites=new Set(), presets=[];
  const custom=t=>!RiftTools.builtins.includes(t);
- const enabled=()=>[...catalog.values()].filter(t=>!disabled.has(t.id))
+ const enabled=()=>[...catalog.values()].filter(t=>!disabled.has(t.id)&&available(t))
   .sort((a,b)=>Number(favorites.has(b.id))-Number(favorites.has(a.id)));
  function addTool(t) {
   RiftTools.check(t);
@@ -1466,7 +1594,7 @@ function createToolbox({choose,readValues,loadValues}) {
   presetList(t);
   return preset=>presetList(t,preset);
  }
- return {mount,first:()=>enabled()[0]};
+ return {mount,first:()=>enabled()[0],has:id=>catalog.has(id)&&!disabled.has(id)};
 }
 
 </script>
@@ -1474,9 +1602,10 @@ function createToolbox({choose,readValues,loadValues}) {
 // Shared host controls for registered and imported tools.
 function createToolPanel(host) {
  const axes={x:'横移',scale:'缩放'};
- const box=createToolbox({choose,readValues:()=>values,loadValues});
+ const available=t=>t.id!=='background-flash'||host.hasMedia();
+ const box=createToolbox({choose,readValues:()=>values,loadValues,available});
  let tool=box.first(), values=tool?RiftTools.defaults(tool):{}, gesture=null, pending=null;
- let invalidRange=false;
+ let invalidRange=false,subject=null;
  let commands,keys,storageKey,showPresets;
  const moving=()=>tool.action.type==='move';
  const anchored=()=>tool.selection==='playhead';
@@ -1583,6 +1712,7 @@ function createToolPanel(host) {
  }
  function mount(body,who) {
   invalidRange=false;
+  if(!tool||!available(tool)){tool=box.first();values=tool?RiftTools.defaults(tool):{}}
   const {c,local,selection}=host.read();
   const header='<div class="row tool-head">'+(tool?
    '<select id="toolSelect" aria-label="选择工具"></select><button id="favoriteTool" title="收藏工具" aria-label="收藏工具"></button>'+
@@ -1596,6 +1726,10 @@ function createToolPanel(host) {
    return;
   }
   setupKeys();
+  if(tool.selection==='subject'){
+   subject=createSubjectPanel(host,body,header,tool,{get:()=>values,set:v=>values=v});
+   showPresets=box.mount(tool);click('configureKeys',configure);showKeys();return
+  }
   const allowedAxes=RiftTools.axesOf(tool);
   if (selection?.clipId!==c.id) host.select(initialRange(c,local));
   const field=(id,label)=>'<label>'+label+'<input type="number" min="0" max="'+(c.d-1)+'" step="1" id="'+id+'"></label>';
@@ -1654,6 +1788,15 @@ function createToolPanel(host) {
    lanes.onpointerup=finish;
    lanes.onpointercancel=lanes.onlostpointercapture=cancel;
   }
+  if(!host.hasMedia()&&box.has('background-flash')){
+   body.insertAdjacentHTML('beforeend','<div class="block"><button id="enableFlash" class="subbtn">导入灰度图，启用背景闪色</button><input id="firstMask" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>');
+   click('enableFlash',()=>$('firstMask').click());
+   $('firstMask').onchange=async e=>{
+    const file=e.target.files[0];if(!file)return;
+    discard();await importMedia([file],true);
+    if(host.hasMedia()&&$('toolSelect'))choose(RiftTools.builtins.find(t=>t.id==='background-flash'))
+   }
+  }
   syncFields();refresh();syncTime();
  }
  function syncFields() {
@@ -1678,11 +1821,13 @@ function createToolPanel(host) {
  function loadValues(preset) {
   values=preset?{...preset.values}:RiftTools.defaults(tool);
   if (preset) showPresets(preset);
+  if(subject)return subject.loadPreset();
   syncFields();
   if (preset) preview();
   else discard();
  }
  function syncTime() {
+  if(subject)return subject.sync();
   if (!$('toolCursor')) return;
   const {c,local}=host.read();
   $('toolCursor').style.left=local/(c.d-1)*100+'%';
@@ -1720,7 +1865,7 @@ function createToolPanel(host) {
  function clearDraft() {
   if (pending) {pending=null;host.preview(null)}
  }
- function discard() {clearDraft();refresh()}
+ function discard() {if(subject)return subject.discard();clearDraft();refresh()}
  function preview() {
   stop();
   const {c,local}=host.read(), anchor=pending?.anchor??local;
@@ -1879,10 +2024,11 @@ function createToolPanel(host) {
   if ($('keyLanes')) refresh();
  }
  function reset() {
+  subject?.clear();subject=null;
   cancel();
   clearDraft();
  }
- return {mount,syncTime,keydown,cancel,reset,discard,get pending(){return !!pending},get dragging(){return !!gesture}};
+ return {mount,syncTime,keydown,cancel,reset,discard,get pending(){return !!pending||!!subject?.pending},get dragging(){return !!gesture}};
 }
 
 </script>
@@ -2379,12 +2525,13 @@ async function loadProject(file){
   tell(signal.aborted?'已取消打开':error instanceof MediaFiles.Problem?error.message:'工程不完整或格式不支持，已保留当前工程')
  }
 }
-async function importMedia(list){
+async function importMedia(list,asMask=false){
  if(mediaJob||blocked())return;
  if(toolPanel.pending)return tell('请先应用或取消工具预览');
  const signal=startMediaJob('导入素材'),items=[],errors=[];
  for(const file of list){
   set('mediaStatus','检查 '+(items.length+errors.length+1)+' / '+list.length+' · '+file.name);
+  if(asMask&&!/^image\/(webp|png|jpeg)$/.test(file.type)){errors.push('蒙版请选择 PNG、JPEG 或 WebP 灰度图');continue}
   try{items.push(await MediaFiles.open(file,pool.slice(8).concat(items),signal))}
   catch(err){errors.push(file.name+' · '+err.message)}
   if(signal.aborted)break
@@ -2395,7 +2542,8 @@ async function importMedia(list){
   tab='media';$('filter').value='';
   mutate(()=>{
    pool.push(...items);
-   if(items.some(a=>a.file))doc.schema='rift-ui/0.5'
+   if(items.some(a=>a.file))doc.schema='rift-ui/0.5';
+   if(asMask)doc=Layers.register(doc,pool.length-1).doc
   });
   $('library').scrollTop=0
  }
@@ -2406,14 +2554,14 @@ async function importMedia(list){
  }else tell(result)
 }
 function assetUses(i){
- return doc.clips.concat(doc.parts||[]).filter(c=>c.asset===i)
+ return doc.clips.concat(doc.parts||[],doc.masks||[]).filter(c=>c.asset===i)
 }
 function removeAsset(i){
  if(i<8||assetUses(i).length)return tell('请先移除使用这份素材的片段');
  closeDlg();
  mutate(()=>{
   pool.splice(i,1);
-  for(const item of doc.clips.concat(doc.parts||[]))if(item.asset>i)item.asset--
+  for(const item of doc.clips.concat(doc.parts||[],doc.masks||[]))if(item.asset>i)item.asset--
  })
 }
 function showAsset(i){
@@ -2438,6 +2586,11 @@ function showAsset(i){
   click('overlayAsset',()=>addLayer(i,'ov'));
   click('startAsset',()=>startWith(i));
   click('appendAsset',()=>{closeDlg();append(i)})
+ }
+ if(!a.file){
+  const mask=doc.masks?.find(m=>m.asset===i);
+  $('mediaActions').insertAdjacentHTML('beforeend',entry('useMask','Layers3',mask?'取消蒙版用途':'用作灰度蒙版'));
+  click('useMask',()=>registerMask(i,mask));
  }
  $('removeAsset').disabled=!!inUse;
  click('removeAsset',()=>removeAsset(i))
@@ -2621,6 +2774,272 @@ const thumbnails=(()=>{
 
 </script>
 <script>
+// Convert each grayscale image to alpha once. Both preview and export reuse this mask.
+const Composite=(()=>{
+ const masks=new WeakMap(),surfaces=new WeakMap();
+ let builds=0;
+ function alpha(img){
+  if(masks.has(img))return masks.get(img);
+  const w=img.naturalWidth,h=img.naturalHeight;
+  const canvas=new OffscreenCanvas(w,h),ctx=canvas.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(img,0,0);
+  const frame=ctx.getImageData(0,0,w,h),data=frame.data;
+  for(let i=0;i<data.length;i+=4){
+   const gray=(54*data[i]+183*data[i+1]+19*data[i+2])/256;
+   data[i+3]=Math.round(data[i+3]*gray/255)
+  }
+  ctx.putImageData(frame,0,0);masks.set(img,canvas);builds++;
+  return canvas
+ }
+ function masked(ctx,img,mask,color){
+  const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
+  let surface=surfaces.get(ctx);
+  if(!surface||surface.width!==w||surface.height!==h){
+   surface=new OffscreenCanvas(w,h);surfaces.set(ctx,surface)
+  }
+  const layer=surface.getContext('2d');
+  layer.globalCompositeOperation='copy';layer.drawImage(img,0,0,w,h);
+  layer.globalCompositeOperation='destination-in';layer.drawImage(alpha(mask),0,0,w,h);
+  layer.globalCompositeOperation='destination-over';layer.fillStyle=color;layer.fillRect(0,0,w,h);
+  layer.globalCompositeOperation='source-over';
+  return surface
+ }
+ function picture(ctx,project,frame,assets,img){
+  if(!project.flashes?.length||project.hide.fx)return img;
+  const fx=Layers.resolve(project,Tracks.starts(project).map).find(p=>p.start<=frame&&frame<p.start+p.d);
+  if(!fx)return img;
+  const asset=project.masks.find(m=>m.id===fx.maskId).asset;
+  return masked(ctx,img,assets[asset].img,fx.color)
+ }
+ function bounds(surface,img,clip){
+  const {width:w,height:h}=surface,b=Layers.box(clip);
+  const ratio=Math.min(w/img.width,h/img.height)*b.size/100;
+  const ow=img.width*ratio,oh=img.height*ratio;
+  return {x:(w-ow)*b.x/100,y:(h-oh)*b.y/100,w:ow,h:oh}
+ }
+ function overlay(ctx,img,clip){
+  const r=bounds(ctx.canvas,img,clip);
+  ctx.save();ctx.globalAlpha=Layers.box(clip).opacity/100;
+  ctx.drawImage(img,r.x,r.y,r.w,r.h);ctx.restore()
+ }
+ return {picture,overlay,bounds,alpha,get builds(){return builds}}
+})();
+
+</script>
+<script>
+function registerMask(i,existing){
+ if(blocked()||toolPanel.pending)return tell('请先处理当前预览');
+ if(existing&&doc.flashes?.some(p=>p.maskId===existing.id))return tell('请先删除引用这张蒙版的闪色');
+ closeDlg();
+ mutate(()=>{
+  if(existing)doc.masks=doc.masks.filter(m=>m.id!==existing.id);
+  else doc=Layers.register(doc,i).doc
+ });
+ tell(existing?'已移出蒙版列表':'已加入蒙版列表 · 在「工具」里选背景闪色')
+}
+function overlayBlock(p){
+ const labels={x:'水平',y:'垂直',size:'尺寸',opacity:'不透明度'};
+ return '<div class="block pip-block"><div class="row bt"><h3>画中画</h3><button id="pipReset">重置</button></div>'+
+  Object.entries(Layers.fields).map(([k,[lo,hi]])=>
+   '<label class="row">'+labels[k]+'<input type="range" min="'+lo+'" max="'+hi+'" id="pip-'+k+'" value="'+Layers.box(p.source)[k]+'"><output></output></label>'
+  ).join('')+'<p>拖动预览中的小画面可调整位置。</p></div>'
+}
+function bindOverlay(p){
+ click('pipReset',()=>mutate(()=>delete p.source.box,'ov'));
+ for(const k of Object.keys(Layers.fields)){
+  const input=$('pip-'+k);
+  const show=()=>{rangePaint(input);input.nextElementSibling.textContent=input.value+'%'};
+  input.disabled=!!doc.lock.ov;
+  show();
+  input.oninput=()=>{
+   show();
+   if(blocked('ov'))return;
+   stop();
+   const part={...p.source,box:{...Layers.box(p.source),[k]:+input.value}};
+   paint({...doc,parts:doc.parts.map(c=>c===p.source?part:c)})
+  };
+  input.onchange=()=>{
+   if(!mutate(()=>{p.source.box={...Layers.box(p.source),[k]:+input.value}},'ov'))paint()
+  };
+  input.onkeydown=e=>{
+   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();input.value=Layers.box(p.source)[k];show();paint()}
+  }
+ }
+}
+// The subject tool uses the same catalog, presets and commands, with a different selection.
+function createSubjectPanel(host,body,header,tool,settings){
+ const action=tool.action,duration=tool.parameters.find(p=>p.id===action.duration);
+ const origin=host.subject(),clip=origin.c,project=origin.doc;
+ let pending=false;
+ const marks=Tracks.items(project).filter(p=>p.lane==='m'&&p.start>=origin.start&&p.start<origin.start+clip.d)
+  .sort((a,b)=>a.start-b.start);
+ const masks=project.masks||[];
+ const options=(list,label)=>list.map(p=>'<option value="'+p.id+'">'+esc(label(p))+'</option>').join('');
+ const choices=marks.map(p=>({id:project.marks[p.id].uid||0,start:p.start}));
+ const nearest=choices.slice().sort((a,b)=>Math.abs(a.start-origin.frame)-Math.abs(b.start-origin.frame))[0];
+ const title=host.name(clip.asset);
+ body.innerHTML='<div class="row who"><b>'+esc(title)+'</b><span class="dim">画面 '+clip.id+'</span></div>'+header+
+  '<div class="block move-tool subject-tool">'+
+  '<div class="row subject-row"><label for="subjectMark">标记</label><select id="subjectMark">'+
+  (options(choices,p=>'第 '+p.start+' 帧')||'<option value="0">先按 D 打标记</option>')+'</select><button id="subjectAdd" class="subbtn">标记此帧</button></div>'+
+  '<div class="row subject-row"><label for="subjectMask">蒙版</label><select id="subjectMask">'+
+  (options(masks,m=>host.name(m.asset))||'<option value="0">请选择灰度图</option>')+'</select><button id="subjectImport" class="subbtn">导入蒙版</button>'+
+  '<input type="file" id="maskFile" accept="image/png,image/webp,image/jpeg" hidden></div>'+
+  '<div class="row subject-row"><label for="subjectColor">背景</label><input id="subjectColor" type="color"><span id="colorCode"></span><button id="black" class="subbtn">黑色</button></div>'+
+  '<div class="tool-param"><label for="subjectLength">'+esc(duration.label)+'</label><input id="subjectLength" type="range">'+
+  '<div class="field"><input type="number" aria-label="闪色帧数" id="subjectFrames">帧</div></div>'+
+  '<div id="moveStatus" role="status"></div>'+
+  '<div class="row tool-actions"><button id="resetTool">重置</button><button id="previewTool" class="subbtn">预览</button><button id="applyTool" class="accent">应用</button></div>'+
+  '<div class="row preset-row"><select id="presetList" aria-label="参数预设"></select><button id="managePresets">'+ico('Save')+'另存预设</button></div>'+
+  '<button class="remove-flash" id="removeFlash" hidden>删除这次闪色</button>'+
+  '<p>白色保留主体，黑色换背景，灰色半透明。静态蒙版会按原画面比例拉伸，随运镜一起移动。</p></div>';
+ for(const id of ['subjectLength','subjectFrames']){
+  const input=$(id);
+  input.min=duration.min;input.max=duration.max;input.step=duration.step
+ }
+ const mark=$('subjectMark'),mask=$('subjectMask');
+ if(nearest)mark.value=nearest.id;
+ if(masks.length)mask.value=masks.at(-1).id;
+ const current=()=>project.flashes?.find(p=>p.markId===+mark.value);
+ const selection=()=>({clipId:clip.id,markId:+mark.value,maskId:+mask.value});
+ function calculate(){
+  const now=host.subject();
+  if(now.c!==clip||now.doc!==project)return {error:'选区已变化，请重新选择片段'};
+  if(project.hide.v||project.hide.fx)return {error:'请先显示画面和运镜轨'};
+  return RiftTools.preview(project,selection(),0,tool,settings.get())
+ }
+ function fields(){
+  const v=settings.get(),d=v[action.duration];
+  $('subjectLength').value=d;rangePaint($('subjectLength'));
+  if($('subjectFrames')!==document.activeElement)$('subjectFrames').value=d;
+  $('subjectColor').value=v[action.color];set('colorCode',v[action.color])
+ }
+ function refresh(result=calculate()){
+  const info=$('moveStatus');
+  info.textContent=result.error||('第 '+result.start+' – '+(result.start+result.count-1)+' 帧 · '+(result.changed?'仅改变背景':'已应用'));
+  info.classList.toggle('warning',!!result.error);
+  $('applyTool').disabled=!result.changed;
+  $('previewTool').disabled=!result.changed&&!pending;
+  set('previewTool',pending?'取消预览':'预览');on($('previewTool'),pending);
+  toggle('removeFlash',!!current());
+  $('subjectAdd').disabled=!!Tracks.active(project,'m',host.subject().frame)
+ }
+ function clear(){
+  if(!pending)return;
+  pending=false;host.layerPreview(null)
+ }
+ function discard(){clear();refresh()}
+ function preview(){
+  stop();
+  const result=calculate();
+  if(result.changed){
+   const f=host.subject().frame;
+   if(f<result.start||f>=result.start+result.count)go(result.start);
+   if(!$('subjectMark')||$('subjectMark')!==mark)return;
+   pending=true;host.layerPreview(result.doc)
+  }else clear();
+  refresh(result)
+ }
+ function apply(){
+  const result=calculate();
+  if(!result.changed)return refresh(result);
+  clear();
+  if(host.layerApply(project,clip,result.doc))tell('已应用 '+result.count+' 帧背景闪色 · 可撤销')
+ }
+ function loadEffect(){
+  const effect=current();
+  if(effect){
+   mask.value=effect.maskId;
+   const v={[action.duration]:effect.d,[action.color]:effect.color};
+   try{RiftTools.checkValues(tool,v);settings.set(v)}catch{settings.set(RiftTools.defaults(tool))}
+  }
+  fields();refresh()
+ }
+ function edit(k,v){
+  settings.set({...settings.get(),[k]:v});
+  $('presetList').value='';fields();preview()
+ }
+ mark.onchange=()=>{clear();mark.blur();loadEffect();const p=choices.find(p=>p.id===+mark.value);if(p)go(p.start)};
+ mask.onchange=()=>{mask.blur();preview()};
+ $('subjectLength').oninput=e=>edit(action.duration,e.target.valueAsNumber);
+ $('subjectFrames').oninput=e=>edit(action.duration,e.target.valueAsNumber);
+ $('subjectColor').oninput=e=>edit(action.color,e.target.value);
+ click('black',()=>edit(action.color,'#000000'));
+ click('subjectAdd',()=>{clear();if(!Tracks.active(project,'m',host.subject().frame))markFrame()});
+ click('subjectImport',()=>{clear();$('maskFile').click()});
+ $('maskFile').onchange=e=>{const file=e.target.files[0];if(file)importMedia([file],true)};
+ click('resetTool',()=>{clear();settings.set(RiftTools.defaults(tool));$('presetList').value='';fields();refresh()});
+ click('previewTool',()=>pending?discard():preview());
+ click('applyTool',apply);
+ click('removeFlash',()=>{
+  clear();
+  if(current())host.layerApply(project,clip,{...project,flashes:project.flashes.filter(p=>p!==current())})
+ });
+ loadEffect();
+ return {get pending(){return pending},discard,clear,loadPreset(){fields();preview()},sync(){
+  const f=host.subject().frame;
+  $('subjectAdd').disabled=!!Tracks.active(project,'m',f);
+  if(!playing&&!pending){
+   const p=choices.find(p=>p.start===f&&p.id);
+   if(p&&p.id!==+mark.value){mark.value=p.id;loadEffect()}
+  }
+ }}
+}
+function createPipUI(){
+ let gesture=null;
+ function hit(e){
+  if(raw||mode==='compare'||proposal||doc.hide.ov||doc.lock.ov||toolPanel.pending)return;
+  const p=Tracks.active(doc,'ov',f);
+  if(!p)return;
+  const r=canvas.getBoundingClientRect(),a=pool[p.source.asset];
+  const b=Composite.bounds(r,a.img||a,p.source);
+  const x=e.clientX-r.left-b.x,y=e.clientY-r.top-b.y;
+  if(x>=0&&x<b.w&&y>=0&&y<b.h)return {p,b,r}
+ }
+ canvas.addEventListener('pointerdown',e=>{
+  if(e.button!==0||gesture||blocked())return;
+  const found=hit(e);if(!found)return;
+  stop();e.preventDefault();
+  trackUI.select(found.p);panel='controls';inspect();buttons();
+  gesture={...found,x:e.clientX,y:e.clientY,id:e.pointerId};
+  canvas.setPointerCapture(e.pointerId)
+ });
+ function move(e){
+  if(!gesture){canvas.style.cursor=hit(e)?'grab':'';return}
+  if(gesture.id!==e.pointerId)return;
+  const {r,b,p,x,y}=gesture,box=Layers.box(p.source);
+  const delta=(px,space)=>space<.5?0:Math.round(100*px/space);
+  gesture.box={...box,x:clamp(box.x+delta(e.clientX-x,r.width-b.w),0,100),y:clamp(box.y+delta(e.clientY-y,r.height-b.h),0,100)};
+  const replacement={...p.source,box:gesture.box};
+  canvas.style.cursor='grabbing';
+  for(const k of ['x','y']){
+   const slider=$('pip-'+k);slider.value=gesture.box[k];rangePaint(slider);
+   slider.nextElementSibling.textContent=slider.value+'%'
+  }
+  paint({...doc,parts:doc.parts.map(part=>part===p.source?replacement:part)})
+ }
+ function release(){
+  const {id}=gesture;gesture=null;
+  if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
+  canvas.style.cursor=''
+ }
+ function cancel(){if(gesture){release();inspect();paint()}}
+ canvas.addEventListener('pointermove',move);
+ canvas.addEventListener('pointerup',e=>{
+  if(e.pointerId!==gesture?.id)return;
+  move(e);
+  const {p,box}=gesture,old=Layers.box(p.source);
+  release();
+  if(box.x!==old.x||box.y!==old.y)mutate(()=>{p.source.box=box},'ov')
+ });
+ canvas.addEventListener('pointercancel',cancel);
+ canvas.addEventListener('lostpointercapture',cancel);
+ window.addEventListener('blur',cancel);
+ return {cancel,get dragging(){return !!gesture}}
+}
+
+</script>
+<script>
 function motionAt(project,frame){
  const fx=project.parts?.length && Tracks.active(project,'fx',frame);
  return fx?{c:fx.source,start:fx.start,local:frame-fx.start}:locate(project,frame)
@@ -2647,17 +3066,14 @@ function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
    ctx.translate(-w/2,-h/2);
    ctx.globalAlpha=at(src,'opacity',local)/100
   }
-  ctx.drawImage(im,(w-x)/2,(h-y)*(decoded.main ? .5 : c.asset===5 ? .68 : .51),x,y);
+  const source=plain?im:Composite.picture(ctx,project,frame,assets,im);
+  ctx.drawImage(source,(w-x)/2,(h-y)*(decoded.main ? .5 : c.asset===5 ? .68 : .51),x,y);
   ctx.restore()
  }
  const overlay=!plain&&!hide.ov&&Tracks.active(project,'ov',frame);
  if(overlay){
   const img=decoded.ov||assets[overlay.source.asset].img;
-  if(img?.width){
-   const ratio=Math.min(w*.32/img.width,h*.32/img.height);
-   const ow=img.width*ratio,oh=img.height*ratio;
-   ctx.drawImage(img,w*.96-ow,h*.96-oh,ow,oh)
-  }
+  if(img?.width)Composite.overlay(ctx,img,overlay.source);
  }
  const title=!plain&&!hide.t&&titleAt(project,frame);
  if(title){
@@ -2914,8 +3330,9 @@ function createTrackUI(){
   const p=currentPart();
   if(!p)return;
   if(p.lane==='a')return;
+  if(p.lane==='m'&&doc.flashes?.some(e=>e.markId===doc.marks[p.id]?.uid)&&blocked('fx','v'))return;
   mutate(()=>{
-   if(p.lane==='m')doc.marks.splice(p.id,1);
+   if(p.lane==='m')Layers.removeMark(doc,p.id);
    else if(!p.embedded)doc.parts=doc.parts.filter(q=>q.id!==p.id);
    else if(p.lane==='t')p.source.title='';
    else {p.source.keys={};p.source.fx='';p.source.ease='smooth'}
@@ -3347,7 +3764,7 @@ function startWith(asset){
  const first=newPicture(asset,1);
  closeDlg();
  if(mutate(()=>{
-  doc={schema:'rift-ui/0.5',fps:FPS,clips:[first],marks:[],mute:false,hide:{},lock:{},practice:false,master:100};
+  doc={schema:'rift-ui/0.5',fps:FPS,clips:[first],marks:[],mute:false,hide:{},lock:{},practice:false,master:100,...(doc.masks?{masks:doc.masks}:{})};
   f=0;trackUI.selection=null;keySelection=null;raw=false;mode='edit';panel='controls'
  },'v')){dock('main');tell('已从这份素材开始剪辑 · 可撤销')}
 }
@@ -3376,6 +3793,9 @@ function timeline(){
   lines+='<i class="tick '+(j%period===0?'big':'')+'" style="left:'+pct(j)+'">'+(j%period===0?'<span style="'+(!j?'transform:none;left:7px':'')+'">'+tc(j).slice(3,8)+(period===15&&j%30?'.5':'')+'</span>':'')+'</i>'
  }
  const layer=trackUI.layers(total,w,pct,style);
+ for(const effect of Layers.resolve(doc,Tracks.starts(doc).map)){
+  layer.fx+='<i class="flash-range" title="背景闪色 · '+effect.d+' 帧" style="left:'+pct(effect.start)+';width:'+pct(effect.d)+';background:'+effect.color+'"></i>'
+ }
  let shape='<div class="ruler">'+lines+layer.m+'</div>';
  let s=0;
  for(let c of doc.clips){
@@ -3510,8 +3930,8 @@ function inspect(){
  if(media&&Tracks.isMedia(media.lane)){
   const a=pool[media.source.asset];
   const badge=Tracks.isAudio(media.lane)?ico('Music2'):'<img class="mini-img" src="'+esc(a.src)+'">';
-  body.innerHTML='<div class="row who">'+badge+'<b>'+Tracks.labels[media.lane]+' · '+esc(a.name)+'</b><span class="dim">'+tc(media.d)+'</span></div>'+trimBlock(media)+soundBlock(media);
-  bindTrim(media);bindSound(media);return
+  body.innerHTML='<div class="row who">'+badge+'<b>'+Tracks.labels[media.lane]+' · '+esc(a.name)+'</b><span class="dim">'+tc(media.d)+'</span></div>'+trimBlock(media)+(media.lane==='ov'?overlayBlock(media):'')+soundBlock(media);
+  bindTrim(media);bindSound(media);if(media.lane==='ov')bindOverlay(media);return
  }
  const showTrim=media&&(!trackUI.selection||Tracks.isMedia(trackUI.selection.lane))&&mode!=='motion';
  body.innerHTML=who+(showTrim?trimBlock(media)+soundBlock(media):'')+(mode==='motion'?curveBlock()+transformBlock():transformBlock()+curveBlock())+(proposal?'<div class="block explain">预览提案中。请先到 AI 助手应用或放弃。</div>':'');
@@ -3719,14 +4139,26 @@ const current=()=>motionAt(doc,f),sel=()=>current().c;
 const motionSources=()=>doc.clips.concat((doc.parts||[]).filter(p=>p.lane==='fx'));
 const motionSource=id=>motionSources().find(c=>c.id===id);
 const assetFor=c=>c.asset??locate(doc,Tracks.find(doc,{lane:'fx',id:c.id}).start).c.asset;
-const trackUI=createTrackUI(),trimUI=createTrimUI();
+const trackUI=createTrackUI(),trimUI=createTrimUI(),pipUI=createPipUI();
 const editorKeys={' ':'play',arrowleft:'back',arrowright:'next',s:'split',delete:'cutDelete',l:'loop',m:'mute',d:'mark',n:'snap',b:'markers',f:'expand',o:'original',k:'addKey',v:'cursor'};
-let keySelection=null, previewClip=null;
+let keySelection=null, previewClip=null,previewProject=null;
 const live=c=>previewClip?.id===c.id?previewClip:draft?patched(c,proposal):c;
 const toolPanel=createToolPanel({
  editorKeys,
  remount(){stop();inspect();$('inspector').scrollTop=0},
  read:()=>({doc:sel().lane==='fx'?{...doc,clips:motionSources()}:doc,...current(),selection:keySelection}),
+ hasMedia:()=>doc.schema==='rift-ui/0.5'||pool.length>8,
+ subject:()=>({...picture(),doc,frame:f}),
+ name:i=>pool[i].name,
+ layerPreview(project){
+  previewProject=project;
+  if(project)raw=false;
+  buttons();paint()
+ },
+ layerApply(project,clip,next){
+  if(doc!==project||picture().c!==clip||blocked('v','fx'))return false;
+  return mutate(()=>{doc=next},'v')
+ },
  select(range){keySelection=range},
  preview(clip){
   previewClip=clip;
@@ -3753,7 +4185,7 @@ loadExamples();
 const rangePaint=el=>el.style.setProperty('--pct',100*(el.value-el.min)/(el.max-el.min)+'%');
 const volume=()=>doc.mute?0:Number($('gain').value)/100;
 function blocked(...lanes){
- if(trackUI.dragging||trimUI.dragging)return true;
+ if(trackUI.dragging||trimUI.dragging||pipUI.dragging)return true;
  if(toolPanel.dragging){tell('请先松手或按 Esc 取消拖动');return true}
  if(proposal){tell('请先应用或放弃 AI 提案');return true}
  if(lanes.some(l=>doc.lock[l])){tell('相关轨道已锁定');return true}return false
@@ -3793,7 +4225,7 @@ function buttons(){
  all('#insTabs button').forEach(b=>b.classList.toggle('active',b.dataset.panel===panel));
  document.querySelector('.notice').hidden=!proposal;
  main.classList.toggle('motion',mode==='motion');
- set('viewName',previewClip?'工具预览':mode==='compare'?'对比预览':proposal&&sel().id===proposal.id?(draft?'预览提案':'修改前'):'预览');
+ set('viewName',previewClip||previewProject?'工具预览':mode==='compare'?'对比预览':proposal&&sel().id===proposal.id?(draft?'预览提案':'修改前'):'预览');
  if($('ab')){on($('ab'),mode==='compare');on($('before'),mode!=='compare'&&!draft);on($('listen'),mode!=='compare'&&draft)};
  set('target','@ '+pool[proposal?assetFor(motionSource(proposal.id)):picture().c.asset].name);
  $('ask').placeholder=proposal?'试听后可再输入一条指令':'告诉 AI 如何调整这个片段…';
@@ -3806,7 +4238,7 @@ function fit(){
 const previewFrames=createPreviewQueue(error=>{
  stop();set('frameError','无法读取视频帧 · '+error.message);toggle('frameError',true)
 });
-function paint(project=doc,frame=f){
+function paint(project=previewProject||doc,frame=f){
  const sources=videoSources(project,frame,pool);
  previewFrames.request(sources,decoded=>{
   toggle('frameError',false);
@@ -3819,9 +4251,10 @@ function paintResolved(project,frame,decoded){
  const peek=mode==='compare'&&!raw,comparePrev=proposal&&proposal.id===motion.id;
  const layer=(src,plain)=>drawFrame(g,project,frame,pool,src,plain,decoded);
  layer(peek&&comparePrev?patched(motion,proposal):live(motion),raw);
- if(peek){g.save();g.beginPath();g.rect(0,0,w*wipe,h);g.clip();layer(motion,!comparePrev&&!previewClip);g.restore()}
+ if(peek){g.save();g.beginPath();g.rect(0,0,w*wipe,h);g.clip();if(previewProject&&project===previewProject)drawFrame(g,doc,frame,pool,motion,false,decoded);
+  else layer(motion,!comparePrev&&!previewClip);g.restore()}
  toggle('leftTag',peek||raw);toggle('rightTag',peek);toggle('wipe',peek);toggle('nosrc',doc.hide.v);
- set('leftTag',peek&&(comparePrev||previewClip)?'修改前':'原片');set('rightTag',previewClip?'工具预览':comparePrev?'AI 提案':'当前');$('wipe').style.left=wipe*100+'%'
+ set('leftTag',peek&&(comparePrev||previewClip||previewProject)?'修改前':'原片');set('rightTag',previewClip||previewProject?'工具预览':comparePrev?'AI 提案':'当前');$('wipe').style.left=wipe*100+'%'
 }
 function pointer(el,down,move,end){
  el.onpointerdown=e=>{
@@ -3847,7 +4280,7 @@ function go(frame){
  if(sel().id!==prev){
   toolPanel.reset();
   point=null;keySelection=null;buttons();inspect();assetState();highlight()
- }else if(oldVideo!==picture().c.id){buttons();if(panel==='controls')inspect();assetState();highlight()}
+ }else if(oldVideo!==picture().c.id){buttons();if(panel==='controls'||$('subjectMark'))inspect();assetState();highlight()}
  if($('caption') && document.activeElement!==$('caption'))$('caption').value=titleAt(doc,f);
  updateTime();paint();syncParams()
 }
@@ -3908,13 +4341,14 @@ function changeZoom(v){zoom=clamp(v,1,4);$('zoom').value=zoom*100;rangePaint($('
 function markFrame(){
  if(blocked('a')||toolPanel.pending)return;
  const mark=Tracks.active(doc,'m',f);
+ if(mark&&doc.flashes?.some(e=>e.markId===doc.marks[mark.id]?.uid)&&blocked('v','fx'))return;
  checkpoint();
- if(mark)doc.marks.splice(mark.id,1);
+ if(mark)Layers.removeMark(doc,mark.id);
  else if(doc.schema==='rift-ui/0.5'){
-  const uid=1+doc.marks.reduce((n,m)=>Math.max(n,m?.uid||0),0);
+  const uid=Layers.markerId(doc);
   doc.marks.push({uid,start:f,bind:null})
  }else doc.marks.push(f);
- trackUI.select(null);timeline()
+ trackUI.select(null);if($('subjectMark'))inspect();timeline();paint()
 }
 function split(){
  const ref=trackUI.selection;
@@ -3925,7 +4359,9 @@ function split(){
  }
  if(doc.clips.length>=120)return tell('已达到 120 个片段的上限');
  const {c,local}=picture();if(local<3||c.d-local<3)return tell('切点两边各需保留至少 3 帧');
- mutate(()=>{cutClip(doc,f,Tracks.nextId(doc));trackUI.selection=null},'v','t','fx')
+ const next=copy(doc);
+ if(!cutClip(next,f,Tracks.nextId(doc)))return tell('请避开闪色内部的帧再分割');
+ mutate(()=>{doc=next;trackUI.selection=null},'v','t','fx')
 }
 function remove(){
  if(trackUI.selection)return trackUI.removeSelected();
@@ -3965,6 +4401,7 @@ $('prompt').onsubmit=e=>{e.preventDefault();const q=$('ask').value.trim();$('ask
  if(!q){panel='agent';buttons();inspect();dock('agent')}else propose(q)
 };
 document.onkeydown=e=>{
+ if(pipUI.dragging){e.preventDefault();if(e.key==='Escape')pipUI.cancel();return}
  if(trimUI.dragging){e.preventDefault();if(e.key==='Escape')trimUI.cancel();return}
  if(trackUI.dragging){e.preventDefault();if(e.key==='Escape')trackUI.cancel();return}
  if(toolPanel.dragging){
@@ -3990,10 +4427,10 @@ document.onkeydown=e=>{
  const id=editorKeys[e.key.toLowerCase()];
  if(id){e.preventDefault();$(id).click()}
 };
-window.onresize=()=>{trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
+window.onresize=()=>{pipUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
 window.addEventListener('blur',trackUI.cancel);
 window.addEventListener('blur',toolPanel.cancel);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){toolPanel.cancel();stop()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){pipUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();stop()}});
 render();
 
 </script>

@@ -22,14 +22,26 @@ const current=()=>motionAt(doc,f),sel=()=>current().c;
 const motionSources=()=>doc.clips.concat((doc.parts||[]).filter(p=>p.lane==='fx'));
 const motionSource=id=>motionSources().find(c=>c.id===id);
 const assetFor=c=>c.asset??locate(doc,Tracks.find(doc,{lane:'fx',id:c.id}).start).c.asset;
-const trackUI=createTrackUI(),trimUI=createTrimUI();
+const trackUI=createTrackUI(),trimUI=createTrimUI(),pipUI=createPipUI();
 const editorKeys={' ':'play',arrowleft:'back',arrowright:'next',s:'split',delete:'cutDelete',l:'loop',m:'mute',d:'mark',n:'snap',b:'markers',f:'expand',o:'original',k:'addKey',v:'cursor'};
-let keySelection=null, previewClip=null;
+let keySelection=null, previewClip=null,previewProject=null;
 const live=c=>previewClip?.id===c.id?previewClip:draft?patched(c,proposal):c;
 const toolPanel=createToolPanel({
  editorKeys,
  remount(){stop();inspect();$('inspector').scrollTop=0},
  read:()=>({doc:sel().lane==='fx'?{...doc,clips:motionSources()}:doc,...current(),selection:keySelection}),
+ hasMedia:()=>doc.schema==='rift-ui/0.5'||pool.length>8,
+ subject:()=>({...picture(),doc,frame:f}),
+ name:i=>pool[i].name,
+ layerPreview(project){
+  previewProject=project;
+  if(project)raw=false;
+  buttons();paint()
+ },
+ layerApply(project,clip,next){
+  if(doc!==project||picture().c!==clip||blocked('v','fx'))return false;
+  return mutate(()=>{doc=next},'v')
+ },
  select(range){keySelection=range},
  preview(clip){
   previewClip=clip;
@@ -56,7 +68,7 @@ loadExamples();
 const rangePaint=el=>el.style.setProperty('--pct',100*(el.value-el.min)/(el.max-el.min)+'%');
 const volume=()=>doc.mute?0:Number($('gain').value)/100;
 function blocked(...lanes){
- if(trackUI.dragging||trimUI.dragging)return true;
+ if(trackUI.dragging||trimUI.dragging||pipUI.dragging)return true;
  if(toolPanel.dragging){tell('请先松手或按 Esc 取消拖动');return true}
  if(proposal){tell('请先应用或放弃 AI 提案');return true}
  if(lanes.some(l=>doc.lock[l])){tell('相关轨道已锁定');return true}return false
@@ -96,7 +108,7 @@ function buttons(){
  all('#insTabs button').forEach(b=>b.classList.toggle('active',b.dataset.panel===panel));
  document.querySelector('.notice').hidden=!proposal;
  main.classList.toggle('motion',mode==='motion');
- set('viewName',previewClip?'工具预览':mode==='compare'?'对比预览':proposal&&sel().id===proposal.id?(draft?'预览提案':'修改前'):'预览');
+ set('viewName',previewClip||previewProject?'工具预览':mode==='compare'?'对比预览':proposal&&sel().id===proposal.id?(draft?'预览提案':'修改前'):'预览');
  if($('ab')){on($('ab'),mode==='compare');on($('before'),mode!=='compare'&&!draft);on($('listen'),mode!=='compare'&&draft)};
  set('target','@ '+pool[proposal?assetFor(motionSource(proposal.id)):picture().c.asset].name);
  $('ask').placeholder=proposal?'试听后可再输入一条指令':'告诉 AI 如何调整这个片段…';
@@ -109,7 +121,7 @@ function fit(){
 const previewFrames=createPreviewQueue(error=>{
  stop();set('frameError','无法读取视频帧 · '+error.message);toggle('frameError',true)
 });
-function paint(project=doc,frame=f){
+function paint(project=previewProject||doc,frame=f){
  const sources=videoSources(project,frame,pool);
  previewFrames.request(sources,decoded=>{
   toggle('frameError',false);
@@ -122,9 +134,10 @@ function paintResolved(project,frame,decoded){
  const peek=mode==='compare'&&!raw,comparePrev=proposal&&proposal.id===motion.id;
  const layer=(src,plain)=>drawFrame(g,project,frame,pool,src,plain,decoded);
  layer(peek&&comparePrev?patched(motion,proposal):live(motion),raw);
- if(peek){g.save();g.beginPath();g.rect(0,0,w*wipe,h);g.clip();layer(motion,!comparePrev&&!previewClip);g.restore()}
+ if(peek){g.save();g.beginPath();g.rect(0,0,w*wipe,h);g.clip();if(previewProject&&project===previewProject)drawFrame(g,doc,frame,pool,motion,false,decoded);
+  else layer(motion,!comparePrev&&!previewClip);g.restore()}
  toggle('leftTag',peek||raw);toggle('rightTag',peek);toggle('wipe',peek);toggle('nosrc',doc.hide.v);
- set('leftTag',peek&&(comparePrev||previewClip)?'修改前':'原片');set('rightTag',previewClip?'工具预览':comparePrev?'AI 提案':'当前');$('wipe').style.left=wipe*100+'%'
+ set('leftTag',peek&&(comparePrev||previewClip||previewProject)?'修改前':'原片');set('rightTag',previewClip||previewProject?'工具预览':comparePrev?'AI 提案':'当前');$('wipe').style.left=wipe*100+'%'
 }
 function pointer(el,down,move,end){
  el.onpointerdown=e=>{
@@ -150,7 +163,7 @@ function go(frame){
  if(sel().id!==prev){
   toolPanel.reset();
   point=null;keySelection=null;buttons();inspect();assetState();highlight()
- }else if(oldVideo!==picture().c.id){buttons();if(panel==='controls')inspect();assetState();highlight()}
+ }else if(oldVideo!==picture().c.id){buttons();if(panel==='controls'||$('subjectMark'))inspect();assetState();highlight()}
  if($('caption') && document.activeElement!==$('caption'))$('caption').value=titleAt(doc,f);
  updateTime();paint();syncParams()
 }
@@ -211,13 +224,14 @@ function changeZoom(v){zoom=clamp(v,1,4);$('zoom').value=zoom*100;rangePaint($('
 function markFrame(){
  if(blocked('a')||toolPanel.pending)return;
  const mark=Tracks.active(doc,'m',f);
+ if(mark&&doc.flashes?.some(e=>e.markId===doc.marks[mark.id]?.uid)&&blocked('v','fx'))return;
  checkpoint();
- if(mark)doc.marks.splice(mark.id,1);
+ if(mark)Layers.removeMark(doc,mark.id);
  else if(doc.schema==='rift-ui/0.5'){
-  const uid=1+doc.marks.reduce((n,m)=>Math.max(n,m?.uid||0),0);
+  const uid=Layers.markerId(doc);
   doc.marks.push({uid,start:f,bind:null})
  }else doc.marks.push(f);
- trackUI.select(null);timeline()
+ trackUI.select(null);if($('subjectMark'))inspect();timeline();paint()
 }
 function split(){
  const ref=trackUI.selection;
@@ -228,7 +242,9 @@ function split(){
  }
  if(doc.clips.length>=120)return tell('已达到 120 个片段的上限');
  const {c,local}=picture();if(local<3||c.d-local<3)return tell('切点两边各需保留至少 3 帧');
- mutate(()=>{cutClip(doc,f,Tracks.nextId(doc));trackUI.selection=null},'v','t','fx')
+ const next=copy(doc);
+ if(!cutClip(next,f,Tracks.nextId(doc)))return tell('请避开闪色内部的帧再分割');
+ mutate(()=>{doc=next;trackUI.selection=null},'v','t','fx')
 }
 function remove(){
  if(trackUI.selection)return trackUI.removeSelected();
@@ -268,6 +284,7 @@ $('prompt').onsubmit=e=>{e.preventDefault();const q=$('ask').value.trim();$('ask
  if(!q){panel='agent';buttons();inspect();dock('agent')}else propose(q)
 };
 document.onkeydown=e=>{
+ if(pipUI.dragging){e.preventDefault();if(e.key==='Escape')pipUI.cancel();return}
  if(trimUI.dragging){e.preventDefault();if(e.key==='Escape')trimUI.cancel();return}
  if(trackUI.dragging){e.preventDefault();if(e.key==='Escape')trackUI.cancel();return}
  if(toolPanel.dragging){
@@ -293,8 +310,8 @@ document.onkeydown=e=>{
  const id=editorKeys[e.key.toLowerCase()];
  if(id){e.preventDefault();$(id).click()}
 };
-window.onresize=()=>{trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
+window.onresize=()=>{pipUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
 window.addEventListener('blur',trackUI.cancel);
 window.addEventListener('blur',toolPanel.cancel);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){toolPanel.cancel();stop()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){pipUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();stop()}});
 render();

@@ -1,5 +1,11 @@
 # RIFT 开发进度
 
+## v0.5.5 灰度蒙版、背景闪色和画中画
+
+新增 layers.js、layers-ui.js、composite.js、tests/layers.*.cjs 和 examples/flash.rift-tool.json。维护工程、锁、引用、操作界面、工具协议、预览与导出合成、离线入口和文档。保留示例的三个关键帧工具，导入素材后按上下文启用背景工具，旧示例也可从工具页直接导入蒙版。
+
+node build.mjs、node --test tests/*.test.cjs 40 项，RIFT_FFMPEG 下 node --test --test-concurrency=3 tests/*.e2e.cjs 9 套 Chrome 断网通过。实测 284–289 的背景、主体像素及双声道 PCM，改黑色四帧为绿色六帧后同一遮罩只构建 1 次。移动标记、重开、拖动画中画、取消和撤销通过。首轮旧面板测试报数量 4 对 3，修正为按素材上下文显示并重跑通过。使用静态灰度图，未接自动跟踪模型。回退 v0.5.4。下一版升级并独立解码合成后的真实成片。
+
 ## v0.5.4 真实音频、波形与手动节拍
 
 新增 mixer.js、audio-ui.js、tests/audio.*.cjs。更新音轨、模型、轨道、工程面板、预览与导出、文档及离线入口。原声可分离，双音乐轨可单独剪，预览以音频时钟为准，波形基于源 PCM，D 打点保持播放。修复亚 4 像素的一帧拖动与切换选区后属性未刷新的问题。

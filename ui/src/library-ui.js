@@ -53,7 +53,7 @@ function startWith(asset){
  const first=newPicture(asset,1);
  closeDlg();
  if(mutate(()=>{
-  doc={schema:'rift-ui/0.5',fps:FPS,clips:[first],marks:[],mute:false,hide:{},lock:{},practice:false,master:100};
+  doc={schema:'rift-ui/0.5',fps:FPS,clips:[first],marks:[],mute:false,hide:{},lock:{},practice:false,master:100,...(doc.masks?{masks:doc.masks}:{})};
   f=0;trackUI.selection=null;keySelection=null;raw=false;mode='edit';panel='controls'
  },'v')){dock('main');tell('已从这份素材开始剪辑 · 可撤销')}
 }

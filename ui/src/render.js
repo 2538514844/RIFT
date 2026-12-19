@@ -24,17 +24,14 @@ function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
    ctx.translate(-w/2,-h/2);
    ctx.globalAlpha=at(src,'opacity',local)/100
   }
-  ctx.drawImage(im,(w-x)/2,(h-y)*(decoded.main ? .5 : c.asset===5 ? .68 : .51),x,y);
+  const source=plain?im:Composite.picture(ctx,project,frame,assets,im);
+  ctx.drawImage(source,(w-x)/2,(h-y)*(decoded.main ? .5 : c.asset===5 ? .68 : .51),x,y);
   ctx.restore()
  }
  const overlay=!plain&&!hide.ov&&Tracks.active(project,'ov',frame);
  if(overlay){
   const img=decoded.ov||assets[overlay.source.asset].img;
-  if(img?.width){
-   const ratio=Math.min(w*.32/img.width,h*.32/img.height);
-   const ow=img.width*ratio,oh=img.height*ratio;
-   ctx.drawImage(img,w*.96-ow,h*.96-oh,ow,oh)
-  }
+  if(img?.width)Composite.overlay(ctx,img,overlay.source);
  }
  const title=!plain&&!hide.t&&titleAt(project,frame);
  if(title){

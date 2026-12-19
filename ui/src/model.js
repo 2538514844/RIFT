@@ -1,4 +1,5 @@
 /* RIFT interaction model 0.1 · integer frames, [start, end). No IO here. */
+const LayerModel=typeof module!=='undefined'?require('./layers.js'):Layers;
 const FPS=30, BEAT=15;
 const Tracks=typeof module!=='undefined'?require('./tracks.js'):TrackModel;
 const PARAMS={
@@ -45,6 +46,7 @@ function seed(){
 }
 function cutClip(doc,f,id){
  const {c,local}=locate(doc,f);if(local<3||c.d-local<3)return false;
+ if(!LayerModel.split(doc,c.id,id,f,Tracks.starts(doc).map))return false;
  const r=copy(c);r.id=id;r.d-=local;
  if(c.sourceIn!==undefined)r.sourceIn+=local;
  for(let k of Object.keys(c.keys)){
@@ -95,7 +97,9 @@ function validate(doc,assets){
      !Number.isSafeInteger(a.bytes)||a.bytes<1||a.bytes>1024**3||typeof a.type!=='string'||a.type.length>256)return false;
   }else if(typeof a.src!=='string'||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(a.src))return false;
  }
+ if(!LayerModel.validate(doc,assets))return false;
  function validMedia(c){
+  if(!LayerModel.validBox(c))return false;
   if(!Number.isInteger(c.asset)||c.asset<0||c.asset>=8+assets.length)return false;
   const source=assets[c.asset-8];
   if(c.gain!==undefined&&(!modern||!Number.isInteger(c.gain)||c.gain<0||c.gain>200))return false;
