@@ -50,7 +50,11 @@
   <form id="prompt"><i data-i="Sparkles"></i><span class="target" id="target"></span><input id="ask" placeholder="告诉 AI 如何调整这个片段…" aria-label="AI 修改指令"><button title="预览本地规则提案" class="send" type="submit" data-i="ArrowUp"></button></form>
 </section>
 <aside class="right panel">
-  <nav class="tabs" id="insTabs"><button data-panel="controls" class="active"><i data-i="SlidersHorizontal"></i>属性</button><button data-panel="agent"><i data-i="Sparkles"></i>AI 助手<span class="notice" hidden></span></button></nav>
+  <nav class="tabs" id="insTabs">
+    <button data-panel="controls" class="active"><i data-i="SlidersHorizontal"></i>属性</button>
+    <button data-panel="tools"><i data-i="MoveHorizontal"></i>工具</button>
+    <button data-panel="agent"><i data-i="Sparkles"></i>AI 助手<span class="notice" hidden></span></button>
+  </nav>
   <div id="inspector" class="scroll"></div>
 </aside>
 </div>
@@ -71,12 +75,14 @@
   </div>
   <div id="arrange"><div id="lanes"></div><div id="viewport"><div id="tracks"></div></div></div>
 </section>
-<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.1</span></span></footer>
+<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.2</span></span></footer>
 <nav class="mobile" id="mob"><button data-dock="left"><i data-i="Film"></i>素材</button><button data-dock="main" class="active"><i data-i="Layers3"></i>剪辑</button><button data-dock="right"><i data-i="SlidersHorizontal"></i>属性</button><button data-dock="agent"><i data-i="Sparkles"></i>AI</button></nav>
 </main>
 <div id="shade" hidden><div id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle"></div></div><div id="toast" role="status" hidden></div>
 <script src="src/icons.js"></script>
 <script src="src/model.js"></script>
+<script src="src/keyframes.js"></script>
+<script src="src/tools.js"></script>
 <script src="src/audio.js"></script>
 <script src="src/editor.js"></script>
 </body></html>

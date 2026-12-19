@@ -58,7 +58,7 @@ button[data-i] { padding:0 5px }
 .tabs .active { color:var(--a); font-weight:600 }
 .tabs .active:after { left:4px; right:4px; bottom:-1px }
 .tabs .ic { width:16px }
-.right .tabs { gap:21px }
+.right .tabs { gap:clamp(6px,1vw,16px); justify-content:space-between }
 .scroll { flex:1; overflow-y:auto; overflow-x:hidden; scrollbar-width:thin }
 .libbar { height:56px; flex:none; justify-content:space-between; padding:0 14px 0 17px }
 .libtools { gap:2px }
@@ -427,4 +427,53 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
   .proposal .quote { margin:8px 0; padding:6px 9px }
   .delta { margin:9px 0 }
   .proposal p { line-height:1.5 }
+}
+
+/* Keyframe timing tool */
+.move-tool { font-size:12px; --plot-height:clamp(80px,12vh,144px) }
+.move-tool .bt { margin-bottom:12px }
+#configureKeys .ic { width:18px; height:18px }
+.frame-range { color:var(--mid); gap:9px }
+.frame-range label,.axis-list label { display:flex; flex:1; align-items:center; min-width:0; white-space:nowrap; gap:7px }
+.frame-range input { width:100%; padding:0 5px; font:13px var(--mono); color:var(--font); text-align:center; border:1px solid #333740 }
+.axis-x { --axis:var(--a) }
+.axis-scale { --axis:#b2baff }
+.axis-list { display:flex; gap:9px; margin:15px 0 10px }
+.axis-list label { color:var(--axis); cursor:pointer; gap:5px }
+.axis-list input { width:14px; height:14px; margin:0; accent-color:var(--axis); cursor:pointer }
+.axis-list span { color:var(--mid); overflow:hidden; text-overflow:ellipsis; font:11px var(--mono) }
+#keyLanes { padding:7px 8px 0; background:#111318; border-radius:6px; box-shadow:inset 0 0 0 1px #30333d; cursor:crosshair; touch-action:none }
+.key-plot { position:relative; display:grid; grid-template-rows:1fr 1fr 22px; height:calc(var(--plot-height) + 22px); background:linear-gradient(to right,#292d36 1px,transparent 1px) 0 0 / 12.5% var(--plot-height) repeat-x }
+.key-plot>.axis-x,.key-plot>.axis-scale { position:relative; pointer-events:none; color:var(--axis); border-bottom:1px solid #2a2e37 }
+.key-plot .inactive { opacity:.35 }
+.key-plot svg { width:100%; height:100%; position:absolute; inset:0 }
+.key-plot path { stroke:currentColor; fill:none; stroke-width:1.5; vector-effect:non-scaling-stroke }
+.key-plot svg~i { position:absolute; transform:translate(-50%,-50%) rotate(45deg); width:7px; height:7px; background:#14171d; border:1.5px solid currentColor; border-radius:1px }
+.key-plot svg~.chosen { background:currentColor; box-shadow:0 0 0 2px #15191e }
+#toolCursor { position:absolute; left:0; top:0; height:var(--plot-height); width:1px; background:var(--hot); pointer-events:none }
+.key-ruler { display:flex; align-items:center; justify-content:space-between; color:var(--dim); font:10px var(--mono) }
+#moveBand { position:absolute; top:0; height:var(--plot-height); background:#68efcb15; border-inline:1px solid var(--a); cursor:grab; color:var(--a) }
+#moveBand:active { cursor:grabbing }
+#moveBand.invalid { color:var(--dim); border-color:currentColor; background:#ffffff08; cursor:default }
+#moveBand i { position:absolute; top:0; height:100%; width:10px; cursor:ew-resize; justify-content:center }
+#moveBand i:first-child { left:-9px; justify-content:flex-end }
+#moveBand i:last-child { right:-9px; justify-content:flex-start }
+#moveBand i:after { content:""; height:16px; width:4px; border-radius:3px; background:currentColor }
+.move-summary { justify-content:space-between; margin:11px 0; min-height:19px; color:var(--a) }
+#localFrame { font-size:11px; color:var(--dim); white-space:nowrap }
+#moveStatus.warning { color:#ffc18c }
+.move-actions button { flex:1; gap:7px; padding:0 4px; height:34px; background:#203a35; border-color:#31584d; color:var(--a) }
+.move-actions button:enabled:hover { background:#2a4d44; border-color:var(--a) }
+.move-actions kbd { color:inherit; background:#111e1d80; font:12px var(--mono); padding:2px 5px; border:1px solid #427164 }
+.move-tool p { margin-top:12px; color:var(--mid); line-height:1.7 }
+#dialog .binding { min-width:72px; color:var(--a) }
+@media (max-height:800px) {
+ .move-tool { --plot-height:76px }
+ .move-tool .bt,.axis-list { margin-bottom:8px }
+ .move-summary,.axis-list,.move-tool p { margin-top:8px }
+ .move-summary { margin-bottom:8px }
+}
+@media (max-width:1150px) {
+ .right .tabs { padding-inline:10px; gap:4px }
+ .frame-range,.frame-range label { gap:5px }
 }
