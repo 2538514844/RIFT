@@ -24,7 +24,8 @@ test('合成 · 第 285–288 帧只换背景，标记引用、草稿、预设�
  const before=await state();
  const pixels=async n=>evaluate(async n=>{
   go(n);await previewFrames.ready();
-  const data=(x,y,w=1,h=1)=>Array.from(g.getImageData(x,y,w,h).data);
+  const k=canvas.width/1280;
+  const data=(x,y,w=1,h=1)=>Array.from(g.getImageData(x*k,y*k,w*k,h*k).data);
   return {bg:data(115,110),subject:data(550,210,120,14)}
  },n);
  const audio=()=>evaluate(()=>Mixer.samples(Mixer.plan(doc,pool),284,6).map(data=>Array.from(data)));
@@ -87,7 +88,7 @@ test('合成 · 第 285–288 帧只换背景，标记引用、草稿、预设�
  assert.ok(Math.abs(box.x-50)<=1&&Math.abs(box.y-50)<=1);
  await click('#undo');assert.equal((await state()).parts.at(-1).box.x,0);
  await jump(16);
- const corner=()=>evaluate(async()=>{await previewFrames.ready();return Array.from(g.getImageData(310,170,1,1).data)});
+ const corner=()=>evaluate(async()=>{await previewFrames.ready();return Array.from(g.getImageData(310*canvas.width/1280,170*canvas.height/720,1,1).data)});
  assert.ok((await corner())[0]>180);
  await click('[data-hide="ov"]');assert.ok((await corner())[0]<100);
  await click('#undo');assert.ok((await corner())[0]>180)

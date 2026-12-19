@@ -32,42 +32,63 @@ const Movie=(()=>{
    catch{throw new ExportError('图片「'+a.name+'」无法读取，请替换后重试。')}
   }
  }
- async function encode(project,assets,{format,height,volume,signal,progress,start=0,end=span(project)}){
-  if(!validRange(start,end,span(project)))throw new ExportError('请检查导出帧范围');
-  if(!Object.hasOwn(formats,format)||![720,1080].includes(height))throw new ExportError('导出格式或分辨率无效');
-  if(!globalThis.VideoEncoder||!globalThis.OffscreenCanvas||!globalThis.Mediabunny)
-   throw new ExportError('浏览器不支持视频编码，请用新版 Chrome 或 Edge 打开 RIFT.html。');
-  const M=Mediabunny, preset=formats[format], width=height*16/9;
-  const videoConfig={codec:preset.video,quality:new M.Quality({bitrate:height===1080?10000000:5000000})};
-  const mix=Mixer.plan(project,assets);
-  if(project.mute||!mix.hasAudio)volume=0;
+ async function createEncodedWriter(surface,format,quality,channels){
+  const M=Mediabunny,preset=formats[format],{width,height}=surface;
+  const bitrate=(height===1080?10000000:5000000)*(quality==='high'?3:1);
+  const videoConfig={codec:preset.video,latencyMode:'quality',quality:new M.Quality({bitrate})};
   const audioConfig={codec:preset.audio};
-  if(preset.audio!=='pcm-s16')audioConfig.quality=new M.Quality({bitrate:mix.channels*96000});
+  if(channels&&preset.audio!=='pcm-s16')audioConfig.quality=new M.Quality({bitrate:channels*96000});
   if(!await M.canEncodeVideo(preset.video,{width,height,quality:videoConfig.quality}))
    throw new ExportError('当前设备无法编码这种视频，请换用'+(format==='webm'?' MP4':' WebM')+' 或降低分辨率。');
-  if(volume&&!await M.canEncodeAudio(preset.audio,{sampleRate,numberOfChannels:mix.channels,quality:audioConfig.quality}))
+  if(channels&&!await M.canEncodeAudio(preset.audio,{sampleRate,numberOfChannels:channels,quality:audioConfig.quality}))
    throw new ExportError('当前设备不支持这种音频编码，请换用 MOV 或关闭声音。');
-  await prepare(project,assets,start,end,signal);
-  signal.throwIfAborted();
-  const total=end-start;
-  const surface=new OffscreenCanvas(width,height), ctx=surface.getContext('2d',{alpha:false});
   const container=new M[preset.container](format==='webm'?{}:{fastStart:false});
   const store=createBlobStore();
   const target=new M.StreamTarget(new WritableStream({write:store.write}),{chunked:true,chunkSize:1024*1024});
   const output=new M.Output({format:container,target});
   const video=new M.CanvasSource(surface,videoConfig);
-  const audio=volume?new M.AudioSampleSource(audioConfig):null;
+  const audio=channels?new M.AudioSampleSource(audioConfig):null;
   output.addVideoTrack(video,{frameRate:FPS});
   if(audio)output.addAudioTrack(audio);
+  return {
+   start:()=>output.start(),
+   video:(_,frame)=>video.add(frame/FPS,1/FPS),
+   async audio(data,frame){
+    const sample=new M.AudioSample({data,format:'f32',numberOfChannels:channels,sampleRate,timestamp:frame/FPS});
+    try{await audio.add(sample)}finally{sample.close()}
+   },
+   get size(){return store.size},
+   async finish(){await output.finalize();return store.finish(container.mimeType)},
+   async close(){
+    try{if(output.state!=='finalized')await output.cancel()}
+    finally{store.clear()}
+   }
+  }
+ }
+
+ async function encode(project,assets,{format,height,volume,signal,progress,quality='high',start=0,end=span(project)}){
+  if(!validRange(start,end,span(project)))throw new ExportError('请检查导出帧范围');
+  const lossless=quality==='lossless';
+  if(!Object.hasOwn(formats,format)||![720,1080].includes(height)||!['high','standard','lossless'].includes(quality)||lossless&&format!=='mov')
+   throw new ExportError('导出格式、画质或分辨率无效');
+  if(!globalThis.OffscreenCanvas||!globalThis.Mediabunny||!lossless&&!globalThis.VideoEncoder)
+   throw new ExportError('浏览器不支持视频编码，请用新版 Chrome 或 Edge 打开 RIFT.html。');
+  const mix=Mixer.plan(project,assets);
+  const channels=volume&&!project.mute&&mix.hasAudio?mix.channels:0;
+  const total=end-start,width=height*16/9;
+  await prepare(project,assets,start,end,signal);
+  signal.throwIfAborted();
+  const surface=new OffscreenCanvas(width,height),ctx=surface.getContext('2d',{alpha:false});
   const reader=createFrameReader();
+  let writer;
   try{
-   await output.start();
+   writer=lossless?createLosslessMov(width,height,channels):await createEncodedWriter(surface,format,quality,channels);
+   await writer.start?.();
    for(let frame=0;frame<total;frame++){
     signal.throwIfAborted();
-    if(audio&&frame%FPS===0){
+    if(channels&&frame%FPS===0){
      const data=Mixer.interleave(Mixer.samples(mix,start+frame,Math.min(FPS,total-frame),volume));
-     const sample=new M.AudioSample({data,format:'f32',numberOfChannels:mix.channels,sampleRate,timestamp:frame/FPS});
-     try{await audio.add(sample)}finally{sample.close()}
+     await writer.audio(data,frame)
     }
     if(ctx.isContextLost())throw new ExportError('画面渲染中断，请关闭其他占用内存的页面后重试。');
     let decoded;
@@ -75,20 +96,22 @@ const Movie=(()=>{
     catch{throw new ExportError('无法解码工程第 '+(start+frame)+' 帧，请检查对应素材后重试。')}
     signal.throwIfAborted();
     drawFrame(ctx,project,start+frame,assets,null,false,decoded);
-    await video.add(frame/FPS,1/FPS);
+    await writer.video(surface,frame);
     if(frame%6===0||frame===total-1){
-     progress(frame+1,total,store.size);
+     progress(frame+1,total,writer.size);
      await new Promise(resolve=>setTimeout(resolve,0))
     }
    }
    signal.throwIfAborted();
-   await output.finalize();
+   const result=await writer.finish();
    signal.throwIfAborted();
-   return store.finish(container.mimeType)
+   return result
+  }catch(error){
+   if(lossless&&error instanceof RangeError)throw new ExportError(error.message);
+   throw error
   }finally{
    try{await reader.close()}finally{
-    try{if(output.state!=='finalized')await output.cancel()}
-    finally{store.clear();surface.width=surface.height=0}
+    try{await writer?.close?.()}finally{surface.width=surface.height=0}
    }
   }
  }

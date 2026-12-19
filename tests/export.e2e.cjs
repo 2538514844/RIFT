@@ -30,12 +30,14 @@ async function checkMovie(file,ext,height,frames,audio){
 async function decodeMovie(page,file){
  const decode=(...args)=>execFileSync(process.env.RIFT_FFMPEG,
   ['-v','error','-xerror','-i',file,...args,'pipe:1'],{maxBuffer:40e6});
- const video=decode('-an','-vsync','0','-vf','scale=160:90','-pix_fmt','rgb24','-f','rawvideo');
+ const video=decode('-an','-vsync','0','-vf','format=rgb24,scale=160:90:flags=lanczos','-pix_fmt','rgb24','-f','rawvideo');
  const stride=160*90*3;
  assert.equal(video.length,720*stride);
  const refs=await page.evaluate(()=>{
   const screen=document.createElement('canvas'), ctx=screen.getContext('2d');
   screen.width=160;screen.height=90;
+  // Compare filtered RGB at the same size, not a nearest four-pixel sample of 1080p.
+  ctx.imageSmoothingQuality='high';
   const refs={}, old=mode;
   mode='edit';
   for(const frame of [0,45,89,90,120,149,150,224,225,255,285,314,315,344,345,404,405,509,510,584,585,719]){

@@ -8,35 +8,6 @@ function registerMask(i,existing){
  });
  tell(existing?'已移出蒙版列表':'已加入蒙版列表 · 在「工具」里选背景闪色')
 }
-function overlayBlock(p){
- const labels={x:'水平',y:'垂直',size:'尺寸',opacity:'不透明度'};
- return '<div class="block pip-block"><div class="row bt"><h3>画中画</h3><button id="pipReset">重置</button></div>'+
-  Object.entries(Layers.fields).map(([k,[lo,hi]])=>
-   '<label class="row">'+labels[k]+'<input type="range" min="'+lo+'" max="'+hi+'" id="pip-'+k+'" value="'+Layers.box(p.source)[k]+'"><output></output></label>'
-  ).join('')+'<p>拖动预览中的小画面可调整位置。</p></div>'
-}
-function bindOverlay(p){
- click('pipReset',()=>mutate(()=>delete p.source.box,'ov'));
- for(const k of Object.keys(Layers.fields)){
-  const input=$('pip-'+k);
-  const show=()=>{rangePaint(input);input.nextElementSibling.textContent=input.value+'%'};
-  input.disabled=!!doc.lock.ov;
-  show();
-  input.oninput=()=>{
-   show();
-   if(blocked('ov'))return;
-   stop();
-   const part={...p.source,box:{...Layers.box(p.source),[k]:+input.value}};
-   paint({...doc,parts:doc.parts.map(c=>c===p.source?part:c)})
-  };
-  input.onchange=()=>{
-   if(!mutate(()=>{p.source.box={...Layers.box(p.source),[k]:+input.value}},'ov'))paint()
-  };
-  input.onkeydown=e=>{
-   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();input.value=Layers.box(p.source)[k];show();paint()}
-  }
- }
-}
 // The subject tool uses the same catalog, presets and commands, with a different selection.
 function createSubjectPanel(host,body,header,tool,settings){
  const action=tool.action,duration=tool.parameters.find(p=>p.id===action.duration);
@@ -155,56 +126,4 @@ function createSubjectPanel(host,body,header,tool,settings){
    if(p&&p.id!==+mark.value){mark.value=p.id;loadEffect()}
   }
  }}
-}
-function createPipUI(){
- let gesture=null;
- function hit(e){
-  if(raw||mode==='compare'||proposal||doc.hide.ov||doc.lock.ov||toolPanel.pending)return;
-  const p=Tracks.active(doc,'ov',f);
-  if(!p)return;
-  const r=canvas.getBoundingClientRect(),a=pool[p.source.asset];
-  const b=Composite.bounds(r,a.img||a,p.source);
-  const x=e.clientX-r.left-b.x,y=e.clientY-r.top-b.y;
-  if(x>=0&&x<b.w&&y>=0&&y<b.h)return {p,b,r}
- }
- canvas.addEventListener('pointerdown',e=>{
-  if(e.button!==0||gesture||blocked())return;
-  const found=hit(e);if(!found)return;
-  stop();e.preventDefault();
-  trackUI.select(found.p);panel='controls';inspect();buttons();
-  gesture={...found,x:e.clientX,y:e.clientY,id:e.pointerId};
-  canvas.setPointerCapture(e.pointerId)
- });
- function move(e){
-  if(!gesture){canvas.style.cursor=hit(e)?'grab':'';return}
-  if(gesture.id!==e.pointerId)return;
-  const {r,b,p,x,y}=gesture,box=Layers.box(p.source);
-  const delta=(px,space)=>space<.5?0:Math.round(100*px/space);
-  gesture.box={...box,x:clamp(box.x+delta(e.clientX-x,r.width-b.w),0,100),y:clamp(box.y+delta(e.clientY-y,r.height-b.h),0,100)};
-  const replacement={...p.source,box:gesture.box};
-  canvas.style.cursor='grabbing';
-  for(const k of ['x','y']){
-   const slider=$('pip-'+k);slider.value=gesture.box[k];rangePaint(slider);
-   slider.nextElementSibling.textContent=slider.value+'%'
-  }
-  paint({...doc,parts:doc.parts.map(part=>part===p.source?replacement:part)})
- }
- function release(){
-  const {id}=gesture;gesture=null;
-  if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
-  canvas.style.cursor=''
- }
- function cancel(){if(gesture){release();inspect();paint()}}
- canvas.addEventListener('pointermove',move);
- canvas.addEventListener('pointerup',e=>{
-  if(e.pointerId!==gesture?.id)return;
-  move(e);
-  const {p,box}=gesture,old=Layers.box(p.source);
-  release();
-  if(box.x!==old.x||box.y!==old.y)mutate(()=>{p.source.box=box},'ov')
- });
- canvas.addEventListener('pointercancel',cancel);
- canvas.addEventListener('lostpointercapture',cancel);
- window.addEventListener('blur',cancel);
- return {cancel,get dragging(){return !!gesture}}
 }

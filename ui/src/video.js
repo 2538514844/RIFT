@@ -1,5 +1,5 @@
 // One sequential decoder per visible layer. A jump restarts at the requested frame.
-function createVideoReader(preview){
+function createVideoReader(reduced){
  let asset,input,sink,stream,index=-1,canvas;
  async function close(){
   try{await stream?.return()}finally{
@@ -13,8 +13,8 @@ function createVideoReader(preview){
    await close();
    input=MediaFiles.inputFor(source.file);
    const options={poolSize:2};
-   // Keep source aspect ratio. Only reduce the preview surface, never the export resolution.
-   if(preview&&(source.width>1280||source.height>720)){
+   // A reduced reader is opt-in. The editor and the encoder both request native frames.
+   if(reduced&&(source.width>1280||source.height>720)){
     if(source.width/source.height>=16/9)options.width=1280;
     else options.height=720
    }
@@ -49,7 +49,7 @@ function videoSources(project,frame,assets){
  }
  return out
 }
-function createFrameReader(preview=false){
+function createFrameReader(reduced=false){
  const readers=new Map();
  async function read(sources){
   const decoded={};
@@ -57,7 +57,7 @@ function createFrameReader(preview=false){
    if(!sources.some(s=>s.slot===key)){await reader.close();readers.delete(key)}
   }
   for(const {slot,asset,frame} of sources){
-   if(!readers.has(slot))readers.set(slot,createVideoReader(preview));
+   if(!readers.has(slot))readers.set(slot,createVideoReader(reduced));
    decoded[slot]=await readers.get(slot).read(asset,frame)
   }
   return decoded
@@ -66,7 +66,7 @@ function createFrameReader(preview=false){
 }
 // Coalesce pointer moves. Still images render synchronously, including in the offline demo.
 function createPreviewQueue(showError){
- const reader=createFrameReader(true);
+ const reader=createFrameReader();
  let next,task,revision=0;
  async function pump(){
   while(next){

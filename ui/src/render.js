@@ -3,44 +3,83 @@ function motionAt(project,frame){
  return fx?{c:fx.source,start:fx.start,local:frame-fx.start}:locate(project,frame)
 }
 const titleAt=(project,frame)=>Tracks.active(project,'t',frame)?.source.title||'';
+function motionValues(c,local){
+ return {x:at(c,'x',local),y:at(c,'y',local),scale:at(c,'scale',local),rot:at(c,'rot',local),opacity:at(c,'opacity',local)}
+}
+function mainBox(project,frame,assets,override,plain=false){
+ const clip=locate(project,frame).c;
+ const {c,local}=motionAt(project,frame);
+ const move=project.hide.fx||plain?Geometry.defaults:motionValues(override||c,local);
+ return Geometry.picture(assets[clip.asset],clip,move,plain)
+}
+const titleFont='600 90px Arial, sans-serif';
+function titleBox(ctx,source){
+ ctx.save();ctx.font=titleFont;
+ const width=ctx.measureText(source.title).width;
+ ctx.restore();
+ return Geometry.title(source,width)
+}
+function positionLayer(ctx,rect){
+ ctx.translate(rect.x,rect.y);
+ ctx.rotate(Geometry.radians(rect.rot));
+ ctx.scale(rect.flipX?-1:1,rect.flipY?-1:1);
+ ctx.globalAlpha=rect.opacity/100
+}
+function drawPicture(ctx,source,rect){
+ ctx.save();positionLayer(ctx,rect);
+ ctx.drawImage(source,-rect.w/2,-rect.h/2,rect.w,rect.h);
+ ctx.restore()
+}
 
-// Only the preview may supply a draft motion or request the original picture.
+// Both paths compose the same full-resolution image. Supersample rotated edges
+// before downscaling, never by stretching a lower-resolution preview.
+const renderSurfaces=new WeakMap();
 function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
- const {width:w,height:h}=ctx.canvas, {hide}=project;
- const {c}=locate(project,frame), im=decoded.main||assets[c.asset].img;
+ const rotated=!plain&&(
+  (mainBox(project,frame,assets,override).rot%90)||
+  Tracks.active(project,'ov',frame)?.source.box?.rot%90||
+  Tracks.active(project,'t',frame)?.source.titlePose?.rot%90
+ );
+ const factor=rotated?2:1;
+ let surface=renderSurfaces.get(ctx);
+ if(!surface||surface.width!==1920*factor){
+  surface=new OffscreenCanvas(1920*factor,1080*factor);
+  renderSurfaces.set(ctx,surface)
+ }
+ const scene=surface.getContext('2d',{alpha:false});
+ scene.imageSmoothingEnabled=true;scene.imageSmoothingQuality='high';
+ drawScene(scene,project,frame,assets,override,plain,decoded);
  ctx.save();
- ctx.fillStyle='#090b0d';
- ctx.fillRect(0,0,w,h);
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+ ctx.drawImage(surface,0,0,ctx.canvas.width,ctx.canvas.height);
+ ctx.restore()
+}
+function drawScene(ctx,project,frame,assets,override,plain,decoded){
+ const {width:w,height:h}=ctx.canvas,{hide}=project;
+ const {c}=locate(project,frame),im=decoded.main||assets[c.asset].img;
+ ctx.save();
+ ctx.fillStyle='#090b0d';ctx.fillRect(0,0,w,h);
+ ctx.translate(w/2,h/2);ctx.scale(w/1920,h/1080);
  if(!hide.v&&im&&(im.width||im.naturalWidth)){
-  ctx.save();
-  const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height;
-  const ratio=(decoded.main?Math.min:Math.max)(w/iw,h/ih),x=iw*ratio,y=ih*ratio;
-  if(!plain&&!hide.fx){
-   const {c:motion,local}=motionAt(project,frame), src=override||motion;
-   const sc=at(src,'scale',local)/100;
-   ctx.translate(w/2+at(src,'x',local)*w/1920,h/2+at(src,'y',local)*h/1080);
-   ctx.rotate(at(src,'rot',local)*Math.PI/180);
-   ctx.scale(sc,sc);
-   ctx.translate(-w/2,-h/2);
-   ctx.globalAlpha=at(src,'opacity',local)/100
-  }
+  const rect=mainBox(project,frame,assets,override,plain);
   const source=plain?im:Composite.picture(ctx,project,frame,assets,im);
-  ctx.drawImage(source,(w-x)/2,(h-y)*(decoded.main ? .5 : c.asset===5 ? .68 : .51),x,y);
-  ctx.restore()
+  drawPicture(ctx,source,rect)
  }
  const overlay=!plain&&!hide.ov&&Tracks.active(project,'ov',frame);
  if(overlay){
-  const img=decoded.ov||assets[overlay.source.asset].img;
-  if(img?.width)Composite.overlay(ctx,img,overlay.source);
+  const asset=assets[overlay.source.asset],img=decoded.ov||asset.img;
+  if(img?.width)drawPicture(ctx,img,Geometry.overlay(asset,overlay.source))
  }
- const title=!plain&&!hide.t&&titleAt(project,frame);
+ const title=!plain&&!hide.t&&Tracks.active(project,'t',frame);
  if(title){
-  ctx.font='600 '+w*60/1280+'px Arial, sans-serif';
-  ctx.fillStyle='#fcfaf7';
+  const rect=titleBox(ctx,title.source);
+  ctx.save();positionLayer(ctx,rect);
+  ctx.scale(rect.scale/100,rect.scale/100);
+  ctx.font=titleFont;ctx.fillStyle=rect.color||'#fcfaf7';
   ctx.shadowBlur=15*w/1280;
-  ctx.shadowColor='#000a';
-  ctx.textAlign='center';
-  ctx.fillText(title,w/2,h*.53,w*.83)
+  ctx.shadowColor='#000a';ctx.textAlign='center';
+  ctx.fillText(title.source.title,0,32.4,1920*.83);
+  ctx.restore()
  }
  ctx.restore()
 }

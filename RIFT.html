@@ -650,6 +650,56 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
  #tempo { display:flex; font-size:10px; min-width:38px; padding:0 2px }
  #zoomgroup { gap:0 }
 }
+
+/* Whole-layer placement and live guides. */
+#monitor { position:relative }
+#stageZoom { font:11px var(--mono); color:var(--mid); padding:3px; height:24px; max-width:64px }
+#showBox { gap:4px }
+#selectionBox { position:absolute; pointer-events:none; border:1.5px solid var(--a); color:var(--a); z-index:2; box-shadow:0 0 0 1px #07100e88 }
+#selectionBox[data-lane=t] { color:#ceadff; border-color:currentColor }
+#selectionBox[data-lane=ov] { color:#ffc281; border-color:currentColor }
+#selectionBox [data-grab] { position:absolute; pointer-events:auto; background:#fff; border:1px solid #17191e; width:10px; height:10px; border-radius:2px; touch-action:none }
+#selectionBox [data-grab]:hover { background:currentColor }
+#selectionBox [data-grab]:before { content:""; position:absolute; inset:-5px }
+[data-grab=nw],[data-grab=sw] { left:-5px }
+[data-grab=ne],[data-grab=se] { right:-5px }
+[data-grab=nw],[data-grab=ne] { top:-5px }
+[data-grab=sw],[data-grab=se] { bottom:-5px }
+[data-grab=nw],[data-grab=se] { cursor:nwse-resize }
+[data-grab=ne],[data-grab=sw] { cursor:nesw-resize }
+#selectionBox [data-grab=rotate] { border-radius:50%; width:14px; height:14px; left:calc(50% - 7px); top:-31px; cursor:grab; border:2px solid currentColor; background:#1b2228 }
+#selectionBox [data-grab=rotate]:after { content:""; position:absolute; height:17px; width:1px; background:currentColor; top:12px; left:4.5px }
+#selectionBox.inside [data-grab=rotate] { top:15px; transform:rotate(180deg) }
+#selectionBox.locked { border-style:dashed; color:#aaa; border-color:currentColor }
+#selectionBox.locked [data-grab] { display:none }
+.pivot { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); height:11px; width:11px; border-radius:50%; border:1px solid white; box-shadow:0 0 0 1px #000b; background:radial-gradient(currentColor 1.5px,transparent 2px) }
+#alignX,#alignY { position:absolute; pointer-events:none; background:#ff75b1; z-index:3 }
+#alignX { left:50%; top:0; bottom:0; width:1px }
+#alignY { left:0; right:0; top:50%; height:1px }
+.placing { cursor:grabbing }
+.placement .row { gap:3px }
+.pose-actions { margin-top:5px; justify-content:space-between }
+.pose-actions button,.mini-actions button { padding:2px 6px; min-width:22px; font-size:12px; height:25px }
+.pose-actions button { background:var(--surface); flex:1 }
+.pose-actions .on { background:#234138 }
+.pose-actions .ic { width:14px; height:14px }
+.pose-actions label { display:flex; align-items:center; font-size:12px; gap:4px; padding:0 5px }
+#titleColor { width:39px; height:25px; padding:0; cursor:pointer }
+@media(max-width:1140px) {
+ .stripe .dim,#showBox span { display:none }
+ .stripe .row { gap:2px }
+ .stripe { padding-inline:8px }
+}
+@media(max-width:480px) {
+ .stripe button { padding-inline:3px }
+ .stripe .sep { display:none }
+ .stripe .ic { width:14px }
+ #jumpFrame { width:47px }
+ #stageZoom { width:54px }
+}
+#screen { flex:none }
+#monitor.native { padding:0; cursor:grab }
+#monitor.native:active { cursor:grabbing }
 </style>
 </head>
 <body>
@@ -678,15 +728,23 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 </aside>
 <section class="stage panel">
   <div class="stripe row">
-    <div class="row"><strong id="viewName">预览</strong><span class="dim" id="viewType">16:9</span><label class="frame-number">帧<input id="jumpFrame" type="number" min="0" step="1" aria-label="跳转到工程帧" title="输入工程帧号，按回车跳转"></label></div>
-    <div class="row"><button id="original" title="开关原片预览（O）"><i data-i="ScanEye"></i>原片</button><i class="sep"></i>
+    <div class="row"><strong id="viewName">预览</strong><span class="dim" id="viewType">1080p</span><label class="frame-number">帧<input id="jumpFrame" type="number" min="0" step="1" aria-label="跳转到工程帧" title="输入工程帧号，按回车跳转"></label></div>
+    <div class="row"><select id="stageZoom" aria-label="预览缩放" title="仅缩放预览，不影响导出"><option value="native">1:1</option><option selected value="100">适应</option><option value="0">选框</option><option value="75">75%</option><option value="50">50%</option><option value="25">25%</option><option value="10">10%</option></select>
+    <button id="showBox" aria-label="变换框" aria-pressed="false" title="显示变换框，拖角缩放，拖圆柄旋转"><i data-i="Scaling"></i><span>变换</span></button>
+    <button id="original" title="开关原片预览（O）"><i data-i="ScanEye"></i>原片</button><i class="sep"></i>
     <button id="safe" data-i="Scan" title="安全框"></button><button id="expand" data-i="Maximize2" title="专注预览（F）"></button></div>
   </div>
-  <div id="monitor"><div id="screen"><canvas id="canvas" width="1280" height="720" aria-label="画面预览"></canvas>
+  <div id="monitor"><div id="screen"><canvas id="canvas" width="1920" height="1080" aria-label="画面预览"></canvas>
     <div id="guides" hidden></div><div class="flag" id="leftTag" hidden>原片</div><div class="flag" id="rightTag" hidden>当前</div>
     <div id="wipe" hidden><b>‹ ›</b></div>
     <div id="frameError" hidden></div><div id="nosrc" hidden>画面轨已隐藏</div>
-  </div></div>
+  </div>
+    <div id="selectionBox" hidden aria-label="变换框">
+      <i data-grab="nw"></i><i data-grab="ne"></i><i data-grab="se"></i><i data-grab="sw"></i>
+      <i data-grab="rotate" title="旋转 · 按住 Shift 每次 15°"></i><i class="pivot"></i>
+    </div>
+    <div id="alignX" hidden></div><div id="alignY" hidden></div>
+  </div>
   <div class="row transport"><div class="counter"><b id="now"></b><span> / </span><span id="total"></span></div>
     <div class="row playgroup"><button id="loop" data-i="Repeat" title="选段循环（L）"></button><button id="back" data-i="StepBack" title="上一帧（←）"></button>
     <button data-i="Play" title="播放 / 暂停（空格）" id="play"></button><button id="next" title="下一帧（→）" data-i="StepForward"></button><button data-i="DiamondPlus" id="addKey" title="在当前帧添加关键帧（K）"></button></div>
@@ -730,13 +788,17 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
   </div>
   <div id="arrange"><div id="lanes"></div><div id="viewport"><div id="tracks"></div></div></div>
 </section>
-<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.7</span></span></footer>
+<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.8</span></span></footer>
 <nav class="mobile" id="mob"><button data-dock="left"><i data-i="Film"></i>素材</button><button data-dock="main" class="active"><i data-i="Layers3"></i>剪辑</button><button data-dock="right"><i data-i="SlidersHorizontal"></i>属性</button><button data-dock="agent"><i data-i="Sparkles"></i>AI</button></nav>
 </main>
 <div id="partTip" hidden></div>
 <div id="shade" hidden><div id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle"></div></div><div id="toast" role="status" hidden></div>
 <script>
 const glyphs = {
+ "FlipX": '<path d="M12 2v3m0 4v6m0 4v3M8 5 2 19h6ZM16 5l6 14h-6Z"/>',
+ "FlipY": '<path d="M2 12h3m4 0h6m4 0h3M5 8l14-6v6ZM5 16l14 6v-6Z"/>',
+ "Rotate90": '<path d="M21 5v6h-6m6 0a9 9 0 1 0-3 8"/><path d="M12 7v5l-3 2"/>',
+ "Paste": '<path d="M8 4H5v17h14V4h-3M8 3h8v4H8zM9 12h6m-6 4h6"/>',
  "FolderOpen": "<path d=\"m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2\"/>",
  "ChevronDown": "<path d=\"m6 9 6 6 6-6\"/>",
  "Undo2": "<path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\"/>",
@@ -880,16 +942,106 @@ const glyphs = {
 
 </script>
 <script>
+// Scene coordinates use project pixels, with (0, 0) at the centre of a 1920 × 1080 frame.
+const Geometry=(()=>{
+ const width=1920,height=1080;
+ const limits={x:[-3840,3840],y:[-2160,2160],scale:[1,500],rot:[-180,180],opacity:[0,100]};
+ const defaults={x:0,y:0,scale:100,rot:0,opacity:100};
+ const pipLimits={x:[0,100],y:[0,100],size:[5,100],rot:limits.rot,opacity:limits.opacity};
+ const pip={x:94,y:94,size:32,opacity:100};
+ const pose=(source,lane)=>lane==='ov'?{...pip,...source.box}:
+  {...defaults,...(lane==='t'?source.titlePose:source.pose)};
+ const round=n=>Math.round(n*10)/10;
+ const clamp=(n,[min,max])=>Math.min(max,Math.max(min,n));
+ const angle=n=>round(((n+180)%360+360)%360-180);
+ const radians=deg=>deg*Math.PI/180;
+ function valid(value,lane){
+  if(value===undefined)return true;
+  if(!value||typeof value!=='object'||Array.isArray(value))return false;
+  const overlay=lane==='ov',spec=overlay?pipLimits:limits;
+  if(overlay&&!Object.keys(pip).every(k=>Object.hasOwn(value,k)))return false;
+  return Object.entries(value).every(([k,v])=>{
+   if(k==='flipX'||k==='flipY')return typeof v==='boolean';
+   if(k==='color'&&lane==='t')return typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v);
+   return Object.hasOwn(spec,k)&&Number.isFinite(v)&&v===clamp(v,spec[k])
+  })
+ }
+ function rotate(x,y,deg){
+  const a=radians(deg),c=Math.cos(a),s=Math.sin(a);
+  return {x:x*c-y*s,y:x*s+y*c}
+ }
+ // Convert local pixels to scene pixels and back, including mirrored source axes.
+ function point(box,x,y){
+  const p=rotate(box.flipX?-x:x,box.flipY?-y:y,box.rot);
+  return {x:box.x+p.x,y:box.y+p.y}
+ }
+ function local(box,x,y){
+  const p=rotate(x-box.x,y-box.y,-box.rot);
+  return {x:box.flipX?-p.x:p.x,y:box.flipY?-p.y:p.y}
+ }
+ function contains(box,p){
+  const a=local(box,p.x,p.y);
+  return Math.abs(a.x)<=box.w/2&&Math.abs(a.y)<=box.h/2
+ }
+ function base(asset,cover){
+  const w=asset.width||asset.img?.naturalWidth||width,h=asset.height||asset.img?.naturalHeight||height;
+  const ratio=(cover?Math.max:Math.min)(width/w,height/h);
+  return {w:w*ratio,h:h*ratio}
+ }
+ function framing(asset,rot,cover){
+  const {w,h}=base(asset,asset.kind!=='video');
+  const a=Math.abs(Math.cos(radians(rot))),b=Math.abs(Math.sin(radians(rot)));
+  const scale=cover?Math.max((width*a+height*b)/w,(height*a+width*b)/h):
+   Math.min(width/(w*a+h*b),height/(h*a+w*b));
+  return clamp((cover?Math.ceil:Math.floor)(scale*1000+(cover?-1:1)*1e-8)/10,limits.scale)
+ }
+ function picture(asset,clip,movement=defaults,plain=false){
+  const p=plain?defaults:pose(clip,'v'),m=plain?defaults:movement;
+  const {w,h}=base(asset,asset.kind!=='video');
+  const factor=p.scale*m.scale/10000;
+  const rect={...p,x:p.x+m.x,y:p.y+m.y,w:w*factor,h:h*factor,rot:p.rot+m.rot,
+   opacity:p.opacity*m.opacity/100};
+  // Keep the horizon of the original photographs at its historical position.
+  const bias=asset.kind==='video'||clip.asset>=8||clip.pose?0:clip.asset===5 ? .18 : .01;
+  return {...rect,...point(rect,0,(height-h)*factor*bias)}
+ }
+ function overlay(asset,clip){
+  const p=pose(clip,'ov'),b=base(asset,false),w=b.w*p.size/100,h=b.h*p.size/100;
+  return {...p,x:(width-w)*(p.x-50)/100,y:(height-h)*(p.y-50)/100,w,h,rot:p.rot||0}
+ }
+ function title(source,textWidth){
+  const p=pose(source,'t');
+  return {...p,w:Math.min(width*.83,textWidth)*p.scale/100,h:105*p.scale/100}
+ }
+ function corners(box){
+  return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>point(box,x*box.w/2,y*box.h/2))
+ }
+ return {width,height,limits,pipLimits,defaults,pip,pose,valid,round,clamp,angle,radians,rotate,point,local,contains,
+  base,framing,picture,overlay,title,corners}
+})();
+if(typeof module!=='undefined')module.exports=Geometry;
+
+</script>
+<script>
 // Stable source and marker IDs keep effects independent of array order.
 const Layers=(()=>{
- const fields={x:[0,100],y:[0,100],size:[5,100],opacity:[0,100]};
- const box=c=>c.box||{x:94,y:94,size:32,opacity:100};
+ const geometry=typeof module!=='undefined'?require('./geometry.js'):Geometry;
+ const version='rift-ui/0.5.8';
+ const modern=doc=>doc.schema==='rift-ui/0.5'||doc.schema===version;
+ const mediaSchema=doc=>modern(doc)?doc.schema:'rift-ui/0.5';
+ const fields=geometry.pipLimits;
+ const box=c=>geometry.pose(c,'ov');
  const id=n=>Number.isSafeInteger(n)&&n>0&&n<=1e9;
  const validColor=s=>typeof s==='string'&&/^#[a-f0-9]{6}$/i.test(s);
  function validBox(c){
-  if(c.box===undefined)return true;
-  return c.lane==='ov'&&c.box&&typeof c.box==='object'&&Object.keys(c.box).length===4&&
-   Object.entries(fields).every(([k,[min,max]])=>Number.isInteger(c.box[k])&&c.box[k]>=min&&c.box[k]<=max)
+  return c.box===undefined||c.lane==='ov'&&geometry.valid(c.box,'ov')
+ }
+ function validPlacement(doc,c){
+  if(c.pose!==undefined&&(doc.schema!==version||c.lane||!geometry.valid(c.pose,'v')))return false;
+  if(c.titlePose!==undefined&&(doc.schema!==version||!c.title||(c.lane&&c.lane!=='t')||!geometry.valid(c.titlePose,'t')))return false;
+  if(c.box!==undefined&&(!validBox(c)||doc.schema!==version&&
+    Object.keys(c.box).some(k=>!Object.hasOwn(geometry.pip,k)||!Number.isInteger(c.box[k]))))return false;
+  return true
  }
  function markerId(doc){
   const used=new Set(doc.marks.map(m=>m?.uid));
@@ -909,7 +1061,7 @@ const Layers=(()=>{
    while(used.has(k))k++;
    return {...(typeof m==='number'?{bind:null,start:m}:m),uid:k++}
   });
-  return {doc:{...doc,schema:'rift-ui/0.5',masks:[...masks,{id:n,asset}],marks}}
+  return {doc:{...doc,schema:mediaSchema(doc),masks:[...masks,{id:n,asset}],marks}}
  }
  function resolve(doc,starts){
   if(!doc.flashes?.length)return [];
@@ -930,7 +1082,7 @@ const Layers=(()=>{
  }
  function validate(doc,assets){
   if(doc.masks===undefined&&doc.flashes===undefined)return true;
-  if(doc.schema!=='rift-ui/0.5'||!Array.isArray(doc.masks)||doc.masks.length>24)return false;
+  if(!modern(doc)||!Array.isArray(doc.masks)||doc.masks.length>24)return false;
   const ids=new Set(),sources=new Set();
   for(const m of doc.masks){
    if(!id(m?.id)||ids.has(m.id)||!Number.isInteger(m.asset)||sources.has(m.asset)||
@@ -969,7 +1121,7 @@ const Layers=(()=>{
   doc.flashes=doc.flashes.map((e,i)=>e.clipId===left&&effects[i].start>=frame?{...e,clipId:right}:e);
   return true
  }
- return {fields,box,validBox,validColor,markerId,register,resolve,conflict,validate,preview,removeMark,split}
+ return {version,modern,mediaSchema,validPlacement,fields,box,validBox,validColor,markerId,register,resolve,conflict,validate,preview,removeMark,split}
 })();
 if(typeof module!=='undefined')module.exports=Layers;
 
@@ -1063,7 +1215,7 @@ const TrackModel=(()=>{
    if(Number.isInteger(m))continue;
    if(!position(m))return false;
    if(m.uid!==undefined){
-    if(!Number.isSafeInteger(m.uid)||m.uid>1e9||m.uid<=0||keys.has(m.uid)||doc.schema!=='rift-ui/0.5')return false;
+    if(!Number.isSafeInteger(m.uid)||m.uid>1e9||m.uid<=0||keys.has(m.uid)||!layers.modern(doc))return false;
     keys.add(m.uid)
    }
   }
@@ -1071,9 +1223,9 @@ const TrackModel=(()=>{
   if(doc.parts!==undefined && (!Array.isArray(doc.parts)||doc.parts.length>480))return false;
   const seen=new Set(ids);
   for(const p of doc.parts||[]){
-   if(!position(p)||!Number.isSafeInteger(p.id)||p.id<=0||p.id>1e9||seen.has(p.id)||
+   if(!position(p)||!layers.validPlacement(doc,p)||!Number.isSafeInteger(p.id)||p.id<=0||p.id>1e9||seen.has(p.id)||
      !Number.isInteger(p.d)||p.d<3||p.d>18000)return false;
-   if(isMedia(p.lane)){if(doc.schema!=='rift-ui/0.5'||!validMedia(p))return false}
+   if(isMedia(p.lane)){if(!layers.modern(doc)||!validMedia(p))return false}
    else if(p.lane==='t'){if(typeof p.title!=='string'||!p.title)return false}
    else if(p.lane!=='fx' || typeof p.fx!=='string'||!validCurves(p))return false;
    seen.add(p.id);
@@ -1086,9 +1238,14 @@ const TrackModel=(()=>{
   while(used.has(id))id++;
   return id;
  }
+ function withoutTitle(c){
+  const next={...c,title:''};
+  delete next.titlePose;
+  return next
+ }
  function clear(doc,p) {
   if(p.embedded){
-   doc.clips=doc.clips.map(c=>c.id!==p.id?c:p.lane==='t'?{...c,title:''}:{...c,keys:{},fx:'',ease:'smooth'});
+   doc.clips=doc.clips.map(c=>c.id!==p.id?c:p.lane==='t'?withoutTitle(c):{...c,keys:{},fx:'',ease:'smooth'});
   }else doc.parts=doc.parts.filter(part=>part.id!==p.id);
  }
  function place(doc,ref,start,bind=null,lane=ref.lane) {
@@ -1117,7 +1274,7 @@ const TrackModel=(()=>{
    if(p.embedded)id=nextId(doc);
    clear(next,p);
    const {fx,keys,ease,title}=p.source;
-   const content=p.lane==='t'?{title}:{fx,keys,ease};
+   const content=p.lane==='t'?{title,...(p.source.titlePose?{titlePose:p.source.titlePose}:{})}:{fx,keys,ease};
    next.parts=[...(next.parts||[]),{id,lane:p.lane,d:p.d,...pos,...content}];
   }
   const error=conflict(next);
@@ -1174,7 +1331,7 @@ const TrackModel=(()=>{
    if(p?.bind===left && p.start>=cut){p.bind=right;p.start-=cut}
   }
  }
- return {visible,mirrors,splitIssue,isMedia,isAudio,grid,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
+ return {withoutTitle,visible,mirrors,splitIssue,isMedia,isAudio,grid,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
 })();
 if(typeof module!=='undefined')module.exports=TrackModel;
 
@@ -1268,8 +1425,8 @@ function validate(doc,assets){
  const isRecord=o=>o!==null&&typeof o==='object'&&!Array.isArray(o);
  const flags=o=>isRecord(o)&&Object.entries(o).every(([n,v])=>['t','v','fx','a','ov','a1','a2'].includes(n)&&typeof v==='boolean');
  if(!isRecord(doc)||typeof doc.mute!=='boolean'||!flags(doc.lock)||!flags(doc.hide))return false;
- if(!['rift-ui/0.1','rift-ui/0.3.1','rift-ui/0.5'].includes(doc.schema)||doc.fps!==FPS||!Array.isArray(doc.clips)||!doc.clips.length||doc.clips.length>120||!Array.isArray(doc.marks)||!doc.lock||!doc.hide||!Array.isArray(assets)||assets.length>24)return false;
- const modern=doc.schema==='rift-ui/0.5';
+ if(!['rift-ui/0.1','rift-ui/0.3.1','rift-ui/0.5',LayerModel.version].includes(doc.schema)||doc.fps!==FPS||!Array.isArray(doc.clips)||!doc.clips.length||doc.clips.length>120||!Array.isArray(doc.marks)||!doc.lock||!doc.hide||!Array.isArray(assets)||assets.length>24)return false;
+ const modern=LayerModel.modern(doc);
  if(doc.master!==undefined&&(!modern||!Number.isInteger(doc.master)||doc.master<0||doc.master>100))return false;
  if(doc.tempo!==undefined&&(!modern||!Number.isInteger(doc.tempo?.bpm)||doc.tempo.bpm<30||doc.tempo.bpm>300||!Number.isInteger(doc.tempo.start)||doc.tempo.start<0||doc.tempo.start>=18000))return false;
  if(doc.practice!==undefined&&(!modern||typeof doc.practice!=='boolean'))return false;
@@ -1282,7 +1439,7 @@ function validate(doc,assets){
  }
  if(!LayerModel.validate(doc,assets))return false;
  function validMedia(c){
-  if(!LayerModel.validBox(c))return false;
+  if(!LayerModel.validPlacement(doc,c))return false;
   if(!Number.isInteger(c.asset)||c.asset<0||c.asset>=8+assets.length)return false;
   const source=assets[c.asset-8];
   if(c.gain!==undefined&&(!modern||!Number.isInteger(c.gain)||c.gain<0||c.gain>200))return false;
@@ -2210,7 +2367,7 @@ function bindAudioControls(){
    if(blocked()||toolPanel.pending){master.value=doc.master??54;return}
    checkpoint();changing=true
   }
-  doc.schema='rift-ui/0.5';doc.master=+master.value;
+  doc.schema=Layers.mediaSchema(doc);doc.master=+master.value;
   rangePaint(master);Music.level(volume())
  };
  master.onchange=()=>{changing=false;master.blur()};
@@ -2229,7 +2386,7 @@ function bindAudioControls(){
    if(!reset&&(!Number.isInteger(value)||value<30||value>300))return tell('请输入 30 到 300 的整数');
    if(doc.lock.a&&lock)return tell('请先取消锁定');
    mutate(()=>{
-    doc.schema='rift-ui/0.5';doc.lock.a=lock;
+    doc.schema=Layers.mediaSchema(doc);doc.lock.a=lock;
     if(practice!== (doc.practice!==false))doc.practice=practice;
     if(reset)delete doc.tempo;
     else doc.tempo={bpm:value,start:$('bpmHere').checked?f:doc.tempo?.start||0}
@@ -2612,7 +2769,7 @@ async function importMedia(list,asMask=false){
   tab='media';$('filter').value='';
   mutate(()=>{
    pool.push(...items);
-   if(items.some(a=>a.file))doc.schema='rift-ui/0.5';
+   if(items.some(a=>a.file))doc.schema=Layers.mediaSchema(doc);
    if(asMask)doc=Layers.register(doc,pool.length-1).doc
   });
   $('library').scrollTop=$('library').dataset.view==='list'?$('library').scrollHeight:0
@@ -2698,7 +2855,7 @@ function mediaCard(item,i){
 </script>
 <script>
 // One sequential decoder per visible layer. A jump restarts at the requested frame.
-function createVideoReader(preview){
+function createVideoReader(reduced){
  let asset,input,sink,stream,index=-1,canvas;
  async function close(){
   try{await stream?.return()}finally{
@@ -2712,8 +2869,8 @@ function createVideoReader(preview){
    await close();
    input=MediaFiles.inputFor(source.file);
    const options={poolSize:2};
-   // Keep source aspect ratio. Only reduce the preview surface, never the export resolution.
-   if(preview&&(source.width>1280||source.height>720)){
+   // A reduced reader is opt-in. The editor and the encoder both request native frames.
+   if(reduced&&(source.width>1280||source.height>720)){
     if(source.width/source.height>=16/9)options.width=1280;
     else options.height=720
    }
@@ -2748,7 +2905,7 @@ function videoSources(project,frame,assets){
  }
  return out
 }
-function createFrameReader(preview=false){
+function createFrameReader(reduced=false){
  const readers=new Map();
  async function read(sources){
   const decoded={};
@@ -2756,7 +2913,7 @@ function createFrameReader(preview=false){
    if(!sources.some(s=>s.slot===key)){await reader.close();readers.delete(key)}
   }
   for(const {slot,asset,frame} of sources){
-   if(!readers.has(slot))readers.set(slot,createVideoReader(preview));
+   if(!readers.has(slot))readers.set(slot,createVideoReader(reduced));
    decoded[slot]=await readers.get(slot).read(asset,frame)
   }
   return decoded
@@ -2765,7 +2922,7 @@ function createFrameReader(preview=false){
 }
 // Coalesce pointer moves. Still images render synchronously, including in the offline demo.
 function createPreviewQueue(showError){
- const reader=createFrameReader(true);
+ const reader=createFrameReader();
  let next,task,revision=0;
  async function pump(){
   while(next){
@@ -2887,18 +3044,7 @@ const Composite=(()=>{
   const asset=project.masks.find(m=>m.id===fx.maskId).asset;
   return masked(ctx,img,assets[asset].img,fx.color)
  }
- function bounds(surface,img,clip){
-  const {width:w,height:h}=surface,b=Layers.box(clip);
-  const ratio=Math.min(w/img.width,h/img.height)*b.size/100;
-  const ow=img.width*ratio,oh=img.height*ratio;
-  return {x:(w-ow)*b.x/100,y:(h-oh)*b.y/100,w:ow,h:oh}
- }
- function overlay(ctx,img,clip){
-  const r=bounds(ctx.canvas,img,clip);
-  ctx.save();ctx.globalAlpha=Layers.box(clip).opacity/100;
-  ctx.drawImage(img,r.x,r.y,r.w,r.h);ctx.restore()
- }
- return {picture,overlay,bounds,alpha,get builds(){return builds}}
+ return {picture,alpha,get builds(){return builds}}
 })();
 
 </script>
@@ -2912,35 +3058,6 @@ function registerMask(i,existing){
   else doc=Layers.register(doc,i).doc
  });
  tell(existing?'已移出蒙版列表':'已加入蒙版列表 · 在「工具」里选背景闪色')
-}
-function overlayBlock(p){
- const labels={x:'水平',y:'垂直',size:'尺寸',opacity:'不透明度'};
- return '<div class="block pip-block"><div class="row bt"><h3>画中画</h3><button id="pipReset">重置</button></div>'+
-  Object.entries(Layers.fields).map(([k,[lo,hi]])=>
-   '<label class="row">'+labels[k]+'<input type="range" min="'+lo+'" max="'+hi+'" id="pip-'+k+'" value="'+Layers.box(p.source)[k]+'"><output></output></label>'
-  ).join('')+'<p>拖动预览中的小画面可调整位置。</p></div>'
-}
-function bindOverlay(p){
- click('pipReset',()=>mutate(()=>delete p.source.box,'ov'));
- for(const k of Object.keys(Layers.fields)){
-  const input=$('pip-'+k);
-  const show=()=>{rangePaint(input);input.nextElementSibling.textContent=input.value+'%'};
-  input.disabled=!!doc.lock.ov;
-  show();
-  input.oninput=()=>{
-   show();
-   if(blocked('ov'))return;
-   stop();
-   const part={...p.source,box:{...Layers.box(p.source),[k]:+input.value}};
-   paint({...doc,parts:doc.parts.map(c=>c===p.source?part:c)})
-  };
-  input.onchange=()=>{
-   if(!mutate(()=>{p.source.box={...Layers.box(p.source),[k]:+input.value}},'ov'))paint()
-  };
-  input.onkeydown=e=>{
-   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();input.value=Layers.box(p.source)[k];show();paint()}
-  }
- }
 }
 // The subject tool uses the same catalog, presets and commands, with a different selection.
 function createSubjectPanel(host,body,header,tool,settings){
@@ -3061,58 +3178,6 @@ function createSubjectPanel(host,body,header,tool,settings){
   }
  }}
 }
-function createPipUI(){
- let gesture=null;
- function hit(e){
-  if(raw||mode==='compare'||proposal||doc.hide.ov||doc.lock.ov||toolPanel.pending)return;
-  const p=Tracks.active(doc,'ov',f);
-  if(!p)return;
-  const r=canvas.getBoundingClientRect(),a=pool[p.source.asset];
-  const b=Composite.bounds(r,a.img||a,p.source);
-  const x=e.clientX-r.left-b.x,y=e.clientY-r.top-b.y;
-  if(x>=0&&x<b.w&&y>=0&&y<b.h)return {p,b,r}
- }
- canvas.addEventListener('pointerdown',e=>{
-  if(e.button!==0||gesture||blocked())return;
-  const found=hit(e);if(!found)return;
-  stop();e.preventDefault();
-  trackUI.select(found.p);panel='controls';inspect();buttons();
-  gesture={...found,x:e.clientX,y:e.clientY,id:e.pointerId};
-  canvas.setPointerCapture(e.pointerId)
- });
- function move(e){
-  if(!gesture){canvas.style.cursor=hit(e)?'grab':'';return}
-  if(gesture.id!==e.pointerId)return;
-  const {r,b,p,x,y}=gesture,box=Layers.box(p.source);
-  const delta=(px,space)=>space<.5?0:Math.round(100*px/space);
-  gesture.box={...box,x:clamp(box.x+delta(e.clientX-x,r.width-b.w),0,100),y:clamp(box.y+delta(e.clientY-y,r.height-b.h),0,100)};
-  const replacement={...p.source,box:gesture.box};
-  canvas.style.cursor='grabbing';
-  for(const k of ['x','y']){
-   const slider=$('pip-'+k);slider.value=gesture.box[k];rangePaint(slider);
-   slider.nextElementSibling.textContent=slider.value+'%'
-  }
-  paint({...doc,parts:doc.parts.map(part=>part===p.source?replacement:part)})
- }
- function release(){
-  const {id}=gesture;gesture=null;
-  if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
-  canvas.style.cursor=''
- }
- function cancel(){if(gesture){release();inspect();paint()}}
- canvas.addEventListener('pointermove',move);
- canvas.addEventListener('pointerup',e=>{
-  if(e.pointerId!==gesture?.id)return;
-  move(e);
-  const {p,box}=gesture,old=Layers.box(p.source);
-  release();
-  if(box.x!==old.x||box.y!==old.y)mutate(()=>{p.source.box=box},'ov')
- });
- canvas.addEventListener('pointercancel',cancel);
- canvas.addEventListener('lostpointercapture',cancel);
- window.addEventListener('blur',cancel);
- return {cancel,get dragging(){return !!gesture}}
-}
 
 </script>
 <script>
@@ -3121,44 +3186,83 @@ function motionAt(project,frame){
  return fx?{c:fx.source,start:fx.start,local:frame-fx.start}:locate(project,frame)
 }
 const titleAt=(project,frame)=>Tracks.active(project,'t',frame)?.source.title||'';
+function motionValues(c,local){
+ return {x:at(c,'x',local),y:at(c,'y',local),scale:at(c,'scale',local),rot:at(c,'rot',local),opacity:at(c,'opacity',local)}
+}
+function mainBox(project,frame,assets,override,plain=false){
+ const clip=locate(project,frame).c;
+ const {c,local}=motionAt(project,frame);
+ const move=project.hide.fx||plain?Geometry.defaults:motionValues(override||c,local);
+ return Geometry.picture(assets[clip.asset],clip,move,plain)
+}
+const titleFont='600 90px Arial, sans-serif';
+function titleBox(ctx,source){
+ ctx.save();ctx.font=titleFont;
+ const width=ctx.measureText(source.title).width;
+ ctx.restore();
+ return Geometry.title(source,width)
+}
+function positionLayer(ctx,rect){
+ ctx.translate(rect.x,rect.y);
+ ctx.rotate(Geometry.radians(rect.rot));
+ ctx.scale(rect.flipX?-1:1,rect.flipY?-1:1);
+ ctx.globalAlpha=rect.opacity/100
+}
+function drawPicture(ctx,source,rect){
+ ctx.save();positionLayer(ctx,rect);
+ ctx.drawImage(source,-rect.w/2,-rect.h/2,rect.w,rect.h);
+ ctx.restore()
+}
 
-// Only the preview may supply a draft motion or request the original picture.
+// Both paths compose the same full-resolution image. Supersample rotated edges
+// before downscaling, never by stretching a lower-resolution preview.
+const renderSurfaces=new WeakMap();
 function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
- const {width:w,height:h}=ctx.canvas, {hide}=project;
- const {c}=locate(project,frame), im=decoded.main||assets[c.asset].img;
+ const rotated=!plain&&(
+  (mainBox(project,frame,assets,override).rot%90)||
+  Tracks.active(project,'ov',frame)?.source.box?.rot%90||
+  Tracks.active(project,'t',frame)?.source.titlePose?.rot%90
+ );
+ const factor=rotated?2:1;
+ let surface=renderSurfaces.get(ctx);
+ if(!surface||surface.width!==1920*factor){
+  surface=new OffscreenCanvas(1920*factor,1080*factor);
+  renderSurfaces.set(ctx,surface)
+ }
+ const scene=surface.getContext('2d',{alpha:false});
+ scene.imageSmoothingEnabled=true;scene.imageSmoothingQuality='high';
+ drawScene(scene,project,frame,assets,override,plain,decoded);
  ctx.save();
- ctx.fillStyle='#090b0d';
- ctx.fillRect(0,0,w,h);
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+ ctx.drawImage(surface,0,0,ctx.canvas.width,ctx.canvas.height);
+ ctx.restore()
+}
+function drawScene(ctx,project,frame,assets,override,plain,decoded){
+ const {width:w,height:h}=ctx.canvas,{hide}=project;
+ const {c}=locate(project,frame),im=decoded.main||assets[c.asset].img;
+ ctx.save();
+ ctx.fillStyle='#090b0d';ctx.fillRect(0,0,w,h);
+ ctx.translate(w/2,h/2);ctx.scale(w/1920,h/1080);
  if(!hide.v&&im&&(im.width||im.naturalWidth)){
-  ctx.save();
-  const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height;
-  const ratio=(decoded.main?Math.min:Math.max)(w/iw,h/ih),x=iw*ratio,y=ih*ratio;
-  if(!plain&&!hide.fx){
-   const {c:motion,local}=motionAt(project,frame), src=override||motion;
-   const sc=at(src,'scale',local)/100;
-   ctx.translate(w/2+at(src,'x',local)*w/1920,h/2+at(src,'y',local)*h/1080);
-   ctx.rotate(at(src,'rot',local)*Math.PI/180);
-   ctx.scale(sc,sc);
-   ctx.translate(-w/2,-h/2);
-   ctx.globalAlpha=at(src,'opacity',local)/100
-  }
+  const rect=mainBox(project,frame,assets,override,plain);
   const source=plain?im:Composite.picture(ctx,project,frame,assets,im);
-  ctx.drawImage(source,(w-x)/2,(h-y)*(decoded.main ? .5 : c.asset===5 ? .68 : .51),x,y);
-  ctx.restore()
+  drawPicture(ctx,source,rect)
  }
  const overlay=!plain&&!hide.ov&&Tracks.active(project,'ov',frame);
  if(overlay){
-  const img=decoded.ov||assets[overlay.source.asset].img;
-  if(img?.width)Composite.overlay(ctx,img,overlay.source);
+  const asset=assets[overlay.source.asset],img=decoded.ov||asset.img;
+  if(img?.width)drawPicture(ctx,img,Geometry.overlay(asset,overlay.source))
  }
- const title=!plain&&!hide.t&&titleAt(project,frame);
+ const title=!plain&&!hide.t&&Tracks.active(project,'t',frame);
  if(title){
-  ctx.font='600 '+w*60/1280+'px Arial, sans-serif';
-  ctx.fillStyle='#fcfaf7';
+  const rect=titleBox(ctx,title.source);
+  ctx.save();positionLayer(ctx,rect);
+  ctx.scale(rect.scale/100,rect.scale/100);
+  ctx.font=titleFont;ctx.fillStyle=rect.color||'#fcfaf7';
   ctx.shadowBlur=15*w/1280;
-  ctx.shadowColor='#000a';
-  ctx.textAlign='center';
-  ctx.fillText(title,w/2,h*.53,w*.83)
+  ctx.shadowColor='#000a';ctx.textAlign='center';
+  ctx.fillText(title.source.title,0,32.4,1920*.83);
+  ctx.restore()
  }
  ctx.restore()
 }
@@ -3202,6 +3306,75 @@ if(typeof module!=='undefined')module.exports=createBlobStore;
 
 </script>
 <script>
+// QuickTime PNG + little-endian PCM. One video frame or audio block per chunk.
+// Browser video encoders commonly subsample colour, so retain RGB via the native PNG writer.
+function createLosslessMov(width,height,channels){
+ const ascii=s=>new TextEncoder().encode(s),zero=n=>new Uint8Array(n);
+ const u16=n=>Uint8Array.of(n>>>8,n),u32=n=>Uint8Array.of(n>>>24,n>>>16,n>>>8,n);
+ function join(items){
+  const out=zero(items.reduce((n,a)=>n+a.length,0));
+  let pos=0;
+  for(const a of items){out.set(a,pos);pos+=a.length}
+  return out
+ }
+ const atom=(type,...items)=>join([u32(8+items.reduce((n,a)=>n+a.length,0)),ascii(type),...items]);
+ const full=(type,...items)=>atom(type,u32(0),...items);
+ const matrix=join([u32(65536),zero(12),u32(65536),zero(12),u32(0x40000000)]);
+ const header=atom('ftyp',ascii('qt  '),u32(0),ascii('qt  '));
+ const chunks=[],frames=[],sounds=[];
+ let position=header.length+8;
+ function append(blob,list,count){
+  if(position+blob.size>1024**3)throw new RangeError('无损 MOV 超过 1 GiB，请分段导出或选择高画质');
+  list.push({pos:position,size:blob.size,count});
+  chunks.push(blob);position+=blob.size
+ }
+ async function video(surface){
+  const png=await surface.convertToBlob({type:'image/png'});
+  if(png.type!=='image/png')throw Error('无法无损保存视频帧');
+  append(png,frames,1)
+ }
+ function audio(data){
+  const raw=new ArrayBuffer(data.length*2),samples=new DataView(raw);
+  for(let i=0;i<data.length;i++)samples.setInt16(i*2,Math.round(data[i]*(data[i]<0?32768:32767)),true);
+  append(new Blob([raw]),sounds,data.length/channels)
+ }
+ function track(isVideo,duration){
+  const list=isVideo?frames:sounds;
+  const count=isVideo?frames.length:duration;
+  const tkhd=atom('tkhd',u32(7),zero(8),u32(isVideo?1:2),zero(4),u32(duration),zero(12),
+   u16(isVideo?0:256),zero(2),matrix,u32(isVideo?width*65536:0),u32(isVideo?height*65536:0));
+  const mdhd=full('mdhd',zero(8),u32(48000),u32(duration),zero(4));
+  const handler=full('hdlr',ascii('mhlr'),ascii(isVideo?'vide':'soun'),zero(12),zero(1));
+  const dref=full('dref',u32(1),atom('url ',u32(1)));
+  const entry=isVideo?
+   atom('png ',zero(6),u16(1),zero(16),u16(width),u16(height),u32(72*65536),u32(72*65536),
+    zero(4),u16(1),u16(0x0350),ascii('NG'),zero(28),u16(24),u16(65535)):
+   atom('sowt',zero(6),u16(1),zero(8),u16(channels),u16(16),zero(4),u32(48000*65536));
+  const runs=[];
+  list.forEach((c,i)=>{
+   if(!i||c.count!==list[i-1].count)runs.push(join([u32(i+1),u32(c.count),u32(1)]))
+  });
+  const table=atom('stbl',
+   full('stsd',u32(1),entry),
+   full('stts',u32(1),u32(count),u32(isVideo?1600:1)),
+   full('stsc',u32(runs.length),join(runs)),
+   full('stsz',u32(isVideo?0:channels*2),u32(count),isVideo?join(list.map(c=>u32(c.size))):zero(0)),
+   full('stco',u32(list.length),join(list.map(c=>u32(c.pos)))));
+  const info=atom('minf',isVideo?atom('vmhd',u32(1),zero(8)):full('smhd',zero(4)),atom('dinf',dref),table);
+  return atom('trak',tkhd,atom('mdia',mdhd,handler,info))
+ }
+ function finish(){
+  const duration=frames.length*1600;
+  if(!duration||channels&&sounds.reduce((n,c)=>n+c.count,0)!==duration)throw Error('无损视频音画时长不一致');
+  const mvhd=full('mvhd',zero(8),u32(48000),u32(duration),u32(65536),u16(256),zero(10),matrix,zero(24),u32(3));
+  const moov=atom('moov',mvhd,track(true,duration),channels?track(false,duration):zero(0));
+  return new Blob([header,u32(position-header.length),ascii('mdat'),...chunks,moov],{type:'video/quicktime'})
+ }
+ return {video,audio,finish,get size(){return position}}
+}
+
+</script>
+<script>
 // Local WebCodecs export. No downloads until the container has been finalized.
 const Movie=(()=>{
  const formats={
@@ -3236,42 +3409,63 @@ const Movie=(()=>{
    catch{throw new ExportError('图片「'+a.name+'」无法读取，请替换后重试。')}
   }
  }
- async function encode(project,assets,{format,height,volume,signal,progress,start=0,end=span(project)}){
-  if(!validRange(start,end,span(project)))throw new ExportError('请检查导出帧范围');
-  if(!Object.hasOwn(formats,format)||![720,1080].includes(height))throw new ExportError('导出格式或分辨率无效');
-  if(!globalThis.VideoEncoder||!globalThis.OffscreenCanvas||!globalThis.Mediabunny)
-   throw new ExportError('浏览器不支持视频编码，请用新版 Chrome 或 Edge 打开 RIFT.html。');
-  const M=Mediabunny, preset=formats[format], width=height*16/9;
-  const videoConfig={codec:preset.video,quality:new M.Quality({bitrate:height===1080?10000000:5000000})};
-  const mix=Mixer.plan(project,assets);
-  if(project.mute||!mix.hasAudio)volume=0;
+ async function createEncodedWriter(surface,format,quality,channels){
+  const M=Mediabunny,preset=formats[format],{width,height}=surface;
+  const bitrate=(height===1080?10000000:5000000)*(quality==='high'?3:1);
+  const videoConfig={codec:preset.video,latencyMode:'quality',quality:new M.Quality({bitrate})};
   const audioConfig={codec:preset.audio};
-  if(preset.audio!=='pcm-s16')audioConfig.quality=new M.Quality({bitrate:mix.channels*96000});
+  if(channels&&preset.audio!=='pcm-s16')audioConfig.quality=new M.Quality({bitrate:channels*96000});
   if(!await M.canEncodeVideo(preset.video,{width,height,quality:videoConfig.quality}))
    throw new ExportError('当前设备无法编码这种视频，请换用'+(format==='webm'?' MP4':' WebM')+' 或降低分辨率。');
-  if(volume&&!await M.canEncodeAudio(preset.audio,{sampleRate,numberOfChannels:mix.channels,quality:audioConfig.quality}))
+  if(channels&&!await M.canEncodeAudio(preset.audio,{sampleRate,numberOfChannels:channels,quality:audioConfig.quality}))
    throw new ExportError('当前设备不支持这种音频编码，请换用 MOV 或关闭声音。');
-  await prepare(project,assets,start,end,signal);
-  signal.throwIfAborted();
-  const total=end-start;
-  const surface=new OffscreenCanvas(width,height), ctx=surface.getContext('2d',{alpha:false});
   const container=new M[preset.container](format==='webm'?{}:{fastStart:false});
   const store=createBlobStore();
   const target=new M.StreamTarget(new WritableStream({write:store.write}),{chunked:true,chunkSize:1024*1024});
   const output=new M.Output({format:container,target});
   const video=new M.CanvasSource(surface,videoConfig);
-  const audio=volume?new M.AudioSampleSource(audioConfig):null;
+  const audio=channels?new M.AudioSampleSource(audioConfig):null;
   output.addVideoTrack(video,{frameRate:FPS});
   if(audio)output.addAudioTrack(audio);
+  return {
+   start:()=>output.start(),
+   video:(_,frame)=>video.add(frame/FPS,1/FPS),
+   async audio(data,frame){
+    const sample=new M.AudioSample({data,format:'f32',numberOfChannels:channels,sampleRate,timestamp:frame/FPS});
+    try{await audio.add(sample)}finally{sample.close()}
+   },
+   get size(){return store.size},
+   async finish(){await output.finalize();return store.finish(container.mimeType)},
+   async close(){
+    try{if(output.state!=='finalized')await output.cancel()}
+    finally{store.clear()}
+   }
+  }
+ }
+
+ async function encode(project,assets,{format,height,volume,signal,progress,quality='high',start=0,end=span(project)}){
+  if(!validRange(start,end,span(project)))throw new ExportError('请检查导出帧范围');
+  const lossless=quality==='lossless';
+  if(!Object.hasOwn(formats,format)||![720,1080].includes(height)||!['high','standard','lossless'].includes(quality)||lossless&&format!=='mov')
+   throw new ExportError('导出格式、画质或分辨率无效');
+  if(!globalThis.OffscreenCanvas||!globalThis.Mediabunny||!lossless&&!globalThis.VideoEncoder)
+   throw new ExportError('浏览器不支持视频编码，请用新版 Chrome 或 Edge 打开 RIFT.html。');
+  const mix=Mixer.plan(project,assets);
+  const channels=volume&&!project.mute&&mix.hasAudio?mix.channels:0;
+  const total=end-start,width=height*16/9;
+  await prepare(project,assets,start,end,signal);
+  signal.throwIfAborted();
+  const surface=new OffscreenCanvas(width,height),ctx=surface.getContext('2d',{alpha:false});
   const reader=createFrameReader();
+  let writer;
   try{
-   await output.start();
+   writer=lossless?createLosslessMov(width,height,channels):await createEncodedWriter(surface,format,quality,channels);
+   await writer.start?.();
    for(let frame=0;frame<total;frame++){
     signal.throwIfAborted();
-    if(audio&&frame%FPS===0){
+    if(channels&&frame%FPS===0){
      const data=Mixer.interleave(Mixer.samples(mix,start+frame,Math.min(FPS,total-frame),volume));
-     const sample=new M.AudioSample({data,format:'f32',numberOfChannels:mix.channels,sampleRate,timestamp:frame/FPS});
-     try{await audio.add(sample)}finally{sample.close()}
+     await writer.audio(data,frame)
     }
     if(ctx.isContextLost())throw new ExportError('画面渲染中断，请关闭其他占用内存的页面后重试。');
     let decoded;
@@ -3279,20 +3473,22 @@ const Movie=(()=>{
     catch{throw new ExportError('无法解码工程第 '+(start+frame)+' 帧，请检查对应素材后重试。')}
     signal.throwIfAborted();
     drawFrame(ctx,project,start+frame,assets,null,false,decoded);
-    await video.add(frame/FPS,1/FPS);
+    await writer.video(surface,frame);
     if(frame%6===0||frame===total-1){
-     progress(frame+1,total,store.size);
+     progress(frame+1,total,writer.size);
      await new Promise(resolve=>setTimeout(resolve,0))
     }
    }
    signal.throwIfAborted();
-   await output.finalize();
+   const result=await writer.finish();
    signal.throwIfAborted();
-   return store.finish(container.mimeType)
+   return result
+  }catch(error){
+   if(lossless&&error instanceof RangeError)throw new ExportError(error.message);
+   throw error
   }finally{
    try{await reader.close()}finally{
-    try{if(output.state!=='finalized')await output.cancel()}
-    finally{store.clear();surface.width=surface.height=0}
+    try{await writer?.close?.()}finally{surface.width=surface.height=0}
    }
   }
  }
@@ -3314,6 +3510,7 @@ function openMovieDialog(){
   '<div class="row" id="movieFrames" hidden><label>起始 <input type="number" min="0" max="'+(total-1)+'" step="1" value="0" id="movieFrom"></label>'+
   '<label>结束（含） <input type="number" min="0" max="'+(total-1)+'" step="1" value="'+(total-1)+'" id="movieThrough"></label></div>'+
   '<label class="row">分辨率<select id="movieSize"><option value="1080">1920 × 1080</option><option value="720">1280 × 720</option></select></label>'+
+  '<label class="row">画质<select id="movieQuality"><option value="high">高画质</option><option value="standard">标准 · 文件较小</option><option value="lossless">无损 RGB · MOV</option></select></label>'+
   '<label class="row">'+(mix.parts.length?'声音混合':mix.practice?'练习音轨':'没有音频')+'<span class="row">'+(vol?'音量 '+Math.round(vol*100)+'%':'已静音')+
   '<input type="checkbox" id="movieAudio" '+(vol?'checked':'disabled')+'></span></label>'+
   '</fieldset><div id="movieInfo" role="status"></div>'+
@@ -3321,7 +3518,7 @@ function openMovieDialog(){
   '<progress id="movieBar" aria-label="导出进度" value="0" max="'+total+'"></progress></div>'+
   '<button class="accent" id="makeMovie">'+ico('Download')+'开始导出</button>'+
   '<button id="cancelMovie" hidden>取消导出</button>'+
-  '<div id="otherExports">'+entry('saveJson','FileJson','保存工程副本')+entry('png','Image','当前预览帧 · PNG  1280 × 720')+'</div>');
+  '<div id="otherExports">'+entry('saveJson','FileJson','保存工程副本')+entry('png','Image','当前预览帧 · PNG  1920 × 1080')+'</div>');
  const format=()=>$('movieOptions').querySelector('input[name="format"]:checked').value;
  const sound=()=>$('movieAudio').checked?vol:0;
  function range(){
@@ -3330,7 +3527,12 @@ function openMovieDialog(){
   if(mode==='clip'){const {c,start}=picture();return {start,end:start+c.d}}
   return {start:0,end:total}
  }
- function describe(){
+ function describe(e){
+  const quality=$('movieQuality');
+  if(quality.value==='lossless'){
+   if(e?.target===quality)$('movieOptions').querySelector('[value="mov"]').checked=true;
+   else if(format()!=='mov')quality.value='high'
+  }
   const {start,end}=range(),valid=Movie.validRange(start,end,total);
   toggle('movieFrames',$('movieRange').value==='custom');
   $('makeMovie').disabled=!valid;
@@ -3339,7 +3541,11 @@ function openMovieDialog(){
   $('movieSummary').classList.toggle('invalid',!valid);
   const info=$('movieInfo'), preset=Movie.formats[format()];
   info.classList.remove('invalid');
-  info.textContent=preset.videoName+(sound()?' + '+preset.audioName+(mix.channels===2?' 立体声':''):' · 无声')+' · 本地生成，完成后自动下载';
+  const lossless=quality.value==='lossless';
+  const soundInfo=sound()?' + '+preset.audioName+(mix.channels===2?' 立体声':''):' · 无声';
+  const rate=($('movieSize').value==='1080'?10:5)*(quality.value==='high'?3:1);
+  info.textContent=lossless?'PNG 逐帧'+soundInfo+' · 建议用 1080p 对照预览。适合后期，部分播放器不支持。文件上限 1 GiB，可分段导出。':
+   preset.videoName+soundInfo+' · 目标 '+rate+' Mbps · 有损压缩，本地生成';
   if(doc.hide.v)info.append(document.createElement('br'),'主画面轨已隐藏，请确认后导出。')
  }
  function busy(value){
@@ -3366,7 +3572,7 @@ function openMovieDialog(){
   busy(true);
   let blob;
   try{
-   blob=await Movie.encode(copy(doc),pool.slice(),{format:ext,height,volume:sound(),signal,progress,start,end});
+   blob=await Movie.encode(copy(doc),pool.slice(),{format:ext,height,volume:sound(),quality:$('movieQuality').value,signal,progress,start,end});
   }catch(error){
    busy(false);
    if(signal.aborted){
@@ -3448,6 +3654,7 @@ function createTrackUI(){
   });
   all('.vid').forEach(el=>el.classList.toggle('owner',linked && +el.dataset.id===p.bind));
   if(prior&&(!p||Tracks.isMedia(prior.lane)&&!Tracks.isMedia(p.lane))&&panel==='controls')inspect();
+  canvasUI.refresh();
   if(!p)return;
   html('linkPart',ico(linked?'Unlink':'Link2')+(linked?'解绑':'绑定'));
   $('linkPart').title=linked?'解绑并保持当前时间':'绑定到播放头所在画面';
@@ -3487,7 +3694,7 @@ function createTrackUI(){
   mutate(()=>{
    if(p.lane==='m')Layers.removeMark(doc,p.id);
    else if(!p.embedded)doc.parts=doc.parts.filter(q=>q.id!==p.id);
-   else if(p.lane==='t')p.source.title='';
+   else if(p.lane==='t'){p.source.title='';delete p.source.titlePose}
    else {p.source.keys={};p.source.fx='';p.source.ease='smooth'}
    selected=null
   },laneOf(p));
@@ -3568,7 +3775,8 @@ function createTrackUI(){
   }
   go(frame);
   if(p.lane==='t'){tab='text';library()}
-  if(p.lane==='fx'||Tracks.isMedia(p.lane)){panel='controls';inspect();buttons()}
+  if(p.lane==='t'||p.lane==='fx'||Tracks.isMedia(p.lane)){panel='controls';inspect();buttons()}
+  if(['t','ov'].includes(p.lane))canvasUI.show(true)
   select(p);
  }
  function cancel(){
@@ -3645,6 +3853,7 @@ if(typeof module!=='undefined')module.exports=createHistory;
 <script>
 // Non-destructive range edits. left and right are offsets from the old edges.
 const EditModel=(()=>{
+ const layers=typeof module!=='undefined'?require('./layers.js'):Layers;
  const T=typeof module!=='undefined'?require('./tracks.js'):Tracks;
  const model=typeof module!=='undefined'?require('./model.js'):{at,span};
  const error=message=>({error:message});
@@ -3702,9 +3911,9 @@ const EditModel=(()=>{
   }else if(p.embedded){
    if(doc.parts?.length>=480)return error('独立元素已满');
    const id=T.nextId(doc);
-   const content=p.lane==='t'?{title:source.title}:{keys:clip.keys,ease:clip.ease,fx:clip.fx};
-   const clear=p.lane==='t'?{title:''}:{keys:{},fx:'',ease:'smooth'};
-   next.clips=doc.clips.map(c=>c===source?{...c,...clear}:c);
+   const content=p.lane==='t'?{title:source.title,...(source.titlePose?{titlePose:source.titlePose}:{})}:{keys:clip.keys,ease:clip.ease,fx:clip.fx};
+   const clear=p.lane==='t'?T.withoutTitle(source):{...source,keys:{},fx:'',ease:'smooth'};
+   next.clips=doc.clips.map(c=>c===source?clear:c);
    next.parts=[...(doc.parts||[]),{id,bind:p.bind,start:left,lane:p.lane,d,...content}];
    if(doc.schema==='rift-ui/0.1')next.schema='rift-ui/0.3.1';
    return finish(next,{id,lane:p.lane})
@@ -3726,7 +3935,7 @@ const EditModel=(()=>{
   if(!Number.isInteger(start)||start<0||d<3)return error('请在空白处预留至少 3 帧');
   const part={id:T.nextId(doc),asset,lane,start,d,bind:null};
   if(a.frames)part.sourceIn=0;
-  return finish({...doc,schema:'rift-ui/0.5',parts:[...(doc.parts||[]),part]},part)
+  return finish({...doc,schema:layers.mediaSchema(doc),parts:[...(doc.parts||[]),part]},part)
  }
  function splitPart(doc,ref,frame){
   const p=item(doc,ref);
@@ -3940,7 +4149,10 @@ function setTitle(s){
  if(!active && (!s || cannotAdd('t')))return;
  if(mutate(()=>{
   if(active && !active.embedded && !s)doc.parts=doc.parts.filter(p=>p.id!==active.id);
-  else (active?.source||picture().c).title=s
+  else {
+   const source=active?.source||picture().c;
+   source.title=s;if(!s)delete source.titlePose
+  }
  },'t'))dock('main')
 }
 function newPicture(asset,id){
@@ -3999,7 +4211,7 @@ function timeline(){
    layer.v+='<div class="clip vid" draggable="true"'+piece+stripHTML(c,w,total)+waveHTML(c,w*c.d/total)+'<span class="vlabel">'+esc(pool[c.asset].name)+'</span><div class="handles"></div></div>';s+=c.d
  }
  const rows=[['t','文字','Type','#c3abf2'],['fx','运镜','Spline','#a5b9ff'],['v','画面','Film','#d7dce6'],['a','音乐','AudioLines','#68dfbf']];
- if(doc.schema==='rift-ui/0.5'){
+ if(Layers.modern(doc)&&(doc.practice===false||pool.length>8||doc.parts?.some(p=>Tracks.isMedia(p.lane)))){
   rows.splice(2,0,['ov','叠画','Layers3','#ffc281']);
   if(doc.practice===false)rows.pop();
   if(doc.practice===false||pool.some(a=>a.audio))rows.push(['a1','音乐 1','Music2','#68dfbf']);
@@ -4078,12 +4290,303 @@ function highlight(){
 
 </script>
 <script>
+// Placement applies to a whole element. Animation stays on its own track.
+const Placement=(()=>{
+ const key=lane=>lane==='ov'?'box':lane==='t'?'titlePose':'pose';
+ const name={v:'画面',ov:'画中画',t:'文字'};
+ const prefix=lane=>lane==='ov'?'pip':lane==='t'?'text':'picture';
+ let clipboard;
+ function box(project,p,frame){
+  if(p.lane==='v')return mainBox(project,frame,pool);
+  if(p.lane==='ov')return Geometry.overlay(pool[p.source.asset],p.source);
+  return titleBox(g,p.source)
+ }
+ function update(project,p,value){
+  const field=key(p.lane),source={...p.source};
+  if(value)source[field]=value;
+  else delete source[field];
+  const list=p.lane==='v'||p.embedded?'clips':'parts';
+  return {...project,schema:Layers.version,[list]:project[list].map(item=>item===p.source?source:item)}
+ }
+ function commit(p,value){
+  if(!p||toolPanel.pending||blocked(p.lane))return false;
+  const before=Geometry.pose(p.source,p.lane);
+  if(value&&!Geometry.valid(value,p.lane))return false;
+  if(!value?!p.source[key(p.lane)]:JSON.stringify(value)===JSON.stringify(before)){paint();return false}
+  if(!doc.clips.includes(p.source)&&!doc.parts?.includes(p.source))return false;
+  return mutate(()=>{doc=update(doc,p,value)},p.lane)
+ }
+ function block(p){
+  const lane=p.lane,id=prefix(lane),overlay=lane==='ov';
+  const ranges=overlay?Geometry.pipLimits:Geometry.limits;
+  const title=name[lane],disabled=doc.lock[lane]||proposal?' disabled':'';
+  function number(k,label,unit=''){
+   const [min,max]=ranges[k];
+   return '<div class="field">'+(k==='x'||k==='y'?k.toUpperCase():'')+
+    '<input type="number" step="0.1" id="'+id+'Value-'+k+'" aria-label="'+title+label+'" min="'+min+'" max="'+max+'"'+disabled+'>'+unit+'</div>'
+  }
+  function slider(k,label,unit){
+   const [min,max]=ranges[k];
+   return '<div class="param"><label for="'+id+'-'+k+'">'+label+'</label>'+
+    '<input class="fill" type="range" min="'+min+'" max="'+max+'" step=".1" id="'+id+'-'+k+'"'+disabled+'>'+number(k,label,unit)+'</div>'
+  }
+  const action=(id,label,icon)=>'<button id="'+id+'" title="'+label+'" aria-label="'+label+'"'+disabled+'>'+ico(icon)+'</button>';
+  const position=overlay?slider('x','水平','%')+slider('y','垂直','%'):
+   '<div class="param"><label>位置</label><div class="kv">'+number('x','水平位置')+number('y','垂直位置')+'</div></div>';
+  return '<div class="block placement" data-target="'+lane+'"><div class="row bt"><h3>'+title+'变换</h3><div class="row mini-actions">'+
+   action('copyPose','复制变换','Copy')+action('pastePose','粘贴变换','Paste')+
+   action(id+'Reset','重置'+title+'变换','RotateCcw')+'</div></div>'+
+   position+slider(overlay?'size':'scale','缩放','%')+slider('rot','旋转','°')+slider('opacity','不透明度','%')+
+   '<div class="row pose-actions">'+action('rotate90','顺时针旋转 90°','Rotate90')+action('flipX','水平翻转','FlipX')+action('flipY','垂直翻转','FlipY')+
+   (lane==='v'?'<button id="aspectFit"'+disabled+'>适应</button><button id="aspectFill"'+disabled+'>铺满</button>':
+    lane==='t'?'<label>颜色 <input id="titleColor" type="color" aria-label="文字颜色"'+disabled+'></label>':'')+
+   '<button id="centerPose"'+disabled+'>居中</button></div></div>'
+ }
+ function sync(p,value){
+  const id=prefix(p.lane);
+  if(!$(id+'-rot'))return;
+  for(const k of Object.keys(p.lane==='ov'?Geometry.pipLimits:Geometry.limits)){
+   const v=value[k]??0,range=$(id+'-'+k),num=$(id+'Value-'+k);
+   if(range){range.value=v;rangePaint(range)}
+   if(document.activeElement!==num)num.value=v
+  }
+  if($('titleColor'))$('titleColor').value=value.color||'#fcfaf7';
+  on($('flipX'),value.flipX);on($('flipY'),value.flipY)
+ }
+ function bind(p){
+  const lane=p.lane,id=prefix(lane),value=Geometry.pose(p.source,lane);
+  const apply=patch=>commit(p,{...value,...patch});
+  click(id+'Reset',()=>commit(p,null));
+  click('rotate90',()=>apply({rot:Geometry.angle((value.rot||0)+90)}));
+  for(const k of ['flipX','flipY'])click(k,()=>apply({[k]:!value[k]}));
+  click('centerPose',()=>apply(lane==='ov'?{x:50,y:50}:{x:0,y:0}));
+  if(lane==='v')for(const [button,cover] of [['aspectFit',false],['aspectFill',true]])
+   click(button,()=>apply({x:0,y:0,scale:Geometry.framing(pool[p.source.asset],value.rot,cover)}));
+  if($('titleColor'))$('titleColor').onchange=e=>apply({color:e.target.value});
+  click('copyPose',()=>{
+   clipboard={lane,value};
+   $('pastePose').disabled=false;
+   tell('已复制'+name[lane]+'变换，可粘贴到同类片段')
+  });
+  $('pastePose').disabled=!!(doc.lock[lane]||proposal||clipboard?.lane!==lane);
+  click('pastePose',()=>{if(clipboard?.lane===lane)commit(p,{...clipboard.value})});
+  sync(p,value);
+  for(const k of Object.keys(lane==='ov'?Geometry.pipLimits:Geometry.limits)){
+   const range=$(id+'-'+k),num=$(id+'Value-'+k);
+   const reset=()=>{num.value=value[k]??0;sync(p,value);paint()};
+   function preview(input){
+    if(!Number.isFinite(input.valueAsNumber)||!input.validity.valid)return;
+    const next={...value,[k]:input.valueAsNumber};
+    if(blocked(lane))return;
+    stop();sync(p,next);
+    const project=update(doc,p,next);
+    paint(project);canvasUI.preview(project,p,next)
+   }
+   for(const input of [range,num].filter(Boolean)){
+    input.onfocus=()=>stop();
+    input.oninput=()=>preview(input);
+    input.onchange=()=>{
+     if(!input.validity.valid||!Number.isFinite(input.valueAsNumber)){reset();return tell('请输入 '+num.min+' 到 '+num.max+' 之间的数值')}
+     if(!apply({[k]:input.valueAsNumber}))reset()
+    };
+    input.onkeydown=e=>{
+     if(e.key==='Escape'){e.preventDefault();e.stopPropagation();reset();input.blur()}
+     if(e.key==='Enter')input.blur()
+    }
+   }
+  }
+ }
+ return {box,update,commit,block,bind,sync,key}
+})();
+
+</script>
+<script>
+// One gesture owns one draft. Preview guides are DOM elements, never part of a frame.
+function createCanvasUI(){
+ const outline=$('selectionBox'),monitor=$('monitor');
+ let shown=false,drag,pan,offset={x:0,y:0};
+ const native=()=>$('stageZoom').value==='native';
+ function position(){
+  const screen=$('screen'),one=native();
+  if(!one)offset={x:0,y:0};
+  for(const [k,d] of [['x','clientWidth'],['y','clientHeight']]){
+   const gap=Math.max(0,(screen[d]-monitor[d])/2);
+   offset[k]=Math.max(-gap,Math.min(offset[k],gap))
+  }
+  monitor.classList.toggle('native',one);
+  screen.style.transform=one?'translate('+offset.x+'px,'+offset.y+'px)':'';
+  monitor.title=one?'原尺寸 · 拖动查看细节，选择「适应」返回':''
+ }
+ function available(){
+  return !native()&&!raw&&mode!=='compare'&&!playing&&!proposal&&panel==='controls'&&!toolPanel.pending&&$('shade').hidden
+ }
+ function active(){
+  const ref=trackUI.selection;
+  if(!ref||ref.lane==='fx')return EditModel.item(doc,{lane:'v',id:picture().c.id});
+  if(!['ov','t'].includes(ref.lane))return;
+  const p=Tracks.active(doc,ref.lane,f);
+  if(p?.id===ref.id)return p
+ }
+ function fitWidth(w,h){
+  if(native())return 1920/devicePixelRatio;
+  const max=Math.min(w,h*16/9),zoom=Number($('stageZoom').value);
+  if(zoom)return max*zoom/100;
+  const p=shown&&active();
+  if(!p||doc.hide[p.lane]||raw||mode==='compare'||panel!=='controls')return max;
+  const b=Placement.box(doc,p,f),corners=Geometry.corners(b);
+  const x=Math.max(960,...corners.map(pt=>Math.abs(pt.x)));
+  const y=Math.max(540,...corners.map(pt=>Math.abs(pt.y)));
+  return Math.max(max*.07,Math.min(max,(w-20)*960/x,(h-20)*960/y))
+ }
+ function show(value){
+  if(value&&!shown&&$('stageZoom').value==='100')$('stageZoom').value='0';
+  if(!value&&$('stageZoom').value==='0')$('stageZoom').value='100';
+  shown=value;on($('showBox'),shown);$('showBox').setAttribute('aria-pressed',String(shown));
+  if(!drag)fit()
+ }
+ function display(p,b){
+  const k=canvas.getBoundingClientRect().width/1920;
+  outline.hidden=false;
+  outline.dataset.lane=p.lane;
+  outline.classList.toggle('locked',!!doc.lock[p.lane]);
+  outline.style.width=b.w*k+'px';outline.style.height=b.h*k+'px';
+  outline.style.left='calc(50% + '+b.x*k+'px)';
+  outline.style.top='calc(50% + '+b.y*k+'px)';
+  outline.style.transform='translate(-50%,-50%) rotate('+b.rot+'deg)';
+  const rot=Geometry.point({...b,flipY:false},0,-b.h/2-24/k);
+  outline.classList.toggle('inside',Math.abs(rot.y*k)>monitor.clientHeight/2-10||Math.abs(rot.x*k)>monitor.clientWidth/2-10)
+ }
+ function refresh(){
+  if(drag)return;
+  outline.hidden=true;
+  if(!shown||!available())return;
+  const p=active();
+  if(p&&!doc.hide[p.lane])display(p,Placement.box(doc,p,f))
+ }
+ function preview(project,p,value){
+  if(!shown||!available()||doc.hide[p.lane])return;
+  const source={...p.source,[Placement.key(p.lane)]:value};
+  display(p,Placement.box(project,{...p,source},f))
+ }
+ function hit(point){
+  for(const lane of ['t','ov','v']){
+   if(doc.hide[lane])continue;
+   const p=lane==='v'?EditModel.item(doc,{lane,id:picture().c.id}):Tracks.active(doc,lane,f);
+   if(p&&Geometry.contains(Placement.box(doc,p,f),point))return p
+  }
+ }
+ function begin(e){
+  if(native()&&e.button===0&&e.target===canvas){
+   e.preventDefault();pan={id:e.pointerId,x:e.clientX-offset.x,y:e.clientY-offset.y};
+   monitor.setPointerCapture(e.pointerId);return
+  }
+  if(e.button!==0||drag||blocked()||!available())return;
+  const handle=e.target.dataset.grab;
+  if(!handle&&e.target!==canvas)return;
+  const r=canvas.getBoundingClientRect(),k=1920/r.width;
+  const point={x:(e.clientX-r.left-r.width/2)*k,y:(e.clientY-r.top-r.height/2)*k};
+  const p=handle?active():hit(point);
+  if(!p)return;
+  if(doc.lock[p.lane])return tell(Tracks.labels[p.lane]+'轨已锁定');
+  e.preventDefault();stop();
+  trackUI.select(p.lane==='v'?null:p);
+  inspect();buttons();
+  const b=Placement.box(doc,p,f);
+  drag={wasShown:shown,zoom:$('stageZoom').value,id:e.pointerId,x:e.clientX,y:e.clientY,k,p,b,handle,point,old:Geometry.pose(p.source,p.lane)};
+  show(true);display(p,b);
+  monitor.setPointerCapture(e.pointerId);
+  monitor.classList.add('placing')
+ }
+ function move(e){
+  if(pan?.id===e.pointerId){offset={x:e.clientX-pan.x,y:e.clientY-pan.y};position();return}
+  if(!drag||drag.id!==e.pointerId)return;
+  const {p,b,point,k,old,handle}=drag;
+  const dx=(e.clientX-drag.x)*k,dy=(e.clientY-drag.y)*k;
+  if(!drag.changed&&Math.hypot(dx,dy)<k)return;
+  drag.changed=true;
+  const next={...old},overlay=p.lane==='ov',spec=overlay?Geometry.pipLimits:Geometry.limits;
+  const setValue=(key,value)=>next[key]=Geometry.clamp(Geometry.round(value),spec[key]);
+  if(handle){
+   const x=point.x-b.x,y=point.y-b.y;
+   if(handle==='rotate'){
+    let a=(old.rot||0)+(Math.atan2(y+dy,x+dx)-Math.atan2(y,x))*180/Math.PI;
+    if(e.shiftKey)a=15*Math.round(a/15);
+    next.rot=Geometry.angle(a)
+   }else{
+    const key=overlay?'size':'scale';
+    const ratio=1+(x*dx+y*dy)/Math.max(1,x*x+y*y);
+    setValue(key,old[key]*ratio);
+    if(overlay){
+     for(const [axis,dim,base] of [['x','w',1920],['y','h',1080]]){
+      const size=b[dim]*next.size/old.size;
+      if(base-size>1)setValue(axis,50+b[axis]*100/(base-size))
+     }
+    }
+   }
+  }else{
+   for(const [axis,delta,dim,base] of [['x',dx,'w',1920],['y',dy,'h',1080]]){
+    const snapHere=!e.altKey&&Math.abs(b[axis]+delta)<k*5;
+    const change=snapHere?-b[axis]:delta;
+    toggle(axis==='x'?'alignX':'alignY',snapHere);
+    if(overlay&&base-b[dim]<1)continue;
+    setValue(axis,old[axis]+(overlay?change*100/(base-b[dim]):change))
+   }
+  }
+  drag.next=next;
+  const project=Placement.update(doc,p,next);
+  Placement.sync(p,next);preview(project,p,next);paint(project)
+ }
+ function end(e){
+  if(pan?.id===e.pointerId){pan=null;return}
+  if(!drag||e.pointerId!==drag.id)return;
+  move(e);
+  const {p,next}=drag;
+  release();
+  if(!next||!Placement.commit(p,next))fit()
+ }
+ function release(){
+  const {id}=drag;drag=null;
+  if(monitor.hasPointerCapture(id))monitor.releasePointerCapture(id);
+  monitor.classList.remove('placing');
+  toggle('alignX',false);toggle('alignY',false)
+ }
+ function cancel(){
+  pan=null;
+  if(!drag)return;
+  const {p,old,wasShown,zoom}=drag;
+  release();Placement.sync(p,old);show(wasShown);$('stageZoom').value=zoom;paint();fit()
+ }
+ monitor.addEventListener('pointerdown',begin);
+ monitor.addEventListener('pointermove',move);
+ monitor.addEventListener('pointerup',end);
+ monitor.addEventListener('lostpointercapture',e=>{if(drag?.id===e.pointerId||pan?.id===e.pointerId)cancel()});
+ monitor.addEventListener('pointercancel',cancel);
+ window.addEventListener('blur',cancel);
+ click('showBox',()=>{
+  if(toolPanel.pending||proposal)return tell('请先处理预览或提案');
+  if(native())$('stageZoom').value='0';
+  else if(shown&&available()&&active())return show(false);
+  stop();panel='controls';mode='edit';raw=false;
+  if(!active())trackUI.select(null);
+  inspect();buttons();paint();show(true)
+ });
+ $('stageZoom').onchange=e=>{
+  e.target.blur();
+  if(native()){show(false);tell('原尺寸预览 · 拖动查看细节，选「适应」返回')}
+  if(e.target.value==='0'&&!shown)$('showBox').click();
+  fit()
+ };
+ return {position,fitWidth,refresh,preview,show,cancel,get dragging(){return !!drag},get shown(){return shown}}
+}
+
+</script>
+<script>
 // Inspector. Each change starts from the same document used by the renderer.
 const field=k=>'<div class="field">'+(k==='x'||k==='y'?k.toUpperCase():'')+'<input id="num'+k+'" type="number" step="0.1" aria-label="'+PARAMS[k][0]+'" min="'+PARAMS[k][1]+'" max="'+PARAMS[k][2]+'">'+(k==='x'||k==='y'?'':PARAMS[k][4])+'</div>';
 const diamond=k=>'<button class="key" data-key="'+k+'" title="切换'+(k==='x'?'位置':PARAMS[k][0])+'关键帧">'+ico('Diamond')+'</button>';
 function transformBlock(){
  let param=k=>'<div class="param"><label>'+PARAMS[k][0]+'</label><input type="range" class="fill" min="'+PARAMS[k][1]+'" max="'+PARAMS[k][2]+'" step=".1" id="sl'+k+'" aria-label="'+PARAMS[k][0]+'">'+field(k)+diamond(k)+'</div>';
- return '<div class="block"><div class="row bt"><h3>变换</h3><button id="reset" title="重设变换">'+ico('RotateCcw')+'</button></div><div class="param"><label>位置</label><div class="kv">'+field('x')+field('y')+'</div>'+diamond('x')+'</div>'+param('scale')+param('rot')+param('opacity')+'</div>'
+ return '<div class="block"><div class="row bt"><h3>运镜关键帧</h3><button id="reset" title="清除这段运镜的关键帧">'+ico('RotateCcw')+'</button></div><div class="param"><label>位置</label><div class="kv">'+field('x')+field('y')+'</div>'+diamond('x')+'</div>'+param('scale')+param('rot')+param('opacity')+'</div>'
 }
 function curveBlock(){
  return '<div class="block curve"><div class="row bt"><h3>关键帧曲线</h3><select id="prop" aria-label="曲线属性">'+Object.entries(PARAMS).map(([k,v])=>'<option value="'+k+'" '+(prop===k?'selected':'')+'>'+v[0]+'</option>').join('')+'</select></div><div class="graph"><svg id="graph" xmlns="http://www.w3.org/2000/svg"></svg></div><div class="row curvefoot"><div class="row"><button id="smooth" title="平滑插值">平滑</button><button id="linear" title="线性插值">线性</button></div><div class="row"><button id="pk" title="上一个关键帧">'+ico('ChevronLeft')+'</button><button id="kg" title="添加或删除当前关键帧">'+ico('Diamond')+'</button><button id="nk" title="下一个关键帧">'+ico('ChevronRight')+'</button></div></div></div>'
@@ -4124,16 +4627,22 @@ function inspect(){
   }
   return
  }
+ const part=Tracks.find(doc,trackUI.selection);
+ if(part?.lane==='t'&&mode!=='motion'){
+  body.innerHTML='<div class="row who">'+ico('Type')+'<b>'+esc(part.source.title)+'</b><span class="dim">'+tc(part.d)+'</span></div>'+Placement.block(part);
+  Placement.bind(part);return
+ }
  const media=selectedMedia();
  if(media&&Tracks.isMedia(media.lane)){
   const a=pool[media.source.asset];
   const badge=Tracks.isAudio(media.lane)?ico('Music2'):'<img class="mini-img" src="'+esc(a.src)+'">';
-  body.innerHTML='<div class="row who">'+badge+'<b>'+Tracks.labels[media.lane]+' · '+esc(a.name)+'</b><span class="dim">'+tc(media.d)+'</span></div>'+trimBlock(media)+(media.lane==='ov'?overlayBlock(media):'')+soundBlock(media);
-  bindTrim(media);bindSound(media);if(media.lane==='ov')bindOverlay(media);return
+  body.innerHTML='<div class="row who">'+badge+'<b>'+Tracks.labels[media.lane]+' · '+esc(a.name)+'</b><span class="dim">'+tc(media.d)+'</span></div>'+(media.lane==='ov'?Placement.block(media):'')+trimBlock(media)+soundBlock(media);
+  bindTrim(media);bindSound(media);if(media.lane==='ov')Placement.bind(media);return
  }
  const showTrim=media&&(!trackUI.selection||Tracks.isMedia(trackUI.selection.lane))&&mode!=='motion';
- body.innerHTML=who+(showTrim?trimBlock(media)+soundBlock(media):'')+(mode==='motion'?curveBlock()+transformBlock():transformBlock()+curveBlock())+(proposal?'<div class="block explain">预览提案中。请先到 AI 助手应用或放弃。</div>':'');
- if(showTrim){bindTrim(media);bindSound(media)}
+ const mainHeader=showTrim?'<div class="row who"><img class="mini-img" src="'+esc(pool[media.source.asset].src)+'"><b>'+esc(pool[media.source.asset].name)+'</b><span class="dim">'+tc(media.d)+'</span></div>':who;
+ body.innerHTML=mainHeader+(showTrim?Placement.block(media)+trimBlock(media)+soundBlock(media):'')+(mode==='motion'?curveBlock()+transformBlock():transformBlock()+curveBlock())+(proposal?'<div class="block explain">预览提案中。请先到 AI 助手应用或放弃。</div>':'');
+ if(showTrim){Placement.bind(media);bindTrim(media);bindSound(media)}
  $('prop').onchange=e=>{prop=e.target.value;point=null;graph();syncParams();timeline()};
  click('reset',()=>mutate(()=>{sel().keys={};sel().fx='';sel().ease='smooth'},'fx'));
  for(let k of Object.keys(PARAMS)){
@@ -4253,7 +4762,7 @@ function closeDlg(){
  closeMediaPreview();
  if(movieJob){movieJob.abort();return}
  toggle('shade',false);
- main.inert=false
+ main.inert=false;canvasUI.refresh()
 }
 function download(url,name){
  let a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();closeDlg()
@@ -4268,7 +4777,7 @@ function exportDoc(){
  }catch(error){tell(error.message)}
 }
 function newDoc(newProject,assets,frame){
- toolPanel.reset();keySelection=null;
+ toolPanel.reset();keySelection=null;canvasUI.show(false);$('stageZoom').value=100;
  stop();draft=true;thumbnails.clear();pool=pool.slice(0,8).concat(assets);doc=newProject;
  trackUI.selection=null;
  edits.clear();f=clamp(frame,0,span(doc)-1);proposal=null;point=null;mode='edit';zoom=1;$('zoom').value=100;
@@ -4345,13 +4854,13 @@ const set=(id,v)=>$(id).textContent=v;
 let doc=seed(),f=270,mode='edit',prop='scale',tab='media',panel='controls',playing=false,loop=false,bpm=true,snap=true,zoom=1,raw=false,wipe=.5,proposal=null,draft=true;
 const edits=createHistory();
 let pool=[],notice,point=null,seqStart=0,seqEnd=0,ts=0,base=0,drag=null;
-const main=$('app'), canvas=$('canvas'),g=canvas.getContext('2d');
+const main=$('app'), canvas=$('canvas'),g=canvas.getContext('2d',{alpha:false});
 const picture=()=>locate(doc,f);
 const current=()=>motionAt(doc,f),sel=()=>current().c;
 const motionSources=()=>doc.clips.concat((doc.parts||[]).filter(p=>p.lane==='fx'));
 const motionSource=id=>motionSources().find(c=>c.id===id);
 const assetFor=c=>c.asset??locate(doc,Tracks.find(doc,{lane:'fx',id:c.id}).start).c.asset;
-const trackUI=createTrackUI(),trimUI=createTrimUI(),pipUI=createPipUI();
+const trackUI=createTrackUI(),trimUI=createTrimUI(),canvasUI=createCanvasUI();
 const editorKeys={' ':'play',arrowleft:'back',arrowright:'next',s:'split',delete:'cutDelete',l:'loop',m:'mute',d:'mark',n:'snap',b:'markers',f:'expand',o:'original',k:'addKey',v:'cursor'};
 let keySelection=null, previewClip=null,previewProject=null;
 const live=c=>previewClip?.id===c.id?previewClip:draft?patched(c,proposal):c;
@@ -4359,7 +4868,7 @@ const toolPanel=createToolPanel({
  editorKeys,
  remount(){stop();inspect();$('inspector').scrollTop=0},
  read:()=>({doc:sel().lane==='fx'?{...doc,clips:motionSources()}:doc,...current(),selection:keySelection}),
- hasMedia:()=>doc.schema==='rift-ui/0.5'||pool.length>8,
+ hasMedia:()=>Layers.modern(doc)||pool.length>8,
  subject:()=>({...picture(),doc,frame:f}),
  name:i=>pool[i].name,
  layerPreview(project){
@@ -4397,7 +4906,7 @@ loadExamples();
 const rangePaint=el=>el.style.setProperty('--pct',100*(el.value-el.min)/(el.max-el.min)+'%');
 const volume=()=>doc.mute?0:Number($('gain').value)/100;
 function blocked(...lanes){
- if(trackUI.dragging||trimUI.dragging||pipUI.dragging)return true;
+ if(trackUI.dragging||trimUI.dragging||canvasUI.dragging)return true;
  if(toolPanel.dragging){tell('请先松手或按 Esc 取消拖动');return true}
  if(proposal){tell('请先应用或放弃 AI 提案');return true}
  if(lanes.some(l=>doc.lock[l])){tell('相关轨道已锁定');return true}return false
@@ -4445,7 +4954,7 @@ function buttons(){
 }
 function fit(){
  const w=$('monitor').clientWidth-(innerWidth<=880?12:28),h=$('monitor').clientHeight;
- const size=Math.min(w,h*16/9);$('screen').style.width=Math.max(0,size)+'px';$('screen').style.height=Math.max(0,size*9/16)+'px'
+ const size=canvasUI.fitWidth(w,h);$('screen').style.width=Math.max(0,size)+'px';$('screen').style.height=Math.max(0,size*9/16)+'px';canvasUI.position();canvasUI.refresh()
 }
 const previewFrames=createPreviewQueue(error=>{
  stop();set('frameError','无法读取视频帧 · '+error.message);toggle('frameError',true)
@@ -4455,7 +4964,8 @@ function paint(project=previewProject||doc,frame=f){
  previewFrames.request(sources,decoded=>{
   toggle('frameError',false);
   paintResolved(project,frame,decoded);
-  canvas.dataset.frame=frame
+  canvas.dataset.frame=frame;
+  if(project===doc&&frame===f)canvasUI.refresh()
  },playing)
 }
 function paintResolved(project,frame,decoded){
@@ -4508,14 +5018,14 @@ $('jumpFrame').onchange=e=>{
  e.target.value=f
 };
 let animFrame;
-function stop(){playing=false;cancelAnimationFrame(animFrame);Music.stop();icon('play','Play')}
+function stop(){playing=false;cancelAnimationFrame(animFrame);Music.stop();icon('play','Play');canvasUI.refresh()}
 function play(scope){
  if(playing){stop();return}
  if(span(doc)-1===f&&!loop&&!scope&&!toolPanel.pending)go(0);
  const p=scope||toolPanel.pending?current():loop?picture():null;
  seqStart=p?p.start:0;seqEnd=p?p.start+p.c.d:span(doc);
  if(scope)go(seqStart);
- playing=true;icon('play','Pause');base=f;if(!Music.play(f,volume(),doc,pool,seqEnd))tell('当前无法播放声音，请检查浏览器音频权限');ts=performance.now();animFrame=requestAnimationFrame(animate)
+ playing=true;canvasUI.refresh();icon('play','Pause');base=f;if(!Music.play(f,volume(),doc,pool,seqEnd))tell('当前无法播放声音，请检查浏览器音频权限');ts=performance.now();animFrame=requestAnimationFrame(animate)
 }
 function animate(t){
  if(!playing)return;const seconds=Music.elapsed()??Math.max(0,t-ts)/1000;
@@ -4556,7 +5066,7 @@ function markFrame(){
  if(mark&&doc.flashes?.some(e=>e.markId===doc.marks[mark.id]?.uid)&&blocked('v','fx'))return;
  checkpoint();
  if(mark)Layers.removeMark(doc,mark.id);
- else if(doc.schema==='rift-ui/0.5'){
+ else if(Layers.modern(doc)){
   const uid=Layers.markerId(doc);
   doc.marks.push({uid,start:f,bind:null})
  }else doc.marks.push(f);
@@ -4589,7 +5099,7 @@ all('#insTabs button').forEach(el=>el.onclick=()=>{
  if(panel==='tools'&&el.dataset.panel===panel)return;
  panel=el.dataset.panel;
  if(panel==='tools'){stop();raw=false;paint()}
- $('inspector').scrollTop=0;buttons();inspect()
+ $('inspector').scrollTop=0;buttons();inspect();fit()
 });
 all('#modes button').forEach(el=>el.onclick=()=>chooseMode(el.dataset.mode));
 all('#mob button').forEach(el=>el.onclick=()=>dock(el.dataset.dock));
@@ -4615,7 +5125,7 @@ $('prompt').onsubmit=e=>{e.preventDefault();const q=$('ask').value.trim();$('ask
  if(!q){panel='agent';buttons();inspect();dock('agent')}else propose(q)
 };
 document.onkeydown=e=>{
- if(pipUI.dragging){e.preventDefault();if(e.key==='Escape')pipUI.cancel();return}
+ if(canvasUI.dragging){e.preventDefault();if(e.key==='Escape')canvasUI.cancel();return}
  if(trimUI.dragging){e.preventDefault();if(e.key==='Escape')trimUI.cancel();return}
  if(trackUI.dragging){e.preventDefault();if(e.key==='Escape')trackUI.cancel();return}
  if(toolPanel.dragging){
@@ -4627,6 +5137,7 @@ document.onkeydown=e=>{
   if(!$('shade').hidden){closeDlg();return}
   if(toolPanel.pending){toolPanel.discard();return}
   if(trackUI.selection){trackUI.select(null);return}
+  if(canvasUI.shown){canvasUI.show(false);return}
   if(main.classList.contains('focus'))$('expand').click();dock('main');return
  }
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){
@@ -4647,10 +5158,10 @@ document.onkeydown=e=>{
  const id=editorKeys[e.key.toLowerCase()];
  if(id){e.preventDefault();$(id).click()}
 };
-window.onresize=()=>{pipUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
+window.onresize=()=>{canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
 window.addEventListener('blur',trackUI.cancel);
 window.addEventListener('blur',toolPanel.cancel);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){pipUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();stop()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();stop()}});
 render();
 
 </script>

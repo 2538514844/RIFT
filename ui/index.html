@@ -33,15 +33,23 @@
 </aside>
 <section class="stage panel">
   <div class="stripe row">
-    <div class="row"><strong id="viewName">预览</strong><span class="dim" id="viewType">16:9</span><label class="frame-number">帧<input id="jumpFrame" type="number" min="0" step="1" aria-label="跳转到工程帧" title="输入工程帧号，按回车跳转"></label></div>
-    <div class="row"><button id="original" title="开关原片预览（O）"><i data-i="ScanEye"></i>原片</button><i class="sep"></i>
+    <div class="row"><strong id="viewName">预览</strong><span class="dim" id="viewType">1080p</span><label class="frame-number">帧<input id="jumpFrame" type="number" min="0" step="1" aria-label="跳转到工程帧" title="输入工程帧号，按回车跳转"></label></div>
+    <div class="row"><select id="stageZoom" aria-label="预览缩放" title="仅缩放预览，不影响导出"><option value="native">1:1</option><option selected value="100">适应</option><option value="0">选框</option><option value="75">75%</option><option value="50">50%</option><option value="25">25%</option><option value="10">10%</option></select>
+    <button id="showBox" aria-label="变换框" aria-pressed="false" title="显示变换框，拖角缩放，拖圆柄旋转"><i data-i="Scaling"></i><span>变换</span></button>
+    <button id="original" title="开关原片预览（O）"><i data-i="ScanEye"></i>原片</button><i class="sep"></i>
     <button id="safe" data-i="Scan" title="安全框"></button><button id="expand" data-i="Maximize2" title="专注预览（F）"></button></div>
   </div>
-  <div id="monitor"><div id="screen"><canvas id="canvas" width="1280" height="720" aria-label="画面预览"></canvas>
+  <div id="monitor"><div id="screen"><canvas id="canvas" width="1920" height="1080" aria-label="画面预览"></canvas>
     <div id="guides" hidden></div><div class="flag" id="leftTag" hidden>原片</div><div class="flag" id="rightTag" hidden>当前</div>
     <div id="wipe" hidden><b>‹ ›</b></div>
     <div id="frameError" hidden></div><div id="nosrc" hidden>画面轨已隐藏</div>
-  </div></div>
+  </div>
+    <div id="selectionBox" hidden aria-label="变换框">
+      <i data-grab="nw"></i><i data-grab="ne"></i><i data-grab="se"></i><i data-grab="sw"></i>
+      <i data-grab="rotate" title="旋转 · 按住 Shift 每次 15°"></i><i class="pivot"></i>
+    </div>
+    <div id="alignX" hidden></div><div id="alignY" hidden></div>
+  </div>
   <div class="row transport"><div class="counter"><b id="now"></b><span> / </span><span id="total"></span></div>
     <div class="row playgroup"><button id="loop" data-i="Repeat" title="选段循环（L）"></button><button id="back" data-i="StepBack" title="上一帧（←）"></button>
     <button data-i="Play" title="播放 / 暂停（空格）" id="play"></button><button id="next" title="下一帧（→）" data-i="StepForward"></button><button data-i="DiamondPlus" id="addKey" title="在当前帧添加关键帧（K）"></button></div>
@@ -85,12 +93,13 @@
   </div>
   <div id="arrange"><div id="lanes"></div><div id="viewport"><div id="tracks"></div></div></div>
 </section>
-<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.7</span></span></footer>
+<footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.5.8</span></span></footer>
 <nav class="mobile" id="mob"><button data-dock="left"><i data-i="Film"></i>素材</button><button data-dock="main" class="active"><i data-i="Layers3"></i>剪辑</button><button data-dock="right"><i data-i="SlidersHorizontal"></i>属性</button><button data-dock="agent"><i data-i="Sparkles"></i>AI</button></nav>
 </main>
 <div id="partTip" hidden></div>
 <div id="shade" hidden><div id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle"></div></div><div id="toast" role="status" hidden></div>
 <script src="src/icons.js"></script>
+<script src="src/geometry.js"></script>
 <script src="src/layers.js"></script>
 <script src="src/tracks.js"></script>
 <script src="src/model.js"></script>
@@ -112,6 +121,7 @@
 <script src="src/layers-ui.js"></script>
 <script src="src/render.js"></script>
 <script src="src/blob-store.js"></script>
+<script src="src/lossless-mov.js"></script>
 <script src="src/export.js"></script>
 <script src="src/export-ui.js"></script>
 <script src="src/track-ui.js"></script>
@@ -120,6 +130,8 @@
 <script src="src/trim-ui.js"></script>
 <script src="src/library-ui.js"></script>
 <script src="src/timeline-ui.js"></script>
+<script src="src/placement-ui.js"></script>
+<script src="src/canvas-ui.js"></script>
 <script src="src/inspector-ui.js"></script>
 <script src="src/project-ui.js"></script>
 <script src="src/editor.js"></script>

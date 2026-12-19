@@ -23,7 +23,7 @@ test('外部拖入素材保留时间轴，输入框中保存打包工程，误�
  assert.deepEqual(await evaluate(()=>[f,doc.clips.length,pool.length,pool[8].kind]),[124,1,10,'video'])
 });
 
-test('横竖素材拼接 · 4K 与竖屏预览按比例缩小，导出从原尺寸取帧',async t=>{
+test('横竖素材拼接 · 4K 与竖屏预览和导出从原尺寸取帧，单独测试可选缩略读取器',async t=>{
  const {page,el,evaluate,click,add,jump}=await editor(t);
  const clips=[['wide.mp4',3840,2160],['tall.mp4',1080,1920]];
  for(const [name,w,h] of clips){
@@ -34,6 +34,16 @@ test('横竖素材拼接 · 4K 与竖屏预览按比例缩小，导出从原尺�
  await click('[data-asset="8"] .asset-info');await click('#startAsset');
  await click('[data-asset="9"] .asset-info');await click('#appendAsset');
  await jump(23);
+ const full=await evaluate(async()=>{
+  const results=[];
+  for(const n of [11,23]){
+   const sources=videoSources(doc,n,pool);
+   previewFrames.request(sources,frames=>results.push([frames.main.width,frames.main.height]),false);
+   await previewFrames.ready()
+  }
+  return results
+ });
+ assert.deepEqual(full,[[3840,2160],[1080,1920]]);
  const sizes=await evaluate(async()=>{
   const sizes=[];
   for(const preview of [true,false]){

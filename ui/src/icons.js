@@ -1,4 +1,8 @@
 const glyphs = {
+ "FlipX": '<path d="M12 2v3m0 4v6m0 4v3M8 5 2 19h6ZM16 5l6 14h-6Z"/>',
+ "FlipY": '<path d="M2 12h3m4 0h6m4 0h3M5 8l14-6v6ZM5 16l14 6v-6Z"/>',
+ "Rotate90": '<path d="M21 5v6h-6m6 0a9 9 0 1 0-3 8"/><path d="M12 7v5l-3 2"/>',
+ "Paste": '<path d="M8 4H5v17h14V4h-3M8 3h8v4H8zM9 12h6m-6 4h6"/>',
  "FolderOpen": "<path d=\"m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2\"/>",
  "ChevronDown": "<path d=\"m6 9 6 6 6-6\"/>",
  "Undo2": "<path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\"/>",

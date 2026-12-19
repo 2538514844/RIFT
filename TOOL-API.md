@@ -47,6 +47,11 @@ console.log(draft.start,draft.effect.d); // 285 4
 - `Tracks.visible(start, d, total)` 返回画面范围内的起点、时长和要跳过的源帧数。例如 `Tracks.visible(-10, 90, 50)` 返回 `{start:0, d:50, skip:10}`。画面外的配乐保留在工程中，至少有 3 帧需要在范围内。
 - `Tracks.mirrors(clip, part)` 检查音乐片段与主画面是否绑定、来源相同、起点对齐、源入点和时长相同。满足这些条件时随主画面剪切。以上接口供宿主调用，不增加声明式工具权限。
 
+### 0.5.8 整段构图与输出画质
+
+- 写入构图时工程使用 `rift-ui/0.5.8`，旧版工程继续读取。主画面 `pose` 与标题 `titlePose` 的 x、y 为相对画布中心的像素，scale 为 1 到 500 的百分数。标题可含六位 color。叠画沿用 box。三者都支持 rot（−180° 至 180°）、flipX、flipY、opacity。参数范围和反变换以 geometry.js 为准。构图与运镜分别保存。
+- Movie.encode 接受 quality。high 为默认，standard 为标准，lossless 仅对应 mov。无损指合成后 RGB 像素，声音以 48 kHz、16 位 PCM 保存。1:1 和选框只供宿主显示，不开放文件写入权限。
+
 ## 工具定义
 
 `.rift-tool.json` 是 UTF-8 JSON。每个文件最多 64 KB，只声明一个动作。宿主根据参数顺序生成滑杆、数值框和开关。下面是一个可直接导入的例子。

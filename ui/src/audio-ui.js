@@ -40,7 +40,7 @@ function bindAudioControls(){
    if(blocked()||toolPanel.pending){master.value=doc.master??54;return}
    checkpoint();changing=true
   }
-  doc.schema='rift-ui/0.5';doc.master=+master.value;
+  doc.schema=Layers.mediaSchema(doc);doc.master=+master.value;
   rangePaint(master);Music.level(volume())
  };
  master.onchange=()=>{changing=false;master.blur()};
@@ -59,7 +59,7 @@ function bindAudioControls(){
    if(!reset&&(!Number.isInteger(value)||value<30||value>300))return tell('请输入 30 到 300 的整数');
    if(doc.lock.a&&lock)return tell('请先取消锁定');
    mutate(()=>{
-    doc.schema='rift-ui/0.5';doc.lock.a=lock;
+    doc.schema=Layers.mediaSchema(doc);doc.lock.a=lock;
     if(practice!== (doc.practice!==false))doc.practice=practice;
     if(reset)delete doc.tempo;
     else doc.tempo={bpm:value,start:$('bpmHere').checked?f:doc.tempo?.start||0}

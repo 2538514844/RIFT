@@ -3,7 +3,7 @@ const field=k=>'<div class="field">'+(k==='x'||k==='y'?k.toUpperCase():'')+'<inp
 const diamond=k=>'<button class="key" data-key="'+k+'" title="切换'+(k==='x'?'位置':PARAMS[k][0])+'关键帧">'+ico('Diamond')+'</button>';
 function transformBlock(){
  let param=k=>'<div class="param"><label>'+PARAMS[k][0]+'</label><input type="range" class="fill" min="'+PARAMS[k][1]+'" max="'+PARAMS[k][2]+'" step=".1" id="sl'+k+'" aria-label="'+PARAMS[k][0]+'">'+field(k)+diamond(k)+'</div>';
- return '<div class="block"><div class="row bt"><h3>变换</h3><button id="reset" title="重设变换">'+ico('RotateCcw')+'</button></div><div class="param"><label>位置</label><div class="kv">'+field('x')+field('y')+'</div>'+diamond('x')+'</div>'+param('scale')+param('rot')+param('opacity')+'</div>'
+ return '<div class="block"><div class="row bt"><h3>运镜关键帧</h3><button id="reset" title="清除这段运镜的关键帧">'+ico('RotateCcw')+'</button></div><div class="param"><label>位置</label><div class="kv">'+field('x')+field('y')+'</div>'+diamond('x')+'</div>'+param('scale')+param('rot')+param('opacity')+'</div>'
 }
 function curveBlock(){
  return '<div class="block curve"><div class="row bt"><h3>关键帧曲线</h3><select id="prop" aria-label="曲线属性">'+Object.entries(PARAMS).map(([k,v])=>'<option value="'+k+'" '+(prop===k?'selected':'')+'>'+v[0]+'</option>').join('')+'</select></div><div class="graph"><svg id="graph" xmlns="http://www.w3.org/2000/svg"></svg></div><div class="row curvefoot"><div class="row"><button id="smooth" title="平滑插值">平滑</button><button id="linear" title="线性插值">线性</button></div><div class="row"><button id="pk" title="上一个关键帧">'+ico('ChevronLeft')+'</button><button id="kg" title="添加或删除当前关键帧">'+ico('Diamond')+'</button><button id="nk" title="下一个关键帧">'+ico('ChevronRight')+'</button></div></div></div>'
@@ -44,16 +44,22 @@ function inspect(){
   }
   return
  }
+ const part=Tracks.find(doc,trackUI.selection);
+ if(part?.lane==='t'&&mode!=='motion'){
+  body.innerHTML='<div class="row who">'+ico('Type')+'<b>'+esc(part.source.title)+'</b><span class="dim">'+tc(part.d)+'</span></div>'+Placement.block(part);
+  Placement.bind(part);return
+ }
  const media=selectedMedia();
  if(media&&Tracks.isMedia(media.lane)){
   const a=pool[media.source.asset];
   const badge=Tracks.isAudio(media.lane)?ico('Music2'):'<img class="mini-img" src="'+esc(a.src)+'">';
-  body.innerHTML='<div class="row who">'+badge+'<b>'+Tracks.labels[media.lane]+' · '+esc(a.name)+'</b><span class="dim">'+tc(media.d)+'</span></div>'+trimBlock(media)+(media.lane==='ov'?overlayBlock(media):'')+soundBlock(media);
-  bindTrim(media);bindSound(media);if(media.lane==='ov')bindOverlay(media);return
+  body.innerHTML='<div class="row who">'+badge+'<b>'+Tracks.labels[media.lane]+' · '+esc(a.name)+'</b><span class="dim">'+tc(media.d)+'</span></div>'+(media.lane==='ov'?Placement.block(media):'')+trimBlock(media)+soundBlock(media);
+  bindTrim(media);bindSound(media);if(media.lane==='ov')Placement.bind(media);return
  }
  const showTrim=media&&(!trackUI.selection||Tracks.isMedia(trackUI.selection.lane))&&mode!=='motion';
- body.innerHTML=who+(showTrim?trimBlock(media)+soundBlock(media):'')+(mode==='motion'?curveBlock()+transformBlock():transformBlock()+curveBlock())+(proposal?'<div class="block explain">预览提案中。请先到 AI 助手应用或放弃。</div>':'');
- if(showTrim){bindTrim(media);bindSound(media)}
+ const mainHeader=showTrim?'<div class="row who"><img class="mini-img" src="'+esc(pool[media.source.asset].src)+'"><b>'+esc(pool[media.source.asset].name)+'</b><span class="dim">'+tc(media.d)+'</span></div>':who;
+ body.innerHTML=mainHeader+(showTrim?Placement.block(media)+trimBlock(media)+soundBlock(media):'')+(mode==='motion'?curveBlock()+transformBlock():transformBlock()+curveBlock())+(proposal?'<div class="block explain">预览提案中。请先到 AI 助手应用或放弃。</div>':'');
+ if(showTrim){Placement.bind(media);bindTrim(media);bindSound(media)}
  $('prop').onchange=e=>{prop=e.target.value;point=null;graph();syncParams();timeline()};
  click('reset',()=>mutate(()=>{sel().keys={};sel().fx='';sel().ease='smooth'},'fx'));
  for(let k of Object.keys(PARAMS)){

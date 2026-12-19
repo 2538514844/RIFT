@@ -56,6 +56,7 @@ function createTrackUI(){
   });
   all('.vid').forEach(el=>el.classList.toggle('owner',linked && +el.dataset.id===p.bind));
   if(prior&&(!p||Tracks.isMedia(prior.lane)&&!Tracks.isMedia(p.lane))&&panel==='controls')inspect();
+  canvasUI.refresh();
   if(!p)return;
   html('linkPart',ico(linked?'Unlink':'Link2')+(linked?'解绑':'绑定'));
   $('linkPart').title=linked?'解绑并保持当前时间':'绑定到播放头所在画面';
@@ -95,7 +96,7 @@ function createTrackUI(){
   mutate(()=>{
    if(p.lane==='m')Layers.removeMark(doc,p.id);
    else if(!p.embedded)doc.parts=doc.parts.filter(q=>q.id!==p.id);
-   else if(p.lane==='t')p.source.title='';
+   else if(p.lane==='t'){p.source.title='';delete p.source.titlePose}
    else {p.source.keys={};p.source.fx='';p.source.ease='smooth'}
    selected=null
   },laneOf(p));
@@ -176,7 +177,8 @@ function createTrackUI(){
   }
   go(frame);
   if(p.lane==='t'){tab='text';library()}
-  if(p.lane==='fx'||Tracks.isMedia(p.lane)){panel='controls';inspect();buttons()}
+  if(p.lane==='t'||p.lane==='fx'||Tracks.isMedia(p.lane)){panel='controls';inspect();buttons()}
+  if(['t','ov'].includes(p.lane))canvasUI.show(true)
   select(p);
  }
  function cancel(){

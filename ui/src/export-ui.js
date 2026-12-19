@@ -11,6 +11,7 @@ function openMovieDialog(){
   '<div class="row" id="movieFrames" hidden><label>起始 <input type="number" min="0" max="'+(total-1)+'" step="1" value="0" id="movieFrom"></label>'+
   '<label>结束（含） <input type="number" min="0" max="'+(total-1)+'" step="1" value="'+(total-1)+'" id="movieThrough"></label></div>'+
   '<label class="row">分辨率<select id="movieSize"><option value="1080">1920 × 1080</option><option value="720">1280 × 720</option></select></label>'+
+  '<label class="row">画质<select id="movieQuality"><option value="high">高画质</option><option value="standard">标准 · 文件较小</option><option value="lossless">无损 RGB · MOV</option></select></label>'+
   '<label class="row">'+(mix.parts.length?'声音混合':mix.practice?'练习音轨':'没有音频')+'<span class="row">'+(vol?'音量 '+Math.round(vol*100)+'%':'已静音')+
   '<input type="checkbox" id="movieAudio" '+(vol?'checked':'disabled')+'></span></label>'+
   '</fieldset><div id="movieInfo" role="status"></div>'+
@@ -18,7 +19,7 @@ function openMovieDialog(){
   '<progress id="movieBar" aria-label="导出进度" value="0" max="'+total+'"></progress></div>'+
   '<button class="accent" id="makeMovie">'+ico('Download')+'开始导出</button>'+
   '<button id="cancelMovie" hidden>取消导出</button>'+
-  '<div id="otherExports">'+entry('saveJson','FileJson','保存工程副本')+entry('png','Image','当前预览帧 · PNG  1280 × 720')+'</div>');
+  '<div id="otherExports">'+entry('saveJson','FileJson','保存工程副本')+entry('png','Image','当前预览帧 · PNG  1920 × 1080')+'</div>');
  const format=()=>$('movieOptions').querySelector('input[name="format"]:checked').value;
  const sound=()=>$('movieAudio').checked?vol:0;
  function range(){
@@ -27,7 +28,12 @@ function openMovieDialog(){
   if(mode==='clip'){const {c,start}=picture();return {start,end:start+c.d}}
   return {start:0,end:total}
  }
- function describe(){
+ function describe(e){
+  const quality=$('movieQuality');
+  if(quality.value==='lossless'){
+   if(e?.target===quality)$('movieOptions').querySelector('[value="mov"]').checked=true;
+   else if(format()!=='mov')quality.value='high'
+  }
   const {start,end}=range(),valid=Movie.validRange(start,end,total);
   toggle('movieFrames',$('movieRange').value==='custom');
   $('makeMovie').disabled=!valid;
@@ -36,7 +42,11 @@ function openMovieDialog(){
   $('movieSummary').classList.toggle('invalid',!valid);
   const info=$('movieInfo'), preset=Movie.formats[format()];
   info.classList.remove('invalid');
-  info.textContent=preset.videoName+(sound()?' + '+preset.audioName+(mix.channels===2?' 立体声':''):' · 无声')+' · 本地生成，完成后自动下载';
+  const lossless=quality.value==='lossless';
+  const soundInfo=sound()?' + '+preset.audioName+(mix.channels===2?' 立体声':''):' · 无声';
+  const rate=($('movieSize').value==='1080'?10:5)*(quality.value==='high'?3:1);
+  info.textContent=lossless?'PNG 逐帧'+soundInfo+' · 建议用 1080p 对照预览。适合后期，部分播放器不支持。文件上限 1 GiB，可分段导出。':
+   preset.videoName+soundInfo+' · 目标 '+rate+' Mbps · 有损压缩，本地生成';
   if(doc.hide.v)info.append(document.createElement('br'),'主画面轨已隐藏，请确认后导出。')
  }
  function busy(value){
@@ -63,7 +73,7 @@ function openMovieDialog(){
   busy(true);
   let blob;
   try{
-   blob=await Movie.encode(copy(doc),pool.slice(),{format:ext,height,volume:sound(),signal,progress,start,end});
+   blob=await Movie.encode(copy(doc),pool.slice(),{format:ext,height,volume:sound(),quality:$('movieQuality').value,signal,progress,start,end});
   }catch(error){
    busy(false);
    if(signal.aborted){

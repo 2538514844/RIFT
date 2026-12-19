@@ -41,7 +41,7 @@ async function importMedia(list,asMask=false){
   tab='media';$('filter').value='';
   mutate(()=>{
    pool.push(...items);
-   if(items.some(a=>a.file))doc.schema='rift-ui/0.5';
+   if(items.some(a=>a.file))doc.schema=Layers.mediaSchema(doc);
    if(asMask)doc=Layers.register(doc,pool.length-1).doc
   });
   $('library').scrollTop=$('library').dataset.view==='list'?$('library').scrollHeight:0

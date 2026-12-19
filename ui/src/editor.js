@@ -16,13 +16,13 @@ const set=(id,v)=>$(id).textContent=v;
 let doc=seed(),f=270,mode='edit',prop='scale',tab='media',panel='controls',playing=false,loop=false,bpm=true,snap=true,zoom=1,raw=false,wipe=.5,proposal=null,draft=true;
 const edits=createHistory();
 let pool=[],notice,point=null,seqStart=0,seqEnd=0,ts=0,base=0,drag=null;
-const main=$('app'), canvas=$('canvas'),g=canvas.getContext('2d');
+const main=$('app'), canvas=$('canvas'),g=canvas.getContext('2d',{alpha:false});
 const picture=()=>locate(doc,f);
 const current=()=>motionAt(doc,f),sel=()=>current().c;
 const motionSources=()=>doc.clips.concat((doc.parts||[]).filter(p=>p.lane==='fx'));
 const motionSource=id=>motionSources().find(c=>c.id===id);
 const assetFor=c=>c.asset??locate(doc,Tracks.find(doc,{lane:'fx',id:c.id}).start).c.asset;
-const trackUI=createTrackUI(),trimUI=createTrimUI(),pipUI=createPipUI();
+const trackUI=createTrackUI(),trimUI=createTrimUI(),canvasUI=createCanvasUI();
 const editorKeys={' ':'play',arrowleft:'back',arrowright:'next',s:'split',delete:'cutDelete',l:'loop',m:'mute',d:'mark',n:'snap',b:'markers',f:'expand',o:'original',k:'addKey',v:'cursor'};
 let keySelection=null, previewClip=null,previewProject=null;
 const live=c=>previewClip?.id===c.id?previewClip:draft?patched(c,proposal):c;
@@ -30,7 +30,7 @@ const toolPanel=createToolPanel({
  editorKeys,
  remount(){stop();inspect();$('inspector').scrollTop=0},
  read:()=>({doc:sel().lane==='fx'?{...doc,clips:motionSources()}:doc,...current(),selection:keySelection}),
- hasMedia:()=>doc.schema==='rift-ui/0.5'||pool.length>8,
+ hasMedia:()=>Layers.modern(doc)||pool.length>8,
  subject:()=>({...picture(),doc,frame:f}),
  name:i=>pool[i].name,
  layerPreview(project){
@@ -68,7 +68,7 @@ loadExamples();
 const rangePaint=el=>el.style.setProperty('--pct',100*(el.value-el.min)/(el.max-el.min)+'%');
 const volume=()=>doc.mute?0:Number($('gain').value)/100;
 function blocked(...lanes){
- if(trackUI.dragging||trimUI.dragging||pipUI.dragging)return true;
+ if(trackUI.dragging||trimUI.dragging||canvasUI.dragging)return true;
  if(toolPanel.dragging){tell('请先松手或按 Esc 取消拖动');return true}
  if(proposal){tell('请先应用或放弃 AI 提案');return true}
  if(lanes.some(l=>doc.lock[l])){tell('相关轨道已锁定');return true}return false
@@ -116,7 +116,7 @@ function buttons(){
 }
 function fit(){
  const w=$('monitor').clientWidth-(innerWidth<=880?12:28),h=$('monitor').clientHeight;
- const size=Math.min(w,h*16/9);$('screen').style.width=Math.max(0,size)+'px';$('screen').style.height=Math.max(0,size*9/16)+'px'
+ const size=canvasUI.fitWidth(w,h);$('screen').style.width=Math.max(0,size)+'px';$('screen').style.height=Math.max(0,size*9/16)+'px';canvasUI.position();canvasUI.refresh()
 }
 const previewFrames=createPreviewQueue(error=>{
  stop();set('frameError','无法读取视频帧 · '+error.message);toggle('frameError',true)
@@ -126,7 +126,8 @@ function paint(project=previewProject||doc,frame=f){
  previewFrames.request(sources,decoded=>{
   toggle('frameError',false);
   paintResolved(project,frame,decoded);
-  canvas.dataset.frame=frame
+  canvas.dataset.frame=frame;
+  if(project===doc&&frame===f)canvasUI.refresh()
  },playing)
 }
 function paintResolved(project,frame,decoded){
@@ -179,14 +180,14 @@ $('jumpFrame').onchange=e=>{
  e.target.value=f
 };
 let animFrame;
-function stop(){playing=false;cancelAnimationFrame(animFrame);Music.stop();icon('play','Play')}
+function stop(){playing=false;cancelAnimationFrame(animFrame);Music.stop();icon('play','Play');canvasUI.refresh()}
 function play(scope){
  if(playing){stop();return}
  if(span(doc)-1===f&&!loop&&!scope&&!toolPanel.pending)go(0);
  const p=scope||toolPanel.pending?current():loop?picture():null;
  seqStart=p?p.start:0;seqEnd=p?p.start+p.c.d:span(doc);
  if(scope)go(seqStart);
- playing=true;icon('play','Pause');base=f;if(!Music.play(f,volume(),doc,pool,seqEnd))tell('当前无法播放声音，请检查浏览器音频权限');ts=performance.now();animFrame=requestAnimationFrame(animate)
+ playing=true;canvasUI.refresh();icon('play','Pause');base=f;if(!Music.play(f,volume(),doc,pool,seqEnd))tell('当前无法播放声音，请检查浏览器音频权限');ts=performance.now();animFrame=requestAnimationFrame(animate)
 }
 function animate(t){
  if(!playing)return;const seconds=Music.elapsed()??Math.max(0,t-ts)/1000;
@@ -227,7 +228,7 @@ function markFrame(){
  if(mark&&doc.flashes?.some(e=>e.markId===doc.marks[mark.id]?.uid)&&blocked('v','fx'))return;
  checkpoint();
  if(mark)Layers.removeMark(doc,mark.id);
- else if(doc.schema==='rift-ui/0.5'){
+ else if(Layers.modern(doc)){
   const uid=Layers.markerId(doc);
   doc.marks.push({uid,start:f,bind:null})
  }else doc.marks.push(f);
@@ -260,7 +261,7 @@ all('#insTabs button').forEach(el=>el.onclick=()=>{
  if(panel==='tools'&&el.dataset.panel===panel)return;
  panel=el.dataset.panel;
  if(panel==='tools'){stop();raw=false;paint()}
- $('inspector').scrollTop=0;buttons();inspect()
+ $('inspector').scrollTop=0;buttons();inspect();fit()
 });
 all('#modes button').forEach(el=>el.onclick=()=>chooseMode(el.dataset.mode));
 all('#mob button').forEach(el=>el.onclick=()=>dock(el.dataset.dock));
@@ -286,7 +287,7 @@ $('prompt').onsubmit=e=>{e.preventDefault();const q=$('ask').value.trim();$('ask
  if(!q){panel='agent';buttons();inspect();dock('agent')}else propose(q)
 };
 document.onkeydown=e=>{
- if(pipUI.dragging){e.preventDefault();if(e.key==='Escape')pipUI.cancel();return}
+ if(canvasUI.dragging){e.preventDefault();if(e.key==='Escape')canvasUI.cancel();return}
  if(trimUI.dragging){e.preventDefault();if(e.key==='Escape')trimUI.cancel();return}
  if(trackUI.dragging){e.preventDefault();if(e.key==='Escape')trackUI.cancel();return}
  if(toolPanel.dragging){
@@ -298,6 +299,7 @@ document.onkeydown=e=>{
   if(!$('shade').hidden){closeDlg();return}
   if(toolPanel.pending){toolPanel.discard();return}
   if(trackUI.selection){trackUI.select(null);return}
+  if(canvasUI.shown){canvasUI.show(false);return}
   if(main.classList.contains('focus'))$('expand').click();dock('main');return
  }
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){
@@ -318,8 +320,8 @@ document.onkeydown=e=>{
  const id=editorKeys[e.key.toLowerCase()];
  if(id){e.preventDefault();$(id).click()}
 };
-window.onresize=()=>{pipUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
+window.onresize=()=>{canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
 window.addEventListener('blur',trackUI.cancel);
 window.addEventListener('blur',toolPanel.cancel);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){pipUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();stop()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();stop()}});
 render();

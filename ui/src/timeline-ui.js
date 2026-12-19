@@ -32,7 +32,7 @@ function timeline(){
    layer.v+='<div class="clip vid" draggable="true"'+piece+stripHTML(c,w,total)+waveHTML(c,w*c.d/total)+'<span class="vlabel">'+esc(pool[c.asset].name)+'</span><div class="handles"></div></div>';s+=c.d
  }
  const rows=[['t','文字','Type','#c3abf2'],['fx','运镜','Spline','#a5b9ff'],['v','画面','Film','#d7dce6'],['a','音乐','AudioLines','#68dfbf']];
- if(doc.schema==='rift-ui/0.5'){
+ if(Layers.modern(doc)&&(doc.practice===false||pool.length>8||doc.parts?.some(p=>Tracks.isMedia(p.lane)))){
   rows.splice(2,0,['ov','叠画','Layers3','#ffc281']);
   if(doc.practice===false)rows.pop();
   if(doc.practice===false||pool.some(a=>a.audio))rows.push(['a1','音乐 1','Music2','#68dfbf']);

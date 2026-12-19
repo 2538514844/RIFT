@@ -35,16 +35,5 @@ const Composite=(()=>{
   const asset=project.masks.find(m=>m.id===fx.maskId).asset;
   return masked(ctx,img,assets[asset].img,fx.color)
  }
- function bounds(surface,img,clip){
-  const {width:w,height:h}=surface,b=Layers.box(clip);
-  const ratio=Math.min(w/img.width,h/img.height)*b.size/100;
-  const ow=img.width*ratio,oh=img.height*ratio;
-  return {x:(w-ow)*b.x/100,y:(h-oh)*b.y/100,w:ow,h:oh}
- }
- function overlay(ctx,img,clip){
-  const r=bounds(ctx.canvas,img,clip);
-  ctx.save();ctx.globalAlpha=Layers.box(clip).opacity/100;
-  ctx.drawImage(img,r.x,r.y,r.w,r.h);ctx.restore()
- }
- return {picture,overlay,bounds,alpha,get builds(){return builds}}
+ return {picture,alpha,get builds(){return builds}}
 })();

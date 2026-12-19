@@ -86,7 +86,7 @@ const TrackModel=(()=>{
    if(Number.isInteger(m))continue;
    if(!position(m))return false;
    if(m.uid!==undefined){
-    if(!Number.isSafeInteger(m.uid)||m.uid>1e9||m.uid<=0||keys.has(m.uid)||doc.schema!=='rift-ui/0.5')return false;
+    if(!Number.isSafeInteger(m.uid)||m.uid>1e9||m.uid<=0||keys.has(m.uid)||!layers.modern(doc))return false;
     keys.add(m.uid)
    }
   }
@@ -94,9 +94,9 @@ const TrackModel=(()=>{
   if(doc.parts!==undefined && (!Array.isArray(doc.parts)||doc.parts.length>480))return false;
   const seen=new Set(ids);
   for(const p of doc.parts||[]){
-   if(!position(p)||!Number.isSafeInteger(p.id)||p.id<=0||p.id>1e9||seen.has(p.id)||
+   if(!position(p)||!layers.validPlacement(doc,p)||!Number.isSafeInteger(p.id)||p.id<=0||p.id>1e9||seen.has(p.id)||
      !Number.isInteger(p.d)||p.d<3||p.d>18000)return false;
-   if(isMedia(p.lane)){if(doc.schema!=='rift-ui/0.5'||!validMedia(p))return false}
+   if(isMedia(p.lane)){if(!layers.modern(doc)||!validMedia(p))return false}
    else if(p.lane==='t'){if(typeof p.title!=='string'||!p.title)return false}
    else if(p.lane!=='fx' || typeof p.fx!=='string'||!validCurves(p))return false;
    seen.add(p.id);
@@ -109,9 +109,14 @@ const TrackModel=(()=>{
   while(used.has(id))id++;
   return id;
  }
+ function withoutTitle(c){
+  const next={...c,title:''};
+  delete next.titlePose;
+  return next
+ }
  function clear(doc,p) {
   if(p.embedded){
-   doc.clips=doc.clips.map(c=>c.id!==p.id?c:p.lane==='t'?{...c,title:''}:{...c,keys:{},fx:'',ease:'smooth'});
+   doc.clips=doc.clips.map(c=>c.id!==p.id?c:p.lane==='t'?withoutTitle(c):{...c,keys:{},fx:'',ease:'smooth'});
   }else doc.parts=doc.parts.filter(part=>part.id!==p.id);
  }
  function place(doc,ref,start,bind=null,lane=ref.lane) {
@@ -140,7 +145,7 @@ const TrackModel=(()=>{
    if(p.embedded)id=nextId(doc);
    clear(next,p);
    const {fx,keys,ease,title}=p.source;
-   const content=p.lane==='t'?{title}:{fx,keys,ease};
+   const content=p.lane==='t'?{title,...(p.source.titlePose?{titlePose:p.source.titlePose}:{})}:{fx,keys,ease};
    next.parts=[...(next.parts||[]),{id,lane:p.lane,d:p.d,...pos,...content}];
   }
   const error=conflict(next);
@@ -197,6 +202,6 @@ const TrackModel=(()=>{
    if(p?.bind===left && p.start>=cut){p.bind=right;p.start-=cut}
   }
  }
- return {visible,mirrors,splitIssue,isMedia,isAudio,grid,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
+ return {withoutTitle,visible,mirrors,splitIssue,isMedia,isAudio,grid,locked,items,active,find,starts,overlaps,conflict,validate,nextId,place,reorder,removeVideo,splitLinks,audioStart,labels};
 })();
 if(typeof module!=='undefined')module.exports=TrackModel;

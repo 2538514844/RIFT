@@ -40,7 +40,10 @@ function setTitle(s){
  if(!active && (!s || cannotAdd('t')))return;
  if(mutate(()=>{
   if(active && !active.embedded && !s)doc.parts=doc.parts.filter(p=>p.id!==active.id);
-  else (active?.source||picture().c).title=s
+  else {
+   const source=active?.source||picture().c;
+   source.title=s;if(!s)delete source.titlePose
+  }
  },'t'))dock('main')
 }
 function newPicture(asset,id){

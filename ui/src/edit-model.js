@@ -1,5 +1,6 @@
 // Non-destructive range edits. left and right are offsets from the old edges.
 const EditModel=(()=>{
+ const layers=typeof module!=='undefined'?require('./layers.js'):Layers;
  const T=typeof module!=='undefined'?require('./tracks.js'):Tracks;
  const model=typeof module!=='undefined'?require('./model.js'):{at,span};
  const error=message=>({error:message});
@@ -57,9 +58,9 @@ const EditModel=(()=>{
   }else if(p.embedded){
    if(doc.parts?.length>=480)return error('独立元素已满');
    const id=T.nextId(doc);
-   const content=p.lane==='t'?{title:source.title}:{keys:clip.keys,ease:clip.ease,fx:clip.fx};
-   const clear=p.lane==='t'?{title:''}:{keys:{},fx:'',ease:'smooth'};
-   next.clips=doc.clips.map(c=>c===source?{...c,...clear}:c);
+   const content=p.lane==='t'?{title:source.title,...(source.titlePose?{titlePose:source.titlePose}:{})}:{keys:clip.keys,ease:clip.ease,fx:clip.fx};
+   const clear=p.lane==='t'?T.withoutTitle(source):{...source,keys:{},fx:'',ease:'smooth'};
+   next.clips=doc.clips.map(c=>c===source?clear:c);
    next.parts=[...(doc.parts||[]),{id,bind:p.bind,start:left,lane:p.lane,d,...content}];
    if(doc.schema==='rift-ui/0.1')next.schema='rift-ui/0.3.1';
    return finish(next,{id,lane:p.lane})
@@ -81,7 +82,7 @@ const EditModel=(()=>{
   if(!Number.isInteger(start)||start<0||d<3)return error('请在空白处预留至少 3 帧');
   const part={id:T.nextId(doc),asset,lane,start,d,bind:null};
   if(a.frames)part.sourceIn=0;
-  return finish({...doc,schema:'rift-ui/0.5',parts:[...(doc.parts||[]),part]},part)
+  return finish({...doc,schema:layers.mediaSchema(doc),parts:[...(doc.parts||[]),part]},part)
  }
  function splitPart(doc,ref,frame){
   const p=item(doc,ref);

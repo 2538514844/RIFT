@@ -1,13 +1,22 @@
 // Stable source and marker IDs keep effects independent of array order.
 const Layers=(()=>{
- const fields={x:[0,100],y:[0,100],size:[5,100],opacity:[0,100]};
- const box=c=>c.box||{x:94,y:94,size:32,opacity:100};
+ const geometry=typeof module!=='undefined'?require('./geometry.js'):Geometry;
+ const version='rift-ui/0.5.8';
+ const modern=doc=>doc.schema==='rift-ui/0.5'||doc.schema===version;
+ const mediaSchema=doc=>modern(doc)?doc.schema:'rift-ui/0.5';
+ const fields=geometry.pipLimits;
+ const box=c=>geometry.pose(c,'ov');
  const id=n=>Number.isSafeInteger(n)&&n>0&&n<=1e9;
  const validColor=s=>typeof s==='string'&&/^#[a-f0-9]{6}$/i.test(s);
  function validBox(c){
-  if(c.box===undefined)return true;
-  return c.lane==='ov'&&c.box&&typeof c.box==='object'&&Object.keys(c.box).length===4&&
-   Object.entries(fields).every(([k,[min,max]])=>Number.isInteger(c.box[k])&&c.box[k]>=min&&c.box[k]<=max)
+  return c.box===undefined||c.lane==='ov'&&geometry.valid(c.box,'ov')
+ }
+ function validPlacement(doc,c){
+  if(c.pose!==undefined&&(doc.schema!==version||c.lane||!geometry.valid(c.pose,'v')))return false;
+  if(c.titlePose!==undefined&&(doc.schema!==version||!c.title||(c.lane&&c.lane!=='t')||!geometry.valid(c.titlePose,'t')))return false;
+  if(c.box!==undefined&&(!validBox(c)||doc.schema!==version&&
+    Object.keys(c.box).some(k=>!Object.hasOwn(geometry.pip,k)||!Number.isInteger(c.box[k]))))return false;
+  return true
  }
  function markerId(doc){
   const used=new Set(doc.marks.map(m=>m?.uid));
@@ -27,7 +36,7 @@ const Layers=(()=>{
    while(used.has(k))k++;
    return {...(typeof m==='number'?{bind:null,start:m}:m),uid:k++}
   });
-  return {doc:{...doc,schema:'rift-ui/0.5',masks:[...masks,{id:n,asset}],marks}}
+  return {doc:{...doc,schema:mediaSchema(doc),masks:[...masks,{id:n,asset}],marks}}
  }
  function resolve(doc,starts){
   if(!doc.flashes?.length)return [];
@@ -48,7 +57,7 @@ const Layers=(()=>{
  }
  function validate(doc,assets){
   if(doc.masks===undefined&&doc.flashes===undefined)return true;
-  if(doc.schema!=='rift-ui/0.5'||!Array.isArray(doc.masks)||doc.masks.length>24)return false;
+  if(!modern(doc)||!Array.isArray(doc.masks)||doc.masks.length>24)return false;
   const ids=new Set(),sources=new Set();
   for(const m of doc.masks){
    if(!id(m?.id)||ids.has(m.id)||!Number.isInteger(m.asset)||sources.has(m.asset)||
@@ -87,6 +96,6 @@ const Layers=(()=>{
   doc.flashes=doc.flashes.map((e,i)=>e.clipId===left&&effects[i].start>=frame?{...e,clipId:right}:e);
   return true
  }
- return {fields,box,validBox,validColor,markerId,register,resolve,conflict,validate,preview,removeMark,split}
+ return {version,modern,mediaSchema,validPlacement,fields,box,validBox,validColor,markerId,register,resolve,conflict,validate,preview,removeMark,split}
 })();
 if(typeof module!=='undefined')module.exports=Layers;
