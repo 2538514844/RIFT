@@ -13,27 +13,30 @@ const PenUI=(()=>{
    return source
   }finally{await reader.close()}
  }
- function open(p,initial){
+ function open(p,initial,applyTo){
   if(toolPanel.pending||blocked(p.lane))return;
   stop();
   if(f<p.start||f>=p.start+p.d)go(p.start);
   const frame=f,project=doc,assets=pool;
   const prior=MaskModel.sample(p.source.mask,frame-p.start);
-  let mask=structuredClone(prior&&(initial==='paint'||prior.kind==='polygon'&&initial!=='fore')?prior:MaskModel.create('polygon'));
+  const smart=['auto','box','fore'].includes(initial);
+  const keep=prior&&(initial==='paint'||prior.kind==='polygon'&&(!smart||prior.region&&initial==='fore'));
+  let mask=structuredClone(keep?prior:MaskModel.create('polygon'));
   // The held shape can reference the stored first/last key. Detach it from
   // the timeline before mutating vertex arrays and recording a new key.
   if(mask.frames)mask.frames=structuredClone(mask.frames);
-  let source,tool=initial,selected=-1,drag,zoom=1,seeds=[],pixels;
+  let source,tool=initial==='auto'?'fore':initial,selected=-1,drag,zoom=1,seeds=[],pixels,busy=false;
+  let refining=!!mask.region;
   const past=[],future=[];
   dialog('主体蒙版 · '+frame+' 帧',
    '<div class="row pen-bar">'+(mask.kind==='polygon'?'<button id="penMode">钢笔</button><button id="deleteNode">删点</button>':'')+
-    (initial==='fore'?'<button id="foreMode">前景 ＋</button><button id="backMode">背景 −</button>':'')+
+    (smart?'<button id="penAuto">整图识别</button><button id="boxMode">框选主体</button><button id="foreMode">前景 ＋</button><button id="backMode">背景 −</button>':'')+
     '<button id="paintMode">涂抹</button><button id="eraseMode">擦除</button>'+
     '<label>笔径 <input id="brushSize" type="number" min="1" max="640" value="44"> px</label>'+
     '<button id="penZoom" title="放大后滚动查看细节">1×</button><button id="penUndo">撤销</button><button id="penRedo">重做</button></div>'+
    '<div id="penView"><canvas id="penCanvas" width="960" height="540" aria-label="轮廓和画笔编辑"></canvas></div>'+
    '<div class="row pen-foot"><span class="dim" id="penHint">正在读取当前源帧…</span>'+
-    '<button id="penCancel">取消</button><button id="penApply" class="accent" disabled>应用蒙版</button></div>');
+    '<button id="penCancel">取消</button><button id="penApply" class="accent" disabled>'+(applyTo?'提取并绑定':'应用蒙版')+'</button></div>');
   const el=$('penCanvas'),ctx=el.getContext('2d'),matte=new OffscreenCanvas(width,height).getContext('2d',{willReadFrequently:true});
   const box=maskBox(project,frame,assets,p,mask);
   const penPoint=([u,v])=>{
@@ -66,21 +69,30 @@ const PenUI=(()=>{
      ctx.fillStyle=i===selected?'#ff8b74':'#78ffe1';ctx.fill();ctx.strokeStyle='#101418';ctx.stroke()
     }
    }
+   if(drag?.trace){
+    const points=drag.trace.map(penPoint),[x,y]=points[0],[u,v]=points.at(-1);
+    ctx.save();ctx.strokeStyle=tool==='back'?'#ff8b74':'#5affcc';ctx.lineWidth=3/zoom;
+    if(tool==='box'){ctx.setLineDash([6,3]);ctx.strokeRect(x,y,u-x,v-y)}
+    else{ctx.beginPath();ctx.moveTo(x,y);points.forEach(pt=>ctx.lineTo(...pt));ctx.stroke()}
+    ctx.restore()
+   }
    if(tool==='fore'||tool==='back')for(const [x,y,fg] of seeds){
     const pos=penPoint([x,y]);
     ctx.fillStyle=fg?'#5affcc':'#ff735f';ctx.strokeStyle='#101115';ctx.lineWidth=1.5;
     ctx.beginPath();ctx.arc(...pos,7,0,Math.PI*2);ctx.fill();ctx.stroke();
     ctx.fillStyle='#11151b';ctx.font='bold 14px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(fg?'+':'−',...pos)
    }
-   for(const id of ['pen','paint','erase','fore','back'])if($(id+'Mode'))on($(id+'Mode'),tool===id);
+   for(const id of ['pen','paint','erase','fore','back','box'])if($(id+'Mode'))on($(id+'Mode'),tool===id);
+   for(const button of all('.pen-bar button'))button.disabled=busy;
    if($('deleteNode'))$('deleteNode').disabled=selected<0;
-   $('penUndo').disabled=!past.length;$('penRedo').disabled=!future.length;
-   $('penApply').disabled=!MaskModel.valid(mask,project,MaskModel.references(project));
-   set('penHint',tool==='fore'||tool==='back'?'本机颜色模型与图割 · 点主体内不同颜色，背景点排除误选。可继续用画笔修正。':tool==='pen'?(mask.points?.length||0)+' 点 · 点空白加点，点边插点，拖动移点，右键删点。':'绿色为保留区，拖动画笔修正，松手后可撤销。')
+   $('penUndo').disabled=busy||!past.length;$('penRedo').disabled=busy||!future.length;
+   $('penApply').disabled=busy||!MaskModel.valid(mask,project,MaskModel.references(project));
+   set('penHint',busy?'本机 U²-Netp 正在识别主体…':tool==='box'?'拖框包住目标，四周稍留背景。松手后用图割找轮廓。':
+    tool==='fore'||tool==='back'?'本机图割 · 点按或连续划过不同颜色，前景补选，背景排除。绿色为保留区域。':tool==='pen'?(mask.points?.length||0)+' 点 · 点空白加点，点边插点，拖动移点，右键删点。':'绿色为保留区，拖动画笔修正，松手后可撤销。')
   }
-  function predict(point){
-   const w=Math.min(512,Math.max(16,Math.round(512*box.w/Math.max(box.w,box.h))));
-   const h=Math.min(512,Math.max(16,Math.round(512*box.h/Math.max(box.w,box.h))));
+  const w=mask.region?.w||Math.min(512,Math.max(16,Math.round(512*box.w/Math.max(box.w,box.h))));
+  const h=mask.region?.h||Math.min(512,Math.max(16,Math.round(512*box.h/Math.max(box.w,box.h))));
+  function readPixels(){
    if(!pixels){
     const src=source.getContext('2d').getImageData(0,0,width,height).data;
     pixels=new Uint8ClampedArray(w*h*4);
@@ -94,18 +106,47 @@ const PenUI=(()=>{
      pixels.set(src.subarray(k,k+4),(j*w+i)*4)
     }
    }
-   const next=seeds.concat([[...point,tool==='fore']]);
-   const region=LocalCut.fit(pixels,w,h,next);
-   if(!region.runs.length)throw Error('未找到主体，请换一个前景点');
-   mask.region=region;seeds=next
+   return pixels
   }
-  function record(before,oldSeeds=seeds){
-   if(JSON.stringify(before)===JSON.stringify(mask))return;
-   past.push({mask:before,seeds:oldSeeds});if(past.length>40)past.shift();future.length=0
+  async function auto(){
+   if(!source||busy||drag)return;
+   const before=structuredClone(mask),priorMode=refining,old=seeds;
+   busy=true;draw();
+   let problem;
+   try{
+    const map=await SubjectUI.infer(readPixels(),w,h);
+    if(!el.isConnected||project!==doc)return;
+    mask.region=LocalCut.suggest(pixels,w,h,[0,0,1,1],map);
+    seeds=[];refining=true;tool='fore';record(before,old,priorMode)
+   }catch(err){
+    tool='box';problem=err.message+'。可拖框或划选主体。'
+   }finally{
+    busy=false;
+    if(el.isConnected){draw();if(problem)set('penHint',problem)}
+   }
+  }
+  function predict(trace){
+   readPixels();
+   if(tool==='box'){
+    const [x,y]=trace[0],[u,v]=trace.at(-1);
+    const bounds=[Math.min(x,u),Math.min(y,v),Math.max(x,u),Math.max(y,v)].map(q=>clamp(q,0,1));
+    mask.region=LocalCut.suggest(pixels,w,h,bounds);
+    seeds=[];refining=true;tool='fore';return
+   }
+   const samples=trace.length<=48?trace:Array.from({length:48},(_,i)=>trace[Math.round(i*(trace.length-1)/47)]);
+   const next=seeds.concat(samples.map(point=>[...point,tool==='fore']));
+   const region=refining?LocalCut.correct(pixels,mask.region,samples,tool==='fore'):LocalCut.fit(pixels,w,h,next);
+   if(!region.runs.length)throw Error('未找到主体，请换一个前景点');
+   mask.region=region;seeds=refining?[]:next;
+   if(seeds.length>=48){seeds=[];refining=true}
+  }
+  function record(before,oldSeeds=seeds,oldMode=refining){
+   if(JSON.stringify(before)===JSON.stringify(mask)&&oldMode===refining)return;
+   past.push({mask:before,seeds:oldSeeds,refining:oldMode});if(past.length>40)past.shift();future.length=0
   }
   function undo(from,to){
    if(drag||!from.length)return;
-   to.push({mask,seeds});({mask,seeds}=from.pop());selected=-1;draw()
+   to.push({mask,seeds,refining});({mask,seeds,refining}=from.pop());selected=-1;draw()
   }
   function remove(){
    if(selected<0||drag)return;
@@ -142,13 +183,11 @@ const PenUI=(()=>{
    selected=nearest(...local(e));remove()
   };
   el.onpointerdown=e=>{
-   if(!source||drag||e.button!==0)return;
+   if(!source||busy||drag||e.button!==0)return;
    const pos=local(e),point=maskPoint(pos);
    const before=structuredClone(mask);
-   if(tool==='fore'||tool==='back'){
-    const oldSeeds=seeds;
-    try{predict(point);record(before,oldSeeds);draw()}
-    catch(err){set('penHint',err.message+'。仍可改用钢笔或画笔。')}
+   if(tool==='fore'||tool==='back'||tool==='box'){
+    drag={id:e.pointerId,before,trace:[point]};el.setPointerCapture(e.pointerId);
     return
    }
    if(tool==='pen'){
@@ -166,7 +205,11 @@ const PenUI=(()=>{
   el.onpointermove=e=>{
    if(!drag||e.pointerId!==drag.id)return;
    const pt=maskPoint(local(e));
-   if(tool==='pen')mask.points[selected]=pt;
+   if(drag.trace){
+    const last=drag.trace.at(-1);
+    if(tool==='box')drag.trace[1]=pt;
+    else if(Math.hypot((last[0]-pt[0])*w,(last[1]-pt[1])*h)>=4&&drag.trace.length<512)drag.trace.push(pt)
+   }else if(tool==='pen')mask.points[selected]=pt;
    else{
     const points=mask.strokes.at(-1).points;
     if(points.length>=4096)return;
@@ -178,13 +221,21 @@ const PenUI=(()=>{
   };
   el.onpointerup=e=>{
    if(!drag||e.pointerId!==drag.id)return;
-   record(drag.before);drag=null;draw()
+   const {before,trace}=drag;drag=null;
+   if(trace){
+    const old=seeds,priorMode=refining;
+    if(tool==='box')trace[1]=maskPoint(local(e));
+    try{predict(trace);record(before,old,priorMode)}
+    catch(err){draw();set('penHint',err.message+'。仍可改用钢笔或画笔。');return}
+   }else record(before);
+   draw()
   };
   el.onpointercancel=el.onlostpointercapture=()=>{
    if(!drag)return;
    mask=drag.before;drag=null;selected=-1;draw()
   };
-  for(const id of ['pen','paint','erase','fore','back'])if($(id+'Mode'))click(id+'Mode',()=>{tool=id;selected=-1;draw()});
+  for(const id of ['pen','paint','erase','fore','back','box'])if($(id+'Mode'))click(id+'Mode',()=>{tool=id;selected=-1;draw()});
+  if($('penAuto'))click('penAuto',auto);
   if($('deleteNode'))click('deleteNode',remove);
   click('penZoom',()=>{
    zoom=zoom===1?2:zoom===2?4:1;el.style.width=zoom*100+'%';set('penZoom',zoom+'×');draw()
@@ -192,7 +243,8 @@ const PenUI=(()=>{
   click('penUndo',()=>undo(past,future));click('penRedo',()=>undo(future,past));
   click('penCancel',closeDlg);
   click('penApply',()=>{
-   if(drag||!source||project!==doc||frame!==f)return;
+   if(busy||drag||!source||project!==doc||frame!==f)return;
+   if(applyTo)return applyTo(mask);
    closeDlg();
    if(MaskUI.choose(p)){
     if(!MaskUI.commit({...p,matte:prior},mask))MaskUI.open(p);
@@ -201,7 +253,7 @@ const PenUI=(()=>{
   });
   sourceFrame(p,project,frame,assets).then(img=>{
    if(!el.isConnected||$('shade').hidden)return;
-   source=img;draw()
+   source=img;draw();if(initial==='auto')auto()
   }).catch(()=>{if(el.isConnected)set('penHint','无法读取这帧，请换一个位置重试')})
  }
  return {open}

@@ -805,6 +805,10 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 #penHint { flex:1; font-size:12px }
 .mask-block .pen-row,.mask-block .isolate,.shape-keys { margin:7px 0 }
 .mask-block .pen-row button { padding:0 6px; white-space:nowrap; font-size:11px }
+.mask-block #maskAuto { color:var(--a); background:#1b3934 }
+#dialog .pen-bar:has(#penAuto) { gap:5px }
+#dialog .pen-bar:has(#penAuto) button { padding:0 7px }
+#dialog:has(#penAuto) { width:min(1000px,95vw,calc((90vh - 214px)*16/9 + 42px)) }
 .shape-keys { justify-content:space-between }
 .shape-keys select { min-width:85px; max-width:110px }
 

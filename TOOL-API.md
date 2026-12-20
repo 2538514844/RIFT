@@ -302,3 +302,7 @@ rift-tool/1 与 rift-group/1 的 move、scale、insert 接受 y、rot、opacity 
 - 能力必须恰好覆盖各图层的 write.freeze、write.overlay、write.adjustment、write.title、write.mask、write.matte、write.effect.特效名及内含动作的能力。LayerGroup.options(t) 枚举可开放项。每一项的 ref 加 id 和 label 构成 parameters 里的参数。layer、index 从零计数，domain 为 effect、mask 或 type。key 必须在相应参数表中，point 为关键帧下标，未动画时填 -1。没有动态代码、对象路径或任意字段写入。
 - motion 可为空、一个运镜工具、第一版组合或 LayerGroup.captureKeys(c,localAnchor,from,to) 生成的内嵌 rift-curves/1。后者包含能力和相对整数帧曲线，拒绝越界和目标区间已有点。flash 可为空或一个背景动作，需要本次的标记与灰度图。另存参数使用 rift-preset/2，绑定组合定义和参数结构，不保存运行时选择。
 - ToolRuntime.create({media}) 的 media 是由宿主提供的工程素材描述回调，浏览器复用 ProjectFile.describe(pool)。定义没有读取权限。stage(doc,selection,absoluteFrame,t,values) 的 selection 包含 clipId 和 LayerGroup.bindings(t) 返回的 bindings。非素材层填 null，其他层含 asset、frame、mask。asset 为 null 跟随主片时间，否则用本次素材索引与起始帧。mask 为 null 沿用轮廓，或 {kind:'image',id}、{kind:'shape',lane,id}。背景使用 flashMask，调整已有曲线时 start、end 是片内左闭右开选区。commit(doc,selection,draft) 重新计算并校验，discard(draft) 撤销草稿授权。已提交内容不依赖定义。
+
+### 本机主体选择
+
+一键、框选、划选输出沿用 polygon 的 region 与 strokes，不保存模型、推理输入或路径。组合只接收原有声明式蒙版参数。识别动作需要用户在宿主内发起，工具文件不能指定可执行脚本、Worker、WASM 或权重。

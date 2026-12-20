@@ -104,7 +104,9 @@ const MaskUI=(()=>{
    '<button id="maskImage" title="导入灰度图">'+ico('ImagePlus')+'灰度图</button></div>'+
    '<input type="file" id="imageMaskFile" hidden accept="image/png,image/webp,image/jpeg">'+
    (images?'<select id="maskSource" aria-label="已有灰度蒙版"><option value="">选用已有灰度图…</option>'+images+'</select>':'');
-  const extra='<div class="row mask-shapes pen-row"><button id="maskPen">钢笔多边形</button><button id="maskBrush">画笔</button><button id="maskReuse">复用</button></div><div class="row mask-shapes pen-row"><button id="maskSmart" title="离线拟合颜色模型与图割，适合边缘清楚的物体">本机点选主体</button></div>';
+  const extra='<div class="row mask-shapes pen-row"><button id="maskPen">钢笔多边形</button><button id="maskBrush">画笔</button><button id="maskReuse">复用</button></div>'+
+   '<div class="row mask-shapes pen-row"><button id="maskAuto" title="本机 U²-Netp 识别显著主体，素材不离开电脑">一键选主体</button>'+
+   '<button id="maskBox" title="拖一次范围，在范围内用本机图割找轮廓">框选主体</button><button id="maskSmart" title="在前景或背景上点击或直接拖划">点选 / 划选</button></div>';
   if(!mask)return head+shapes+extra+chips+'</div>';
   const options=Tracks.items(doc,false).filter(q=>q.lane==='fx').sort((a,b)=>a.start-b.start)
    .map(q=>'<option value="'+q.id+'">运镜 · '+q.start+' 帧 · '+esc(q.source.fx||'自定义')+'</option>').join('');
@@ -165,6 +167,8 @@ const MaskUI=(()=>{
   }
   if(!edit?.flash){
    click('maskSmart',()=>PenUI.open(edit||p,'fore'));
+   click('maskBox',()=>PenUI.open(edit||p,'box'));
+   click('maskAuto',()=>PenUI.open(edit||p,'auto'));
    click('maskPen',()=>PenUI.open(edit||p,'pen'));
    click('maskBrush',()=>PenUI.open(edit||p,'paint'));
    click('maskReuse',()=>reuse(edit||p));

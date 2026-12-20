@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob: 'self' file:; media-src blob:; style-src 'self' file: 'unsafe-inline'; script-src 'self' file: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob: 'self' file:; media-src blob:; style-src 'self' file: 'unsafe-inline'; script-src 'self' file: 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'">
 <title>RIFT · 夏夜漫游</title>
 <link rel="stylesheet" href="src/editor.css">
 </head>
@@ -157,6 +157,7 @@
 <script src="src/timeline-ui.js"></script>
 <script src="src/placement-ui.js"></script>
 <script src="src/local-cut.js"></script>
+<script src="src/subject-ui.js"></script>
 <script src="src/pen-ui.js"></script>
 <script src="src/mask-ui.js"></script>
 <script src="src/connections-ui.js"></script>
