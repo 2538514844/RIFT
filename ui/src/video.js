@@ -112,12 +112,34 @@ function createFrameReader(reduced=false){
 function createPreviewQueue(showError){
  const reader=createFrameReader();
  let next,task,revision=0;
+ // A slider can redraw the same video several dozen times. Share a small
+ // CPU copy between the picture, its matte and duplicate cutouts, only
+ // while dragging. Decoder canvases themselves are pooled and mutable.
+ const drafts=[];
+ function interactive(request,frames){
+  if(!request.draft)return frames;
+  const result={...frames};
+  for(const {slot,asset,frame} of request.sources){
+   const img=frames[slot];
+   if(!img)continue;
+   let copy=drafts.find(q=>q.asset===asset&&q.frame===frame);
+   if(!copy){
+    if(drafts.length>=4)continue;
+    const scale=Math.min(1,1280/img.width,720/img.height);
+    const view=new OffscreenCanvas(Math.max(1,Math.round(img.width*scale)),Math.max(1,Math.round(img.height*scale)));
+    view.getContext('2d',{willReadFrequently:true}).drawImage(img,0,0,view.width,view.height);
+    copy={asset,frame,view};drafts.push(copy)
+   }
+   result[slot]=copy.view
+  }
+  return result
+ }
  async function pump(){
   while(next){
    const request=next;next=null;
    try{
     const frames=await reader.read(request.sources);
-    if(request.id===revision||(request.running&&next?.running&&next.sources.length))request.draw(frames)
+    if(request.id===revision||(request.running&&next?.running&&next.sources.length))request.draw(interactive(request,frames))
    }catch(error){
     try{await reader.close()}catch{} // Keep the original decode error and allow the next seek.
     if(request.id===revision)showError(error||Error('视频解码中断'))
@@ -125,10 +147,11 @@ function createPreviewQueue(showError){
   }
   task=null
  }
- function request(sources,draw,running){
+ function request(sources,draw,running,draft=false){
   const id=++revision;
+  if(!draft||running)drafts.length=0;
   if(!sources.length)draw({});
-  next={id,sources,draw:sources.length?draw:()=>{},running};
+  next={id,sources,draw:sources.length?draw:()=>{},running,draft:draft&&!running};
   if(!task)task=pump()
  }
  return {request,ready:()=>task}

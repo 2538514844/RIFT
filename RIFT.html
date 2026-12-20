@@ -893,6 +893,21 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .type-grid .type-field { margin:0; flex-wrap:wrap }
 .type-grid input { width:100% }
 .type-reset { margin-top:9px }
+#quickOrbit { color:var(--a); background:#1b3934; float:right; height:22px; margin-top:-1px }
+.orbit-status { border-radius:6px; background:#14161a; padding:8px; margin:9px 0 }
+#orbitHint { margin:0; color:#ffca76; font-size:11px; line-height:1.55 }
+#orbitHint.ready { color:var(--a) }
+.orbit-status .row,.orbit-presets,.orbit-check { gap:5px; flex-wrap:wrap }
+.orbit-status .row:has(button:not([hidden])) { margin-top:7px }
+.orbit-status button,.orbit-presets button { flex:auto; padding-inline:5px; min-width:0 }
+#orbitAuto,#upgradeOrbit { background:#1b3934; color:var(--a) }
+.orbit-presets { margin:9px 0 }
+.orbit-slider { display:grid; grid-template-columns:63px minmax(0,1fr) 59px; gap:7px; align-items:center; margin:6px 0; color:var(--mid); font-size:11px }
+.orbit-slider input { min-width:0; width:100% }
+.orbit-slider input[type=number] { background:#262830; border-radius:4px; padding:4px 5px; height:24px; color:var(--font); font-size:12px }
+#orbitShape { width:100%; display:block; background:#101115; border-radius:6px; touch-action:none }
+#orbitShape [data-radius] { cursor:move }
+.orbit-check { font-size:11px; color:var(--mid) }
 #typePath { width:100%; touch-action:none; background:#12141a; border-radius:6px }
 #typePath circle { cursor:move }
 
@@ -1793,8 +1808,77 @@ if(typeof module!=='undefined')module.exports=Curves;
 
 </script>
 <script>
+// A closed band in X/Z. Widths and spacing are lengths measured on the
+// band, so lettering keeps its width through asymmetric bends.
+const Orbit3D=(()=>{
+ const fields={
+  arc:['铺开角度',1,360,360],power:['方圆程度',1,8,2],thickness:['字厚',0,120,12],
+  height:['字高 %',10,500,100],wave:['起伏高度',-1000,1000,0],waves:['波峰数',1,12,2]
+ };
+ const create=()=>({v:1,...Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v[3]])),
+  radii:Array(8).fill(1),readBack:false,side:'#485b78'});
+ function valid(q){
+  return !!q&&q.v===1&&Object.keys(q).every(k=>Object.hasOwn(create(),k))&&
+   typeof q.readBack==='boolean'&&typeof q.side==='string'&&/^#[a-f0-9]{6}$/i.test(q.side)&&
+   Array.isArray(q.radii)&&q.radii.length===8&&q.radii.every(r=>Number.isFinite(r)&&r>=.2&&r<=2)&&
+   Object.entries(fields).every(([k,[,lo,hi]])=>Number.isFinite(q[k])&&q[k]>=lo&&q[k]<=hi)&&Number.isInteger(q.waves)
+ }
+ const rad=v=>v*Math.PI/180,wrap=(v,n)=>((v%n)+n)%n;
+ function point(o,degrees){
+  const q=o.orbit3D,t=wrap(degrees,360)/45,i=Math.floor(t);
+  const a=rad(degrees),x=Math.cos(a),z=Math.sin(a);
+  const d=(1-Math.cos((t-i)*Math.PI))/2;
+  const r=q.radii[i]*(1-d)+q.radii[(i+1)%8]*d;
+  const k=r/Math.pow(Math.pow(Math.abs(x),q.power)+Math.pow(Math.abs(z),q.power),1/q.power);
+  return [o.radiusX*k*x,q.wave*Math.sin(a*q.waves),o.radiusY*k*z]
+ }
+ function band(o,widths,time,project){
+  const q=o.orbit3D,N=720,points=[],length=new Float64Array(N+1);
+  const sin=Math.sin(rad(o.tilt)),cos=Math.cos(rad(o.tilt));
+  for(let i=0;i<=N;i++){
+   const p=point(o,i*360/N);points.push(p);
+   if(i){const a=points[i-1];length[i]=length[i-1]+Math.hypot(p[0]-a[0],p[2]-a[2])}
+  }
+  const total=length[N],angle=wrap(o.angle+o.direction*o.speed*time/30,360)*N/360;
+  const k=Math.floor(angle),origin=length[k]+(angle-k)*(length[k+1]-length[k]);
+  const advance=total*q.arc/360/Math.max(1,widths.reduce((sum,w)=>sum+w,0));
+  let cursor=-(widths[0]||0)/2;
+  const distances=widths.map((w,i)=>{
+   const s=origin-(cursor+w/2)*advance-i*o.spacing;
+   cursor+=w;return s
+  });
+  function section(distance){
+   const s=wrap(distance,total);
+   let lo=0,hi=N;
+   while(hi-lo>1){const m=(lo+hi)>>1;if(length[m]<=s)lo=m;else hi=m}
+   const a=points[lo],b=points[hi],u=(s-length[lo])/(length[hi]-length[lo]);
+   const dx=b[0]-a[0],dz=b[2]-a[2],d=Math.hypot(dx,dz)||1;
+   return {x:a[0]+u*dx,y:a[1]+u*(b[1]-a[1]),z:a[2]+u*dz,nx:dz/d,nz:-dx/d}
+  }
+  // Extrusion is normal to the band. Tilt and XYZ rotations affect the
+  // complete solid, not just individual character centres.
+  function sample(s,x,y,depth){
+   const p=section(s-x),v=p.y+y,z=p.z+p.nz*depth;
+   return project(o,[p.x+p.nx*depth,v*cos+z*sin,z*cos-v*sin])
+  }
+  function glyph(i,rot,scale,lift){
+   const c=o.chars[i],s=distances[i]-(c?.x||0),y=lift+(c?.y||0),z=c?.z||0;
+   const C=Math.cos(rad(rot)),S=Math.sin(rad(rot)),h=q.height/100;
+   const center=sample(s,0,y,z);
+   const rev=q.readBack&&center.z<0?-1:1;
+   return (u,v,extrusion=0)=>sample(s,scale*(u*rev*C-v*h*S),y+scale*(u*rev*S+v*h*C),z+extrusion*scale)
+  }
+  return {total,distances,section,glyph,sample}
+ }
+ return {fields,create,valid,point,band}
+})();
+if(typeof module!=='undefined')module.exports=Orbit3D;
+
+</script>
+<script>
 // Glyph layout in project pixels. Z increases towards the camera.
 const Typography=(()=>{
+ const orbit=typeof module!=='undefined'?require('./orbit-3d.js'):Orbit3D;
  const fields={
   size:['字号',6,600,90],spacing:['字距',-120,360,0],stroke:['描边',0,48,0],
   shadowBlur:['阴影模糊',0,180,15],shadowX:['阴影 X',-400,400,0],shadowY:['阴影 Y',-400,400,6],
@@ -1819,7 +1903,8 @@ const Typography=(()=>{
  const good=(o,spec)=>Object.entries(spec).every(([k,[,lo,hi]])=>Number.isFinite(o[k])&&o[k]>=lo&&o[k]<=hi);
  const validFont=s=>typeof s==='string'&&s.trim().length>0&&s.length<=64&&/^[\p{L}\p{M}\p{N} ._-]+$/u.test(s);
  function valid(o,lanes){
-  return !!(record(o)&&Object.keys(o).every(k=>Object.hasOwn(create(),k))&&good(o,fields)&&
+  return !!(record(o)&&Object.keys(o).every(k=>k==='orbit3D'||Object.hasOwn(create(),k))&&good(o,fields)&&
+   (o.orbit3D===undefined||orbit.valid(o.orbit3D))&&
    validFont(o.font)&&[300,400,500,600,700,800,900].includes(o.weight)&&
    ['strokeColor','shadowColor'].every(k=>typeof o[k]==='string'&&/^#[a-f0-9]{6}$/i.test(o[k]))&&
    ['line','path','orbit'].includes(o.layout)&&['none','rise','pop','spin','wave'].includes(o.entrance)&&
@@ -1862,7 +1947,10 @@ const Typography=(()=>{
   }
   return {length,at}
  }
- function layout(o,widths,local){
+ function band(o,widths,local){
+  if(o.layout==='orbit'&&o.orbit3D)return orbit.band(o,widths,local+o.offset,project)
+ }
+ function layout(o,widths,local,ring=band(o,widths,local)){
   const n=widths.length,t=local+o.offset,curve=o.layout==='path'?path(o):null;
   const total=widths.reduce((sum,w)=>sum+w,0)+o.spacing*(n-1);
   let cursor=-total/2;
@@ -1870,7 +1958,7 @@ const Typography=(()=>{
   for(let i=0;i<n;i++){
    const q=o.chars[i]||letter(),w=widths[i],mid=cursor+w/2;
    let x=mid,y=0,z=0,rot=q.rot,scale=q.scale/100,opacity=q.opacity/100,visible=true;
-   if(o.layout==='orbit'){
+   if(o.layout==='orbit'&&!ring){
     const a=rad(o.angle+o.direction*o.speed*t/30-360*i/n-o.spacing*i/Math.max(1,o.radiusX)*180/Math.PI);
     // Compress edge-on glyphs to keep adjacent characters legible at tangencies.
     scale*=.55+.45*Math.abs(Math.sin(a));
@@ -1888,6 +1976,13 @@ const Typography=(()=>{
     if(o.entrance==='pop')scale*=1-u*u*(2.7*u-1.7);
     if(o.entrance==='spin'){rot+=180*u*u;scale*=progress}
    }else if(o.entrance==='wave')y+=o.lift*Math.sin(2*Math.PI*(t-i*o.delay-q.delay)/o.duration);
+   if(ring){
+    const vertex=ring.glyph(i,rot,scale,y);
+    const p=vertex(0,0),dx=vertex(1,0),dy=vertex(0,1);
+    if(opacity>0&&scale>0)result.push({i,x:p.x,y:p.y,z:p.z,front:p.z>=0,rot,scale,opacity,lift:y,
+     axes:[dx.x-p.x,dx.y-p.y,dy.x-p.x,dy.y-p.y]});
+    cursor+=w+o.spacing;continue
+   }
    const p=project(o,[x+q.x,y+q.y,z+q.z]);
    const dx=project(o,[x+q.x+1,y+q.y,z+q.z]),dy=project(o,[x+q.x,y+q.y+1,z+q.z]);
    if(visible&&p.visible&&opacity>0&&scale>0){
@@ -1898,7 +1993,7 @@ const Typography=(()=>{
   }
   return result.sort((a,b)=>a.z-b.z)
  }
- return {fields,letters,create,letter,glyphs,font,validFont,valid,layout,rotate,project,path}
+ return {fields,letters,create,letter,glyphs,font,validFont,valid,layout,rotate,project,path,band,orbit}
 })();
 if(typeof module!=='undefined')module.exports=Typography;
 
@@ -3057,6 +3152,9 @@ const LayerGroup=(()=>{
   }else if(domain==='type'&&index===0&&point===-1&&l.data.typography&&Object.hasOwn(type.fields,key)){
    obj=l.data.typography;section='文字';
    const [label,min,max]=type.fields[key];rule={label,min,max}
+  }else if(domain==='type'&&index===0&&point===-1&&l.data.typography?.orbit3D&&Object.hasOwn(type.orbit.fields,key)){
+   obj=l.data.typography.orbit3D;section='空间环绕';
+   const [label,min,max]=type.orbit.fields[key];rule={label,min,max,step:key==='waves'?1:.1}
   }
   if(!obj||!rule)fail('参数目标不存在');
   const value=obj[slot]??0,name=(layer+1)+' · '+section+' '+rule.label;
@@ -3077,6 +3175,7 @@ const LayerGroup=(()=>{
    mix(l)?.effects.forEach((e,j)=>Object.keys(e.params).forEach(k=>add(i,'effect',j,k,e.keys[k])));
    if(l.data.mask)for(const k of Object.keys(maskLabels))add(i,'mask',0,k,k==='invert'?null:l.data.mask.frames);
    if(l.data.typography)for(const k of Object.keys(type.fields))add(i,'type',0,k)
+   if(l.data.typography?.orbit3D)for(const k of Object.keys(type.orbit.fields))add(i,'type',0,k)
   });
   return list
  }
@@ -5307,12 +5406,34 @@ function createFrameReader(reduced=false){
 function createPreviewQueue(showError){
  const reader=createFrameReader();
  let next,task,revision=0;
+ // A slider can redraw the same video several dozen times. Share a small
+ // CPU copy between the picture, its matte and duplicate cutouts, only
+ // while dragging. Decoder canvases themselves are pooled and mutable.
+ const drafts=[];
+ function interactive(request,frames){
+  if(!request.draft)return frames;
+  const result={...frames};
+  for(const {slot,asset,frame} of request.sources){
+   const img=frames[slot];
+   if(!img)continue;
+   let copy=drafts.find(q=>q.asset===asset&&q.frame===frame);
+   if(!copy){
+    if(drafts.length>=4)continue;
+    const scale=Math.min(1,1280/img.width,720/img.height);
+    const view=new OffscreenCanvas(Math.max(1,Math.round(img.width*scale)),Math.max(1,Math.round(img.height*scale)));
+    view.getContext('2d',{willReadFrequently:true}).drawImage(img,0,0,view.width,view.height);
+    copy={asset,frame,view};drafts.push(copy)
+   }
+   result[slot]=copy.view
+  }
+  return result
+ }
  async function pump(){
   while(next){
    const request=next;next=null;
    try{
     const frames=await reader.read(request.sources);
-    if(request.id===revision||(request.running&&next?.running&&next.sources.length))request.draw(frames)
+    if(request.id===revision||(request.running&&next?.running&&next.sources.length))request.draw(interactive(request,frames))
    }catch(error){
     try{await reader.close()}catch{} // Keep the original decode error and allow the next seek.
     if(request.id===revision)showError(error||Error('视频解码中断'))
@@ -5320,10 +5441,11 @@ function createPreviewQueue(showError){
   }
   task=null
  }
- function request(sources,draw,running){
+ function request(sources,draw,running,draft=false){
   const id=++revision;
+  if(!draft||running)drafts.length=0;
   if(!sources.length)draw({});
-  next={id,sources,draw:sources.length?draw:()=>{},running};
+  next={id,sources,draw:sources.length?draw:()=>{},running,draft:draft&&!running};
   if(!task)task=pump()
  }
  return {request,ready:()=>task}
@@ -5393,7 +5515,7 @@ const thumbnails=(()=>{
 <script>
 // Convert each grayscale image to alpha once. Both preview and export reuse this mask.
 const Composite=(()=>{
- const masks=new WeakMap(),surfaces=new WeakMap();
+ const masks=new WeakMap(),surfaces=new WeakMap(),centres=new WeakMap();
  let builds=0;
  function alpha(img){
   if(masks.has(img))return masks.get(img);
@@ -5401,10 +5523,16 @@ const Composite=(()=>{
   const canvas=new OffscreenCanvas(w,h),ctx=canvas.getContext('2d',{willReadFrequently:true});
   ctx.drawImage(img,0,0);
   const frame=ctx.getImageData(0,0,w,h),data=frame.data;
+  let l=w,r=-1,t=h,b=-1;
   for(let i=0;i<data.length;i+=4){
    const gray=(54*data[i]+183*data[i+1]+19*data[i+2])/256;
-   data[i+3]=Math.round(data[i+3]*gray/255)
+   data[i+3]=Math.round(data[i+3]*gray/255);
+   if(data[i+3]>=128){
+    const x=(i/4)%w,y=Math.floor(i/4/w);
+    l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)
+   }
   }
+  if(r>=0)centres.set(img,[(l+r+1)/(2*w),(t+b+1)/(2*h)]);
   ctx.putImageData(frame,0,0);masks.set(img,canvas);builds++;
   return canvas
  }
@@ -5536,7 +5664,7 @@ const Composite=(()=>{
    if(!surface||surface.width!==width||surface.height!==height){
     surface=new OffscreenCanvas(width,height);soft.set(matte,surface)
    }
-   const out=surface.getContext('2d');
+   const out=surface.getContext('2d',source?.draft?{willReadFrequently:true}:undefined);
    out.clearRect(0,0,width,height);
    out.filter='blur('+mask.feather*scale+'px)';
    out.drawImage(matte.canvas,0,0);out.filter='none';
@@ -5551,7 +5679,9 @@ const Composite=(()=>{
   const {width:w,height:h}=ctx.canvas;
   let pair=buffers.get(ctx);
   if(!pair||pair.content.canvas.width!==w||pair.content.canvas.height!==h){
-   pair={content:new OffscreenCanvas(w,h).getContext('2d'),mattes:new Map()};
+   // The small interactive layer is read back for morphology. Keep its
+   // colour, alpha and blur on the same backend to avoid a round trip.
+   pair={content:new OffscreenCanvas(w,h).getContext('2d',w<1920?{willReadFrequently:true}:undefined),mattes:new Map()};
    buffers.set(ctx,pair)
   }
   const {content,mattes}=pair;
@@ -5568,13 +5698,18 @@ const Composite=(()=>{
    // Colour is always kept at scene resolution. Limit cached planes per layer.
    const sigma=mask.feather*w/1920;
    const div=sigma>=16&&w>=3840?4:sigma>=8&&w>=1920?2:1;
-   if(!mattes.has(div)){
+   // Keep the original rasterizer for full-size vector edges. Chromium
+   // rounds coverage differently on canvases forced into readback mode.
+   const read=w<1920||!!(mask.expand&&(mask.kind==='image'||mask.region||mask.strokes?.length));
+   const key=read?-div:div;
+   if(!mattes.has(key)){
     if(mattes.size>=2)mattes.delete(mattes.keys().next().value);
-    mattes.set(div,new OffscreenCanvas(w/div,h/div).getContext('2d',{willReadFrequently:true}))
+    const canvas=new OffscreenCanvas(w/div,h/div);
+    mattes.set(key,canvas.getContext('2d',read?{willReadFrequently:true}:undefined))
    }
-   const matte=mattes.get(div);
+   const matte=mattes.get(key);
    reset(matte,1/div);
-   stencil(matte,mask,box,assets,project,{img,rect});
+   stencil(matte,mask,box,assets,project,{img,rect,draft:w<1920});
    content.save();content.resetTransform();
    content.globalCompositeOperation=mask.invert&&!mask.feather?'destination-out':'destination-in';
    content.drawImage(matte.canvas,0,0,w,h);
@@ -5596,7 +5731,8 @@ const Composite=(()=>{
   const asset=project.masks.find(m=>m.id===fx.maskId).asset;
   return masked(ctx,img,assets[asset].img,fx.color)
  }
- return {paint,picture,stencil,morphology,alpha,get builds(){return builds}}
+ function centre(img){alpha(img);return centres.get(img)||[.5,.5]}
+ return {paint,picture,stencil,morphology,alpha,centre,get builds(){return builds}}
 })();
 
 </script>
@@ -5967,6 +6103,186 @@ const MotionRender=(()=>{
 
 </script>
 <script>
+// Software rasterizer for a curved, extruded type band. The two passes
+// share the same world coordinates. The subject plane cuts through triangles
+// at Z=0, including a single character crossing that plane.
+const OrbitRender=(()=>{
+ const cache=new Map();
+ let bytes=0,plane=null;
+ function texture(o,ch,color){
+  const font=Typography.font(o),key=[font,color,o.stroke,o.strokeColor,ch].join('|');
+  if(cache.has(key))return cache.get(key);
+  const c=new OffscreenCanvas(1,1),ctx=c.getContext('2d',{willReadFrequently:true});
+  ctx.font=font;ctx.textAlign='center';ctx.textBaseline='middle';
+  const m=ctx.measureText(ch),pad=o.stroke+3;
+  const x=-m.actualBoundingBoxLeft-pad,y=-m.actualBoundingBoxAscent-pad;
+  const width=Math.max(1,m.actualBoundingBoxRight+pad-x),height=Math.max(1,m.actualBoundingBoxDescent+pad-y);
+  const scale=Math.min(3,540/Math.max(width,height));
+  const w=c.width=Math.ceil(width*scale),h=c.height=Math.ceil(height*scale);
+  ctx.setTransform(scale,0,0,scale,-x*scale,-y*scale);
+  ctx.font=font;ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+  if(o.stroke){ctx.lineWidth=o.stroke*2;ctx.strokeStyle=o.strokeColor;ctx.strokeText(ch,0,0)}
+  ctx.fillStyle=color;ctx.fillText(ch,0,0);
+  const data=ctx.getImageData(0,0,w,h).data;
+  const tex={x,y,scale,w,h,data};
+  cache.set(key,tex);bytes+=data.byteLength;
+  while(cache.size>96||bytes>16*1024*1024){
+   const first=cache.keys().next().value;
+   bytes-=cache.get(first).data.byteLength;cache.delete(first)
+  }
+  return tex
+ }
+ // Trace exposed texel edges, including internal counters such as O and 口.
+ // Merge contiguous runs and connect the two caps with actual side walls.
+ function edges(tex,draft){
+  const key=draft?'previewEdges':'edges';
+  if(tex[key])return tex[key];
+  // Sample the side contour according to the preview's pixel density.
+  const {w,h,data}=tex,step=Math.max(1,Math.floor(tex.scale/(draft ? .5 : 1.35))),out=[];
+  const solid=(x,y)=>x>=0&&y>=0&&x<w&&y<h&&data[(y*w+x)*4+3]>127;
+  for(let turn=0;turn<2;turn++){
+   const size=turn?h:w,rows=turn?w:h;
+   const hit=(u,v)=>turn?solid(v,u):solid(u,v);
+   for(let v=0;v<=rows;v+=step){
+    let start=0,last=0;
+    for(let u=0;u<=size+step;u+=step){
+     const dir=Number(hit(u,v))-Number(hit(u,v-step));
+     if(dir===last&&u-start<30)continue;
+     if(last){
+      const a=start-step*.5,b=u-step*.5,c=v-step*.5;
+      out.push(turn?[c,a,c,b]:[a,c,b,c])
+     }
+     start=u;last=dir
+    }
+   }
+  }
+  tex[key]=out;return out
+ }
+ function buffer(w,h){
+  if(!plane||plane.w<w||plane.h<h){
+   const W=Math.max(plane?.w||0,Math.ceil(w/128)*128),H=Math.max(plane?.h||0,Math.ceil(h/64)*64);
+   const ctx=new OffscreenCanvas(W,H).getContext('2d',{willReadFrequently:true});
+   const img=ctx.createImageData(W,H);
+   plane={w:W,h:H,ctx,img,z:new Float32Array(W*H)}
+  }
+  plane.z.fill(0,0,h*plane.w);
+  plane.img.data.fill(0,0,h*plane.w*4);
+  return plane
+ }
+ // Perspective-correct texture coordinates: interpolate 1/w, u/w and v/w
+ // in screen space, then divide at the fragment, never at the glyph centre.
+ function triangle(dst,a,b,c,tex,side,opacity,half,left,top,width,height){
+  const x0=a.x,y0=a.y,x1=b.x-a.x,y1=b.y-a.y,x2=c.x-a.x,y2=c.y-a.y,det=x1*y2-y1*x2;
+  if(Math.abs(det)<1e-7)return;
+  const minX=Math.max(left,Math.ceil(Math.min(x0,b.x,c.x)-.5)),maxX=Math.min(left+width-1,Math.floor(Math.max(x0,b.x,c.x)-.5));
+  const minY=Math.max(top,Math.ceil(Math.min(y0,b.y,c.y)-.5)),maxY=Math.min(top+height-1,Math.floor(Math.max(y0,b.y,c.y)-.5));
+  if(minX>maxX||minY>maxY)return;
+  const du=y2/det,dv=-y1/det,rgba=dst.img.data,depth=dst.z;
+  for(let y=minY;y<=maxY;y++){
+   let l=((minX+.5-x0)*y2-(y+.5-y0)*x2)/det;
+   let r=((y+.5-y0)*x1-(minX+.5-x0)*y1)/det;
+   let k=(y-top)*dst.w+minX-left;
+   for(let x=minX;x<=maxX;x++,l+=du,r+=dv,k++){
+    const s=1-l-r;
+    if(l< -1e-7||r< -1e-7||s< -1e-7)continue;
+    const q=s*a.q+l*b.q+r*c.q;
+    if(q<depth[k]||half==='front'&&q<1||half==='back'&&q>=1)continue;
+    const p=k*4;
+    if(!tex){
+     rgba[p]=side[0];rgba[p+1]=side[1];rgba[p+2]=side[2];rgba[p+3]=255*opacity;depth[k]=q;
+     continue
+    }
+    const u=(s*a.u+l*b.u+r*c.u)/q-.5,v=(s*a.v+l*b.v+r*c.v)/q-.5;
+    const i=Math.floor(u),j=Math.floor(v);
+    if(i<0||j<0||i+1>=tex.w||j+1>=tex.h)continue;
+    const X=u-i,Y=v-j,B=tex.data,P=(j*tex.w+i)*4,R=P+tex.w*4;
+    const e=B[P+3]*(1-X)*(1-Y),f=B[P+7]*X*(1-Y),g=B[R+3]*(1-X)*Y,h=B[R+7]*X*Y;
+    const alpha=e+f+g+h;
+    if(alpha<1)continue;
+    const keep=(1-alpha/255)*rgba[p+3],total=alpha+keep;
+    for(let b=0;b<3;b++)rgba[p+b]=(B[P+b]*e+B[P+4+b]*f+B[R+b]*g+B[R+4+b]*h+rgba[p+b]*keep)/total;
+    rgba[p+3]=total*opacity;depth[k]=q
+   }
+  }
+ }
+ function draw(ctx,p,o,rect,chars,poses,band){
+  const {width:W,height:H}=ctx.canvas,k=W/1920,q=o.orbit3D;
+  const ox=W/2+rect.x*k,oy=H/2+rect.y*k,rot=Geometry.radians(rect.rot);
+  const C=Math.cos(rot)*rect.scale*k/100,S=Math.sin(rot)*rect.scale*k/100;
+  const side=q.side.slice(1).match(/../g).map(s=>parseInt(s,16)),half=p.half;
+  let left=W,right=0,top=H,bottom=0;
+  const faces=[];
+  function project(v){
+   const d=1/v.w;
+   const x=ox+v.X*d,y=oy+v.Y*d;
+   left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+   return {x,y,q:d,u:v.u*d,v:v.v*d}
+  }
+  function cut(a,b){
+   const t=(.04-a.w)/(b.w-a.w),mix=k=>a[k]+(b[k]-a[k])*t;
+   return {X:mix('X'),Y:mix('Y'),w:.04,u:mix('u'),v:mix('v')}
+  }
+  function quad(a,b,c,d,texture,opacity){
+   if(half==='front'&&Math.min(a.w,b.w,c.w,d.w)>1||half==='back'&&Math.max(a.w,b.w,c.w,d.w)<=1)return;
+   let vs=[a,b,c,d];
+   if(vs.some(v=>v.w<.04)){
+    const clipped=[];
+    for(let i=0;i<4;i++){
+     const v=vs[i],u=vs[(i+3)%4];
+     if((v.w<.04)!==(u.w<.04))clipped.push(cut(u,v));
+     if(v.w>=.04)clipped.push(v)
+    }
+    if(clipped.length<3)return;
+    vs=clipped
+   }
+   faces.push({vertices:vs.map(project),texture,opacity})
+  }
+  for(const pose of poses){
+   const ch=chars[pose.i];if(!ch.trim())continue;
+   const tex=texture(o,ch,rect.color||'#fcfaf7');
+   const sample=band.glyph(pose.i,pose.rot,pose.scale,pose.lift);
+   function vertex(u,v,depth){
+    const t=sample(tex.x+u/tex.scale,tex.y+v/tex.scale,depth);
+    const x=(rect.flipX?-t.x:t.x)/t.scale,y=(rect.flipY?-t.y:t.y)/t.scale;
+    return {X:x*C-y*S,Y:x*S+y*C,w:1-t.z/o.perspective,u,v}
+   }
+   const z=q.thickness/2;
+   if(z)for(const [x,y,u,v] of edges(tex,W<=640&&rect.scale*pose.scale<=150))
+    quad(vertex(x,y,-z),vertex(x,y,z),vertex(u,v,z),vertex(u,v,-z),null,pose.opacity);
+   const steps=Math.max(2,Math.min(96,Math.ceil(tex.w/tex.scale*pose.scale/9)));
+   const rows=Math.max(1,Math.min(48,Math.ceil(tex.h/tex.scale*pose.scale*Math.abs(Math.sin(Geometry.radians(pose.rot)))/10)));
+   for(const depth of z?[-z,z]:[0]){
+    for(let j=0;j<rows;j++){
+     const y=j*tex.h/rows,v=(j+1)*tex.h/rows;
+     let a=vertex(0,y,depth),b=vertex(0,v,depth);
+     for(let i=1;i<=steps;i++){
+      const u=i*tex.w/steps,c=vertex(u,y,depth),d=vertex(u,v,depth);
+      quad(a,c,d,b,tex,pose.opacity);a=c;b=d
+     }
+    }
+   }
+  }
+  left=Math.max(0,Math.floor(left));top=Math.max(0,Math.floor(top));
+  const w=Math.min(W,Math.ceil(right))-left,h=Math.min(H,Math.ceil(bottom))-top;
+  if(w<=0||h<=0)return;
+  const dst=buffer(w,h);
+  for(const face of faces){
+   const a=face.vertices;
+   for(let i=2;i<a.length;i++)triangle(dst,a[0],a[i-1],a[i],face.texture,side,face.opacity,half,left,top,w,h)
+  }
+  dst.ctx.putImageData(dst.img,0,0,0,0,w,h);
+  ctx.save();ctx.resetTransform();ctx.globalAlpha=rect.opacity/100;
+  if(o.shadowAlpha){
+   ctx.shadowColor=o.shadowColor+Math.round(o.shadowAlpha*2.55).toString(16).padStart(2,'0');
+   ctx.shadowBlur=o.shadowBlur*k;ctx.shadowOffsetX=o.shadowX*k;ctx.shadowOffsetY=o.shadowY*k
+  }
+  ctx.drawImage(dst.ctx.canvas,0,0,w,h,left,top,w,h);ctx.restore()
+ }
+ return {draw}
+})();
+
+</script>
+<script>
 // Depth-sorted glyphs and projective planes. Orbit halves bracket the bound
 // picture in the same layer stack, so the real mask determines occlusion.
 const TypeRender=(()=>{
@@ -6009,6 +6325,15 @@ const TypeRender=(()=>{
     y=Math.min(y,top);Y=Math.max(Y,bottom)
    }
    if(runs.length){u=(x+X+1)/(2*w);v=(y+Y+1)/(2*h)}
+  }else if(o.orbit3D&&m?.kind==='image'&&!m.invert){
+   const entry=project.masks.find(q=>q.id===m.maskId);
+   if(assets[entry?.asset]?.img)[u,v]=Composite.centre(assets[entry.asset].img)
+  }else if(o.orbit3D&&m?.kind==='polygon'&&m.strokes&&!m.invert){
+   let x=Infinity,y=Infinity,X=-Infinity,Y=-Infinity;
+   for(const s of m.strokes)if(!s.erase)for(const [a,b] of s.points){
+    x=Math.min(x,a);y=Math.min(y,b);X=Math.max(X,a);Y=Math.max(Y,b)
+   }
+   if(Number.isFinite(x)){u=(x+X)/2;v=(y+Y)/2}
   }
   let pos=Geometry.point(b,(u-.5)*b.w,(v-.5)*b.h);
   for(const e of p.source.mix?.effects||[]){
@@ -6022,7 +6347,7 @@ const TypeRender=(()=>{
   }
   return pos
  }
- function box(ctx,source,project,frame,assets,override){
+ function box(ctx,source,project,frame,assets,override,bounds=true){
   const o=source.typography;
   ctx.save();ctx.font=Typography.font(o);
   const textWidth=Typography.glyphs(source.title).reduce((sum,g)=>sum+ctx.measureText(g).width+o.spacing,0)-o.spacing;
@@ -6030,17 +6355,29 @@ const TypeRender=(()=>{
   const rect=Geometry.title(source,Math.max(1,textWidth)),scale=rect.scale/100;
   const pos=centre(o,project,frame,assets,override);
   const ring=o.layout==='orbit';
+  if(bounds&&ring&&o.orbit3D){
+   const band=Typography.band(o,[1],0),q=o.orbit3D;
+   const height=(o.size*.65+o.stroke)*q.height/100;
+   let x=1,y=1;
+   for(let j=0;j<96;j++)for(const v of [-height,height])for(const z of [-q.thickness/2,q.thickness/2]){
+    const pt=band.sample(band.total*j/96,0,v,z);
+    if(pt.visible){x=Math.max(x,Math.abs(pt.x));y=Math.max(y,Math.abs(pt.y))}
+   }
+   return {...rect,x:rect.x+pos.x,y:rect.y+pos.y,w:2*x*scale,h:2*y*scale}
+  }
   return {...rect,x:rect.x+pos.x,y:rect.y+pos.y,w:scale*(ring?2*o.radiusX+o.size:Math.max(o.size,textWidth)),
    h:scale*(ring?2*o.radiusY*Math.abs(Math.sin(Geometry.radians(o.tilt)))+o.size:o.size*1.25)}
  }
  function draw(ctx,p,frame,project,assets,override){
-  const {source}=p,o=source.typography,rect=box(ctx,source,project,frame,assets,override);
+  const {source}=p,o=source.typography,rect=box(ctx,source,project,frame,assets,override,false);
   const scale=ctx.canvas.width/1920;
   ctx.save();ctx.setTransform(scale,0,0,scale,ctx.canvas.width/2,ctx.canvas.height/2);
   positionLayer(ctx,rect);ctx.scale(rect.scale/100,rect.scale/100);
   ctx.font=Typography.font(o);
   const chars=Typography.glyphs(source.title),widths=chars.map(ch=>ctx.measureText(ch).width);
-  const poses=Typography.layout(o,widths,frame-p.start);
+  const band=Typography.band(o,widths,frame-p.start);
+  const poses=Typography.layout(o,widths,frame-p.start,band);
+  if(band){ctx.restore();return OrbitRender.draw(ctx,p,o,rect,chars,poses,band)}
   ctx.fillStyle=rect.color||'#fcfaf7';ctx.strokeStyle=o.strokeColor;ctx.lineWidth=o.stroke*2;
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
   for(const q of poses){
@@ -6355,7 +6692,7 @@ function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={},gest
   surface=new OffscreenCanvas(1920*factor,1080*factor);
   cache.set(ctx,surface)
  }
- const scene=surface.getContext('2d',{alpha:false});
+ const scene=surface.getContext('2d',gesture?{alpha:false,willReadFrequently:true}:{alpha:false});
  scene.imageSmoothingEnabled=true;scene.imageSmoothingQuality=gesture?'low':'high';
  if(!plain&&StackRender.needed(project,main,overlays,titles))
   StackRender.compose(scene,project,frame,assets,override,decoded,overlays,titles);
@@ -7265,7 +7602,27 @@ const EditModel=(()=>{
   if(!layers.scene.validSource(source,next))return error('文字、字体、路径或空间参数无效');
   return finish(next,p)
  }
- return {item,trim,remap,freeze,isolate,adjustment,compose,style,add,addText,splitPart,replace,extract,snapTo,duplicate}
+ // Build the cutout and the title binding as one draft. The backing
+ // picture stays intact, even when it also owns the embedded title.
+ function orbitSubject(doc,title,target,mask,layout){
+  const text=item(doc,title),p=item(doc,target);
+  if(!text||!T.isTitle(text.lane)||text.source.typography?.layout!=='orbit'||
+     !p||p.source.adjustment||p.lane!=='v'&&!T.isOverlay(p.lane)||!T.overlaps(text,p))return error('请在文字与画面重叠处选择主体');
+  if(T.locked(doc,text.lane)||T.locked(doc,p.lane)||doc.hide[p.lane]||doc.hide[text.lane])return error('请显示并解锁文字和素材轨');
+  if(p.source.mask||!layers.masks.valid(mask,doc,layers.masks.references(doc)))return error('请使用现有蒙版或选择没有蒙版的画面');
+  const list=p.lane==='v'?'clips':'parts';
+  const temp={...doc,schema:layers.version,[list]:doc[list].map(q=>q===p.source?{...q,mask}:q)};
+  const cut=isolate(temp,p,layout);
+  if(cut.error)return cut;
+  const id=cut.item.lane;
+  const stack=layers.scene.order(cut.doc).filter(l=>l!==id);
+  stack.splice(stack.indexOf(p.lane)+1,0,id);
+  const next={...cut.doc,stack};
+  next.lanes={...next.lanes,names:{...next.lanes.names,[id]:'环绕主体'}};
+  const result=style(next,text,{...text.source.typography,subject:id});
+  return result.error?result:{...result,subject:cut.item}
+ }
+ return {item,trim,remap,freeze,isolate,adjustment,compose,style,orbitSubject,add,addText,splitPart,replace,extract,snapTo,duplicate}
 })();
 if(typeof module!=='undefined')module.exports=EditModel;
 
@@ -8511,8 +8868,10 @@ const PenUI=(()=>{
    ctx.fillStyle='#0d0f15';ctx.fillRect(0,0,width,height);ctx.drawImage(source,0,0);
    matte.resetTransform();matte.clearRect(0,0,width,height);
    matte.setTransform(.5,0,0,.5,width/2,height/2);
-   Composite.stencil(matte,mask,box,assets,project);
-   matte.save();matte.resetTransform();matte.globalCompositeOperation=mask.invert?'source-out':'source-in';
+   // The isolated source is already positioned in the project frame.
+   // Use the same intersection, inversion and feather as the final image.
+   Composite.paint(matte,source,{x:0,y:0,w:1920,h:1080,opacity:100,rot:0},[{mask,box}],assets,project);
+   matte.save();matte.resetTransform();matte.globalCompositeOperation='source-in';
    matte.fillStyle='#40ffcd';matte.fillRect(0,0,width,height);matte.restore();
    ctx.globalAlpha=.32;ctx.drawImage(matte.canvas,0,0);ctx.globalAlpha=1;
    if(tool==='pen'&&mask.points?.length){
@@ -8732,7 +9091,7 @@ const MaskTrackUI=(()=>{
  }
  function bind(p){
   if(!$('maskTrack'))return;
-  click('maskTrack',()=>start(p,$('trackDirection').value,$('trackPosition').checked));
+  click('maskTrack',()=>{if(MaskUI.active())start(p,$('trackDirection').value,$('trackPosition').checked)});
   if($('clearTrack'))click('clearTrack',()=>MaskUI.commit(p,MaskModel.withoutTrack(p.matte)))
  }
  function target(mask,w,h,sample,assets,project){
@@ -8742,8 +9101,15 @@ const MaskTrackUI=(()=>{
   Composite.stencil(c,{...mask,feather:0,expand:0},b,assets,project);
   return c
  }
+ // A title can start the same transaction without giving up selection.
+ function linked(p){
+  if(!p?.source.mask||p.source.mask.invert||p.source.mask.track)return;
+  start({...p,matte:MaskModel.sample(p.source.mask,f-p.start)},'both',false)
+ }
  async function start(p,dir,positionOnly){
-  if(active||blocked(p.lane)||toolPanel.pending||!MaskUI.active())return;
+  if(active||blocked(p.lane)||toolPanel.pending||EditModel.item(doc,p)?.source!==p.source||
+   f<p.start||f>=p.start+p.d||pool[p.source.asset]?.kind!=='video'||TimeMap.frozen(p.source))return;
+  stop();
   if(doc.hide[p.lane])return tell('请先显示所选画面');
   if(p.matte.follow!=='clip')return tell('请先将蒙版跟随设为「所在画面」');
   const owner=doc,stamp=f,a=pool[p.source.asset],mask=p.matte,assets=pool;
@@ -8825,7 +9191,7 @@ const MaskTrackUI=(()=>{
   }catch(e){if(live())set('trackHint',e.message+'。未修改蒙版。')}
   finally{try{await reader.close()}catch{}}
  }
- return {block,bind,cancel}
+ return {block,bind,cancel,linked}
 })();
 
 </script>
@@ -9660,6 +10026,205 @@ const CurveUI=(()=>{
 
 </script>
 <script>
+// Author the closed band in plan view. Teal is near the camera, violet far.
+const OrbitUI=(()=>{
+ const T=Typography;
+ const label=id=>id==='v'?'主画面':LaneUI.label(id);
+ const item=id=>id==='v'?EditModel.item(doc,{lane:id,id:picture().c.id}):Tracks.active(doc,id,f);
+ function sources(){
+  return ['v',...LaneUI.layout().video.filter(lane=>!item(lane)?.source.adjustment)]
+ }
+ function matteOnly(id){
+  return SceneFX.order(doc).some(lane=>{
+   const p=item(lane);
+   if(!p||doc.hide[lane])return false;
+   const m=SceneFX.read(p).matte;
+   return m?.only&&m.lane===id
+  })
+ }
+ function subject(){
+  return SceneFX.order(doc).slice().reverse().find(id=>{
+   if(doc.hide[id]||Tracks.isTitle(id))return false;
+   const p=item(id),m=p?.source.mask;
+   return p&&!p.source.adjustment&&(m&&!m.invert||p.source.mix?.matte)&&!matteOnly(id)
+  })||''
+ }
+ function enable(o){
+  return {...o,layout:'orbit',...(!o.orbit3D?{orbit3D:Orbit3D.create()}:{}),
+   ...(o.layout!=='orbit'&&!o.orbit3D?{angle:o.angle||90}:{}),subject:o.subject||subject()}
+ }
+ const labels={radiusX:'横向半径',radiusY:'纵深半径',speed:'速度 °/秒',angle:'起始角',size:'字号'};
+ function block(o,pick,numbers){
+  const q=o.orbit3D;
+  const list=[['','自由中心 · 无遮挡'],...sources().map(id=>[id,label(id)+(item(id)?.source.mask?' · 蒙版':'')])];
+  if(o.subject&&!list.some(([id])=>id===o.subject))list.push([o.subject,label(o.subject)+' · 暂不可用']);
+  const target=pick('type-subject','中心与遮挡',list,o.subject)+
+   '<div class="orbit-status"><p id="orbitHint"></p><div class="row">'+
+   '<button class="subbtn" id="orbitExisting">绑定可见主体</button>'+
+   '<button class="subbtn" id="orbitAuto">一键选主体</button><button class="subbtn" id="orbitBox">框选并绑定</button>'+
+   '<button class="subbtn" id="orbitEditMask">编辑主体蒙版</button>'+
+   '<button class="subbtn" id="orbitTrack">自动跟踪主体</button></div></div>';
+  const direction=pick('type-direction','方向',[[1,'正向'],[-1,'反向']],o.direction);
+  const preset='<div class="row orbit-presets"><button id="typeCircle" class="subbtn">正圆</button><button id="typeEllipse" class="subbtn">椭圆</button>'+
+   (q?'<button id="typeSquare" class="subbtn">圆角框</button><button id="typeRipple" class="subbtn">波浪</button>':'')+'</div>';
+  if(!q)return target+'<button class="subbtn" id="upgradeOrbit">升级为 3D 环绕</button>'+preset+
+   numbers(['radiusX','radiusY','tilt','speed','angle','perspective'])+direction;
+  function sliders(keys){
+   return keys.map(k=>{
+    const nested=Object.hasOwn(Orbit3D.fields,k),[name,min,max]=(nested?Orbit3D.fields:T.fields)[k];
+    const title=labels[k]||name,value=(nested?q:o)[k],step=k==='waves'?1:.1;
+    const attr='min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'"';
+    return '<div class="orbit-slider"><label for="type-'+k+'">'+esc(title)+'</label>'+
+     '<input type="range" class="fill" data-orbit-range="'+k+'" '+attr+' aria-label="'+esc(title)+'滑杆">'+
+     '<input type="number" id="type-'+k+'" '+attr+'></div>'
+   }).join('')
+  }
+  return target+preset+
+   '<svg id="orbitShape" viewBox="-150 -79 300 158" aria-label="轨道俯视图，拖动八个控制点改变轮廓"></svg>'+
+   '<p class="fx-help">俯视图 · 拖圆点局部塑形，青色为近侧。整体位置和缩放可在预览框调整。</p>'+
+   sliders(['radiusX','radiusY','tilt','size','height','arc','angle','speed'])+direction+
+   sliders(['thickness','power','wave','waves','perspective'])+
+   '<label class="type-field">侧面颜色<input type="color" id="orbitSide" value="'+q.side+'"></label>'+
+   '<label class="row orbit-check"><input id="orbitBack" type="checkbox" '+(q.readBack?'checked':'')+'> 远侧字正向可读</label>'+
+   '<p class="fx-help">在「空间」调整 XYZ 旋转、深度和锚点。字距与颜色在「样式」中设置。</p>'
+ }
+ function sync(){
+  if(!$('orbitHint'))return;
+  const id=$('type-subject').value,p=item(id||'v'),s=p?.source;
+  const available=id&&s&&!s.adjustment&&!doc.hide[id]&&!matteOnly(id);
+  const hasMask=available&&s.mask;
+  const canExtract=!!s&&!s.mask&&!s.adjustment&&!doc.hide[p.lane]&&!matteOnly(p.lane);
+  const video=hasMask&&!hasMask.invert&&pool[s.asset]?.kind==='video'&&!TimeMap.frozen(s);
+  const track=!video?'':hasMask.track?' 已按源帧跟踪。':
+   hasMask.follow==='clip'?' 若人物移动，请自动跟踪主体。':' 要跟踪人物，请将蒙版跟随设为「所在画面」。';
+  const status=!id?'尚未绑定。选择带蒙版的主体，或从主画面提取。':
+   !available?'此帧没有可见主体，请检查时长、显隐和轨道遮罩。':
+   hasMask?.invert?'当前是反选背景，请改绑保留人物的主体层。':
+   hasMask||s.mix?.matte?'主体遮住远侧，近侧从主体前方经过。'+track:
+   '此层没有蒙版。完全不透明的画面会遮住整段远侧文字。';
+  if($('orbitHint').textContent!==status)set('orbitHint',status);
+  $('orbitHint').classList.toggle('ready',!!available&&!hasMask?.invert&&!!(hasMask||s.mix?.matte));
+  const existing=subject();
+  toggle('orbitExisting',!!existing&&existing!==id);
+  toggle('orbitAuto',canExtract);toggle('orbitBox',canExtract);
+  toggle('orbitEditMask',!!hasMask);
+  toggle('orbitTrack',!!video&&hasMask.follow==='clip'&&!hasMask.track)
+ }
+ let drag=null;
+ function cancel(){
+  if(!drag)return;
+  const old=drag;drag=null;
+  if(old.svg.hasPointerCapture(old.id))old.svg.releasePointerCapture(old.id);
+  if(old.svg.isConnected){old.draw(old.o);paint()}
+ }
+ function bind(p,o,write){
+  const q=o.orbit3D;
+  sync();
+  click('orbitExisting',()=>{const id=subject();if(id)write({...o,subject:id})});
+  click('orbitEditMask',()=>{const src=item(o.subject);if(src?.source.mask)MaskUI.open(src)});
+  click('orbitTrack',()=>{
+   if(blocked(p.lane)||toolPanel.pending||!o.subject)return;
+   if(f<p.start||f>=p.start+p.d)return tell('请将播放头移入文字片段');
+   MaskTrackUI.linked(item(o.subject))
+  });
+  function extract(mode){
+   const src=item(o.subject||'v');
+   if(!src||src.source.mask||blocked(p.lane,src.lane)||toolPanel.pending)return;
+   if(f<p.start||f>=p.start+p.d)return tell('请将播放头移入文字片段');
+   PenUI.open(src,mode,mask=>{
+    if(blocked(p.lane,src.lane)||toolPanel.pending)return;
+    const result=EditModel.orbitSubject(doc,p,src,mask,LaneUI.layout());
+    if(result.error)return tell(result.error);
+    closeDlg();
+    if(mutate(()=>{doc=result.doc;trackUI.selection=result.item},src.lane,p.lane)){
+     LaneUI.reveal(result.subject.lane);
+     tell('已提取透明主体并绑定环绕文字，可一次撤销')
+    }
+   })
+  }
+  click('orbitBox',()=>extract('box'));click('orbitAuto',()=>extract('auto'));
+  function preset(radiusY,power,wave){
+   const next={...o,radiusY};
+   if(q)next.orbit3D={...q,radii:Array(8).fill(1),power,wave,waves:2};
+   write(next)
+  }
+  click('typeCircle',()=>preset(o.radiusX,2,0));
+  click('typeEllipse',()=>preset(Math.max(1,Math.round(o.radiusX*.6)),2,0));
+  if(!q){click('upgradeOrbit',()=>write(enable(o)));return}
+  click('typeSquare',()=>preset(o.radiusY,5,0));
+  click('typeRipple',()=>preset(o.radiusY,2,Math.round(o.size*1.1)));
+  function nested(patch){write({...o,orbit3D:{...q,...patch}})}
+  $('orbitSide').onchange=e=>nested({side:e.target.value});
+  $('orbitBack').onchange=e=>nested({readBack:e.target.checked});
+  const svg=$('orbitShape');
+  function scale(value){
+   const max=Math.max(1,...value.orbit3D.radii);
+   return Math.min(115/value.radiusX,59/value.radiusY)/max
+  }
+  function draw(value){
+   const k=drag?.k||scale(value);
+   function point(a){
+    const [x,,z]=Orbit3D.point(value,a);
+    return [k*x,k*z].map(n=>n.toFixed(2))
+   }
+   const curve=a=>'M'+Array.from({length:73},(_,i)=>point(a+i*2.5)).join(' L');
+   svg.innerHTML='<path d="M-145 0H145M0 -71V71" stroke="#31343d" stroke-dasharray="3 5"/>'+
+    '<path d="'+curve(180)+'" stroke="#b696ee" fill="none" stroke-width="2"/>'+
+    '<path d="'+curve(0)+'" stroke="#60e9c7" fill="none" stroke-width="2"/>'+
+    '<text x="-139" y="-56" fill="#b696ee">后</text><text x="-139" y="65" fill="#60e9c7">前</text>'+
+    '<circle r="3" fill="#d0d5e0"/>'+value.orbit3D.radii.map((r,i)=>{
+     const [x,z]=point(i*45);
+     return '<circle data-radius="'+i+'" cx="'+x+'" cy="'+z+'" r="6" fill="'+(i>4?'#b696ee':'#60e9c7')+'" stroke="#101317" stroke-width="2"/>'
+    }).join('')
+  }
+  draw(o);
+  for(const slider of all('[data-orbit-range]')){
+   const k=slider.dataset.orbitRange,number=$('type-'+k);
+   rangePaint(slider);
+   for(const input of [slider,number]){
+    function update(preview){
+     if(!input.validity.valid||!Number.isFinite(input.valueAsNumber)){
+      if(!preview){tell('请检查数值范围和步长');inspect();paint()}return
+     }
+     const v=input.valueAsNumber;
+     (input===slider?number:slider).value=v;rangePaint(slider);
+     const value=Object.hasOwn(q,k)?{...o,orbit3D:{...q,[k]:v}}:{...o,[k]:v};
+     if(['radiusX','radiusY','power'].includes(k))draw(value);
+     write(value,preview)
+    }
+    input.onfocus=()=>stop();input.oninput=()=>update(true);input.onchange=()=>update(false);
+    input.onkeydown=e=>{
+     if(e.key==='Escape'){e.preventDefault();e.stopPropagation();number.value=slider.value=number.defaultValue;rangePaint(slider);draw(o);paint();input.blur()}
+     if(e.key==='Enter')input.blur()
+    }
+   }
+  }
+  svg.onpointerdown=e=>{
+   if(e.button||drag||e.target.dataset.radius==null||blocked(p.lane)||toolPanel.pending)return;
+   stop();e.preventDefault();
+   const i=+e.target.dataset.radius,k=scale(o),[x,,z]=Orbit3D.point(o,i*45);
+   drag={o,svg,id:e.pointerId,i,k,x:k*x/q.radii[i],y:k*z/q.radii[i],draw,value:o};
+   svg.setPointerCapture(e.pointerId)
+  };
+  svg.onpointermove=e=>{
+   if(drag?.id!==e.pointerId)return;
+   const v=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+   const {i,x,y}=drag,radii=q.radii.slice();
+   radii[i]=clamp(Math.round(1000*(x*v.x+y*v.y)/(x*x+y*y))/1000,.2,2);
+   drag.value={...o,orbit3D:{...q,radii}};draw(drag.value);write(drag.value,true)
+  };
+  svg.onpointerup=e=>{
+   if(drag?.id!==e.pointerId)return;
+   const value=drag.value;drag=null;write(value)
+  };
+  svg.onpointercancel=svg.onlostpointercapture=cancel
+ }
+ window.addEventListener('blur',cancel);
+ return {enable,block,bind,sync,cancel,get dragging(){return !!drag}}
+})();
+
+</script>
+<script>
 const TypeUI=(()=>{
  const T=Typography;
  let chosen=0,expanded=false,section='layout',last;
@@ -9679,12 +10244,8 @@ const TypeUI=(()=>{
      'type="number" step="0.1" min="'+min+'" max="'+max+'" value="'+values[k]+'"></label>'
    }).join('')+'</div>'
   }
-  const sources=[['','自由中心'],['v','主画面'],...LaneUI.layout().video.filter(lane=>!doc.parts?.some(q=>q.lane===lane&&q.adjustment)).map(id=>[id,LaneUI.label(id)])];
-  const layout=pick('type-layout','排列',[['line','横排'],['path','路径文字'],['orbit','环绕主体']],o.layout)+
-   (o.layout==='orbit'?pick('type-subject','中心绑定',sources,o.subject)+
-    numbers(['radiusX','radiusY','tilt','speed','angle','perspective'])+pick('type-direction','方向',[[1,'正向'],[-1,'反向']],o.direction)+
-    '<div class="row"><button id="typeCircle" class="subbtn">正圆轨道</button><button id="typeEllipse" class="subbtn">椭圆轨道</button></div>'+
-    '<p class="fx-help">绑定后，轨道中心跟随主体。后半圈由该画面实际遮挡，位置参数用作附加偏移。</p>':
+  const layout=pick('type-layout','排列',[['line','横排'],['path','路径文字'],['orbit',o.layout==='orbit'&&!o.orbit3D?'经典环绕':'3D 环绕主体']],o.layout)+
+   (o.layout==='orbit'?OrbitUI.block(o,pick,numbers):
     o.layout==='path'?'<svg id="typePath" viewBox="-960 -540 1920 1080" aria-label="拖动路径端点和控制柄"></svg>'+
      '<p class="fx-help">拖动圆点改路径，紫色点调整弧度。文字沿切线排布，超出端点的字符会隐藏。</p>'+numbers(['pathOffset','spacing']):numbers(['size','spacing']));
   const paint='<label class="type-field">本机字体<input list="localFonts" id="type-font" maxlength="64" value="'+esc(o.font)+'"></label>'+
@@ -9697,7 +10258,7 @@ const TypeUI=(()=>{
    numbers(['delay','duration','lift'])+pick('type-character','单字变换',chars.map((s,i)=>[i,(i+1)+' · '+s]),chosen)+numbers(Object.keys(T.letters),true)+
    '<button class="subbtn" id="resetCharacter">还原此字</button>';
   const space=numbers(['rx','ry','rz','depth','perspective','ax','ay','az']);
-  return '<details class="block fx-block type-block" id="typeBlock" '+(expanded?'open':'')+'><summary>文字与空间</summary>'+
+  return '<details class="block fx-block type-block" id="typeBlock" '+(expanded?'open':'')+'><summary>文字与空间 <button id="quickOrbit" type="button" class="subbtn">3D 环绕</button></summary>'+
    '<div class="row type-tabs">'+Object.entries(labels).map(([k,v])=>'<button data-type-tab="'+k+'" class="'+(k===section?'on':'')+'">'+v+'</button>').join('')+
    '</div>'+({layout,paint,animation,space})[section]+
    (p.source.typography?'<button class="subbtn type-reset" id="resetType">恢复普通标题</button>':'')+'</details>'
@@ -9720,11 +10281,16 @@ const TypeUI=(()=>{
    if(JSON.stringify(o)===JSON.stringify(value)){paint();return}
    expanded=true;mutate(()=>{doc=result.doc},p.lane)
   }
+  click('quickOrbit',e=>{
+   e.preventDefault();section='layout';expanded=true;
+   if(o.layout==='orbit'&&o.orbit3D)inspect();else write(OrbitUI.enable(o))
+  });
   for(const id of ['layout','subject','entrance','direction','font','weight','strokeColor','shadowColor']){
    const el=$('type-'+id);if(!el)continue;
    el.onfocus=()=>stop();
    el.onchange=()=>{
     if(id==='font'&&!T.validFont(el.value)){el.value=o.font;return tell('请输入本机字体名称')}
+    if(id==='layout'&&el.value==='orbit')return write(OrbitUI.enable(o));
     write({...o,[id]:['direction','weight'].includes(id)?Number(el.value):el.value})
    };
    el.onkeydown=e=>{if(e.key==='Enter')el.blur()}
@@ -9751,10 +10317,7 @@ const TypeUI=(()=>{
    $('type-character').onchange=e=>{chosen=+e.target.value;expanded=true;inspect()};
    click('resetCharacter',()=>{const chars={...o.chars};delete chars[chosen];write({...o,chars})})
   }
-  if($('typeCircle')){
-   click('typeCircle',()=>write({...o,radiusY:o.radiusX}));
-   click('typeEllipse',()=>write({...o,radiusY:Math.max(1,Math.round(o.radiusX*.6))}))
-  }
+  if($('typeCircle'))OrbitUI.bind(p,o,write);
   if($('resetType'))click('resetType',()=>write(null));
   const svg=$('typePath');if(!svg)return;
   const path=structuredClone(o.path);
@@ -10531,7 +11094,7 @@ function paint(project=previewProject||doc,frame=f,gesture=false){
   paintResolved(project,frame,decoded,gesture);
   canvas.dataset.frame=frame;
   if(project===doc&&frame===f)canvasUI.refresh()
- },playing)
+ },playing,gesture&&mode!=='compare')
 }
 function paintResolved(project,frame,decoded,gesture=false){
  const {c:motion}=motionAt(project,frame),w=canvas.width,h=canvas.height;
@@ -10553,6 +11116,7 @@ function pointer(el,down,move,end){
 }
 pointer($('wipe'),()=>true,e=>{let r=canvas.getBoundingClientRect();wipe=clamp((e.clientX-r.left)/r.width,.03,.97);paint()});
 function updateTime(){
+ if($('orbitHint')&&!playing)OrbitUI.sync();
  if(panel==='layers')LayerPanel.sync();
  toolPanel.syncTime();FXUI.sync();
  const jump=$('jumpFrame');
@@ -10698,6 +11262,7 @@ $('prompt').onsubmit=e=>{e.preventDefault();const q=$('ask').value.trim();$('ask
  if(!q){panel='agent';buttons();inspect();dock('agent')}else propose(q)
 };
 document.onkeydown=e=>{
+ if(OrbitUI.dragging){e.preventDefault();if(e.key==='Escape')OrbitUI.cancel();return}
  if(LayerPanel.dragging){e.preventDefault();if(e.key==='Escape')LayerPanel.cancel();return}
  if(CurveUI.dragging){e.preventDefault();if(e.key==='Escape')CurveUI.cancel();return}
  if(zoomUI.resizing){e.preventDefault();if(e.key==='Escape')zoomUI.cancel();return}

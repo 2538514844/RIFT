@@ -14,7 +14,7 @@ const MaskTrackUI=(()=>{
  }
  function bind(p){
   if(!$('maskTrack'))return;
-  click('maskTrack',()=>start(p,$('trackDirection').value,$('trackPosition').checked));
+  click('maskTrack',()=>{if(MaskUI.active())start(p,$('trackDirection').value,$('trackPosition').checked)});
   if($('clearTrack'))click('clearTrack',()=>MaskUI.commit(p,MaskModel.withoutTrack(p.matte)))
  }
  function target(mask,w,h,sample,assets,project){
@@ -24,8 +24,15 @@ const MaskTrackUI=(()=>{
   Composite.stencil(c,{...mask,feather:0,expand:0},b,assets,project);
   return c
  }
+ // A title can start the same transaction without giving up selection.
+ function linked(p){
+  if(!p?.source.mask||p.source.mask.invert||p.source.mask.track)return;
+  start({...p,matte:MaskModel.sample(p.source.mask,f-p.start)},'both',false)
+ }
  async function start(p,dir,positionOnly){
-  if(active||blocked(p.lane)||toolPanel.pending||!MaskUI.active())return;
+  if(active||blocked(p.lane)||toolPanel.pending||EditModel.item(doc,p)?.source!==p.source||
+   f<p.start||f>=p.start+p.d||pool[p.source.asset]?.kind!=='video'||TimeMap.frozen(p.source))return;
+  stop();
   if(doc.hide[p.lane])return tell('请先显示所选画面');
   if(p.matte.follow!=='clip')return tell('请先将蒙版跟随设为「所在画面」');
   const owner=doc,stamp=f,a=pool[p.source.asset],mask=p.matte,assets=pool;
@@ -107,5 +114,5 @@ const MaskTrackUI=(()=>{
   }catch(e){if(live())set('trackHint',e.message+'。未修改蒙版。')}
   finally{try{await reader.close()}catch{}}
  }
- return {block,bind,cancel}
+ return {block,bind,cancel,linked}
 })();

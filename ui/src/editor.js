@@ -154,7 +154,7 @@ function paint(project=previewProject||doc,frame=f,gesture=false){
   paintResolved(project,frame,decoded,gesture);
   canvas.dataset.frame=frame;
   if(project===doc&&frame===f)canvasUI.refresh()
- },playing)
+ },playing,gesture&&mode!=='compare')
 }
 function paintResolved(project,frame,decoded,gesture=false){
  const {c:motion}=motionAt(project,frame),w=canvas.width,h=canvas.height;
@@ -176,6 +176,7 @@ function pointer(el,down,move,end){
 }
 pointer($('wipe'),()=>true,e=>{let r=canvas.getBoundingClientRect();wipe=clamp((e.clientX-r.left)/r.width,.03,.97);paint()});
 function updateTime(){
+ if($('orbitHint')&&!playing)OrbitUI.sync();
  if(panel==='layers')LayerPanel.sync();
  toolPanel.syncTime();FXUI.sync();
  const jump=$('jumpFrame');
@@ -321,6 +322,7 @@ $('prompt').onsubmit=e=>{e.preventDefault();const q=$('ask').value.trim();$('ask
  if(!q){panel='agent';buttons();inspect();dock('agent')}else propose(q)
 };
 document.onkeydown=e=>{
+ if(OrbitUI.dragging){e.preventDefault();if(e.key==='Escape')OrbitUI.cancel();return}
  if(LayerPanel.dragging){e.preventDefault();if(e.key==='Escape')LayerPanel.cancel();return}
  if(CurveUI.dragging){e.preventDefault();if(e.key==='Escape')CurveUI.cancel();return}
  if(zoomUI.resizing){e.preventDefault();if(e.key==='Escape')zoomUI.cancel();return}

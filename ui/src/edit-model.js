@@ -259,6 +259,26 @@ const EditModel=(()=>{
   if(!layers.scene.validSource(source,next))return error('文字、字体、路径或空间参数无效');
   return finish(next,p)
  }
- return {item,trim,remap,freeze,isolate,adjustment,compose,style,add,addText,splitPart,replace,extract,snapTo,duplicate}
+ // Build the cutout and the title binding as one draft. The backing
+ // picture stays intact, even when it also owns the embedded title.
+ function orbitSubject(doc,title,target,mask,layout){
+  const text=item(doc,title),p=item(doc,target);
+  if(!text||!T.isTitle(text.lane)||text.source.typography?.layout!=='orbit'||
+     !p||p.source.adjustment||p.lane!=='v'&&!T.isOverlay(p.lane)||!T.overlaps(text,p))return error('请在文字与画面重叠处选择主体');
+  if(T.locked(doc,text.lane)||T.locked(doc,p.lane)||doc.hide[p.lane]||doc.hide[text.lane])return error('请显示并解锁文字和素材轨');
+  if(p.source.mask||!layers.masks.valid(mask,doc,layers.masks.references(doc)))return error('请使用现有蒙版或选择没有蒙版的画面');
+  const list=p.lane==='v'?'clips':'parts';
+  const temp={...doc,schema:layers.version,[list]:doc[list].map(q=>q===p.source?{...q,mask}:q)};
+  const cut=isolate(temp,p,layout);
+  if(cut.error)return cut;
+  const id=cut.item.lane;
+  const stack=layers.scene.order(cut.doc).filter(l=>l!==id);
+  stack.splice(stack.indexOf(p.lane)+1,0,id);
+  const next={...cut.doc,stack};
+  next.lanes={...next.lanes,names:{...next.lanes.names,[id]:'环绕主体'}};
+  const result=style(next,text,{...text.source.typography,subject:id});
+  return result.error?result:{...result,subject:cut.item}
+ }
+ return {item,trim,remap,freeze,isolate,adjustment,compose,style,orbitSubject,add,addText,splitPart,replace,extract,snapTo,duplicate}
 })();
 if(typeof module!=='undefined')module.exports=EditModel;

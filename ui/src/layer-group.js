@@ -125,6 +125,9 @@ const LayerGroup=(()=>{
   }else if(domain==='type'&&index===0&&point===-1&&l.data.typography&&Object.hasOwn(type.fields,key)){
    obj=l.data.typography;section='文字';
    const [label,min,max]=type.fields[key];rule={label,min,max}
+  }else if(domain==='type'&&index===0&&point===-1&&l.data.typography?.orbit3D&&Object.hasOwn(type.orbit.fields,key)){
+   obj=l.data.typography.orbit3D;section='空间环绕';
+   const [label,min,max]=type.orbit.fields[key];rule={label,min,max,step:key==='waves'?1:.1}
   }
   if(!obj||!rule)fail('参数目标不存在');
   const value=obj[slot]??0,name=(layer+1)+' · '+section+' '+rule.label;
@@ -145,6 +148,7 @@ const LayerGroup=(()=>{
    mix(l)?.effects.forEach((e,j)=>Object.keys(e.params).forEach(k=>add(i,'effect',j,k,e.keys[k])));
    if(l.data.mask)for(const k of Object.keys(maskLabels))add(i,'mask',0,k,k==='invert'?null:l.data.mask.frames);
    if(l.data.typography)for(const k of Object.keys(type.fields))add(i,'type',0,k)
+   if(l.data.typography?.orbit3D)for(const k of Object.keys(type.orbit.fields))add(i,'type',0,k)
   });
   return list
  }

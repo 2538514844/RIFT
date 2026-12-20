@@ -40,6 +40,15 @@ const TypeRender=(()=>{
     y=Math.min(y,top);Y=Math.max(Y,bottom)
    }
    if(runs.length){u=(x+X+1)/(2*w);v=(y+Y+1)/(2*h)}
+  }else if(o.orbit3D&&m?.kind==='image'&&!m.invert){
+   const entry=project.masks.find(q=>q.id===m.maskId);
+   if(assets[entry?.asset]?.img)[u,v]=Composite.centre(assets[entry.asset].img)
+  }else if(o.orbit3D&&m?.kind==='polygon'&&m.strokes&&!m.invert){
+   let x=Infinity,y=Infinity,X=-Infinity,Y=-Infinity;
+   for(const s of m.strokes)if(!s.erase)for(const [a,b] of s.points){
+    x=Math.min(x,a);y=Math.min(y,b);X=Math.max(X,a);Y=Math.max(Y,b)
+   }
+   if(Number.isFinite(x)){u=(x+X)/2;v=(y+Y)/2}
   }
   let pos=Geometry.point(b,(u-.5)*b.w,(v-.5)*b.h);
   for(const e of p.source.mix?.effects||[]){
@@ -53,7 +62,7 @@ const TypeRender=(()=>{
   }
   return pos
  }
- function box(ctx,source,project,frame,assets,override){
+ function box(ctx,source,project,frame,assets,override,bounds=true){
   const o=source.typography;
   ctx.save();ctx.font=Typography.font(o);
   const textWidth=Typography.glyphs(source.title).reduce((sum,g)=>sum+ctx.measureText(g).width+o.spacing,0)-o.spacing;
@@ -61,17 +70,29 @@ const TypeRender=(()=>{
   const rect=Geometry.title(source,Math.max(1,textWidth)),scale=rect.scale/100;
   const pos=centre(o,project,frame,assets,override);
   const ring=o.layout==='orbit';
+  if(bounds&&ring&&o.orbit3D){
+   const band=Typography.band(o,[1],0),q=o.orbit3D;
+   const height=(o.size*.65+o.stroke)*q.height/100;
+   let x=1,y=1;
+   for(let j=0;j<96;j++)for(const v of [-height,height])for(const z of [-q.thickness/2,q.thickness/2]){
+    const pt=band.sample(band.total*j/96,0,v,z);
+    if(pt.visible){x=Math.max(x,Math.abs(pt.x));y=Math.max(y,Math.abs(pt.y))}
+   }
+   return {...rect,x:rect.x+pos.x,y:rect.y+pos.y,w:2*x*scale,h:2*y*scale}
+  }
   return {...rect,x:rect.x+pos.x,y:rect.y+pos.y,w:scale*(ring?2*o.radiusX+o.size:Math.max(o.size,textWidth)),
    h:scale*(ring?2*o.radiusY*Math.abs(Math.sin(Geometry.radians(o.tilt)))+o.size:o.size*1.25)}
  }
  function draw(ctx,p,frame,project,assets,override){
-  const {source}=p,o=source.typography,rect=box(ctx,source,project,frame,assets,override);
+  const {source}=p,o=source.typography,rect=box(ctx,source,project,frame,assets,override,false);
   const scale=ctx.canvas.width/1920;
   ctx.save();ctx.setTransform(scale,0,0,scale,ctx.canvas.width/2,ctx.canvas.height/2);
   positionLayer(ctx,rect);ctx.scale(rect.scale/100,rect.scale/100);
   ctx.font=Typography.font(o);
   const chars=Typography.glyphs(source.title),widths=chars.map(ch=>ctx.measureText(ch).width);
-  const poses=Typography.layout(o,widths,frame-p.start);
+  const band=Typography.band(o,widths,frame-p.start);
+  const poses=Typography.layout(o,widths,frame-p.start,band);
+  if(band){ctx.restore();return OrbitRender.draw(ctx,p,o,rect,chars,poses,band)}
   ctx.fillStyle=rect.color||'#fcfaf7';ctx.strokeStyle=o.strokeColor;ctx.lineWidth=o.stroke*2;
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
   for(const q of poses){

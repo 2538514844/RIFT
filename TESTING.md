@@ -157,3 +157,9 @@ node --test --test-concurrency=3 tests/*.e2e.cjs
 3. 在第 132 帧再次打标记，通过组合工具从第二段视频重新取帧。验证时间、源帧、组内引用、一次撤销、保存重开。导出整段 MP4，独立解码检查帧数、音频、命中和恢复帧。抽取无损帧和预览逐字节比较，以压缩拼图检查构图、遮挡和镜头。
 
 本轮终验分开运行 Chrome 与 Edge，分别使用 node --test --test-concurrency=2 tests/*.e2e.cjs。实剪单独执行，不和其他浏览器套件并行。此前在本机并行运行两款浏览器的高分辨率测试时出现过主体与单字的像素异常，排查记录在 PROGRESS.md。普通回归含长工程跳转和短区间验证。十分钟整片实导仍保留原命令，本轮未重复执行。
+
+## 反馈专项与移动样片
+
+在上文的浏览器和 FFmpeg 环境下运行 `node --test --test-concurrency=2 tests/feather.e2e.cjs tests/subject.e2e.cjs tests/mask-track.e2e.cjs tests/layer-panel.e2e.cjs tests/orbit-3d.e2e.cjs`。单元随 `node --test tests/*.test.cjs` 执行。打开旧工程时先检查没有自动添加 orbit3D，再检查原画面与保存重开后内容。用同一浏览器在旧版和新版渲染同一帧，比较解码后的 RGB，排除设备差异。
+
+与双段实剪使用同一份 60 fps 素材。设置 RIFT_TRACK_OUT 到仓库外输出目录后单独运行 `node --test tests/tracking-workflow.cjs`。流程从第 36 帧框选完整人物，整段双向跟踪，提取，标题直接启用 3D，保存重开，对照运动中心、无损第 55 帧、96 帧 MP4 和第 6、32、50、75 帧拼图。单独检查「文字与空间 → 3D 环绕 → 一键选主体 → 提取并绑定 → 自动跟踪主体」的取消、一次撤销与重做。

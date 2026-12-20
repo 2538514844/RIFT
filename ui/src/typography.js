@@ -1,5 +1,6 @@
 // Glyph layout in project pixels. Z increases towards the camera.
 const Typography=(()=>{
+ const orbit=typeof module!=='undefined'?require('./orbit-3d.js'):Orbit3D;
  const fields={
   size:['字号',6,600,90],spacing:['字距',-120,360,0],stroke:['描边',0,48,0],
   shadowBlur:['阴影模糊',0,180,15],shadowX:['阴影 X',-400,400,0],shadowY:['阴影 Y',-400,400,6],
@@ -24,7 +25,8 @@ const Typography=(()=>{
  const good=(o,spec)=>Object.entries(spec).every(([k,[,lo,hi]])=>Number.isFinite(o[k])&&o[k]>=lo&&o[k]<=hi);
  const validFont=s=>typeof s==='string'&&s.trim().length>0&&s.length<=64&&/^[\p{L}\p{M}\p{N} ._-]+$/u.test(s);
  function valid(o,lanes){
-  return !!(record(o)&&Object.keys(o).every(k=>Object.hasOwn(create(),k))&&good(o,fields)&&
+  return !!(record(o)&&Object.keys(o).every(k=>k==='orbit3D'||Object.hasOwn(create(),k))&&good(o,fields)&&
+   (o.orbit3D===undefined||orbit.valid(o.orbit3D))&&
    validFont(o.font)&&[300,400,500,600,700,800,900].includes(o.weight)&&
    ['strokeColor','shadowColor'].every(k=>typeof o[k]==='string'&&/^#[a-f0-9]{6}$/i.test(o[k]))&&
    ['line','path','orbit'].includes(o.layout)&&['none','rise','pop','spin','wave'].includes(o.entrance)&&
@@ -67,7 +69,10 @@ const Typography=(()=>{
   }
   return {length,at}
  }
- function layout(o,widths,local){
+ function band(o,widths,local){
+  if(o.layout==='orbit'&&o.orbit3D)return orbit.band(o,widths,local+o.offset,project)
+ }
+ function layout(o,widths,local,ring=band(o,widths,local)){
   const n=widths.length,t=local+o.offset,curve=o.layout==='path'?path(o):null;
   const total=widths.reduce((sum,w)=>sum+w,0)+o.spacing*(n-1);
   let cursor=-total/2;
@@ -75,7 +80,7 @@ const Typography=(()=>{
   for(let i=0;i<n;i++){
    const q=o.chars[i]||letter(),w=widths[i],mid=cursor+w/2;
    let x=mid,y=0,z=0,rot=q.rot,scale=q.scale/100,opacity=q.opacity/100,visible=true;
-   if(o.layout==='orbit'){
+   if(o.layout==='orbit'&&!ring){
     const a=rad(o.angle+o.direction*o.speed*t/30-360*i/n-o.spacing*i/Math.max(1,o.radiusX)*180/Math.PI);
     // Compress edge-on glyphs to keep adjacent characters legible at tangencies.
     scale*=.55+.45*Math.abs(Math.sin(a));
@@ -93,6 +98,13 @@ const Typography=(()=>{
     if(o.entrance==='pop')scale*=1-u*u*(2.7*u-1.7);
     if(o.entrance==='spin'){rot+=180*u*u;scale*=progress}
    }else if(o.entrance==='wave')y+=o.lift*Math.sin(2*Math.PI*(t-i*o.delay-q.delay)/o.duration);
+   if(ring){
+    const vertex=ring.glyph(i,rot,scale,y);
+    const p=vertex(0,0),dx=vertex(1,0),dy=vertex(0,1);
+    if(opacity>0&&scale>0)result.push({i,x:p.x,y:p.y,z:p.z,front:p.z>=0,rot,scale,opacity,lift:y,
+     axes:[dx.x-p.x,dx.y-p.y,dy.x-p.x,dy.y-p.y]});
+    cursor+=w+o.spacing;continue
+   }
    const p=project(o,[x+q.x,y+q.y,z+q.z]);
    const dx=project(o,[x+q.x+1,y+q.y,z+q.z]),dy=project(o,[x+q.x,y+q.y+1,z+q.z]);
    if(visible&&p.visible&&opacity>0&&scale>0){
@@ -103,6 +115,6 @@ const Typography=(()=>{
   }
   return result.sort((a,b)=>a.z-b.z)
  }
- return {fields,letters,create,letter,glyphs,font,validFont,valid,layout,rotate,project,path}
+ return {fields,letters,create,letter,glyphs,font,validFont,valid,layout,rotate,project,path,band,orbit}
 })();
 if(typeof module!=='undefined')module.exports=Typography;

@@ -1,6 +1,6 @@
 // Convert each grayscale image to alpha once. Both preview and export reuse this mask.
 const Composite=(()=>{
- const masks=new WeakMap(),surfaces=new WeakMap();
+ const masks=new WeakMap(),surfaces=new WeakMap(),centres=new WeakMap();
  let builds=0;
  function alpha(img){
   if(masks.has(img))return masks.get(img);
@@ -8,10 +8,16 @@ const Composite=(()=>{
   const canvas=new OffscreenCanvas(w,h),ctx=canvas.getContext('2d',{willReadFrequently:true});
   ctx.drawImage(img,0,0);
   const frame=ctx.getImageData(0,0,w,h),data=frame.data;
+  let l=w,r=-1,t=h,b=-1;
   for(let i=0;i<data.length;i+=4){
    const gray=(54*data[i]+183*data[i+1]+19*data[i+2])/256;
-   data[i+3]=Math.round(data[i+3]*gray/255)
+   data[i+3]=Math.round(data[i+3]*gray/255);
+   if(data[i+3]>=128){
+    const x=(i/4)%w,y=Math.floor(i/4/w);
+    l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)
+   }
   }
+  if(r>=0)centres.set(img,[(l+r+1)/(2*w),(t+b+1)/(2*h)]);
   ctx.putImageData(frame,0,0);masks.set(img,canvas);builds++;
   return canvas
  }
@@ -143,7 +149,7 @@ const Composite=(()=>{
    if(!surface||surface.width!==width||surface.height!==height){
     surface=new OffscreenCanvas(width,height);soft.set(matte,surface)
    }
-   const out=surface.getContext('2d');
+   const out=surface.getContext('2d',source?.draft?{willReadFrequently:true}:undefined);
    out.clearRect(0,0,width,height);
    out.filter='blur('+mask.feather*scale+'px)';
    out.drawImage(matte.canvas,0,0);out.filter='none';
@@ -158,7 +164,9 @@ const Composite=(()=>{
   const {width:w,height:h}=ctx.canvas;
   let pair=buffers.get(ctx);
   if(!pair||pair.content.canvas.width!==w||pair.content.canvas.height!==h){
-   pair={content:new OffscreenCanvas(w,h).getContext('2d'),mattes:new Map()};
+   // The small interactive layer is read back for morphology. Keep its
+   // colour, alpha and blur on the same backend to avoid a round trip.
+   pair={content:new OffscreenCanvas(w,h).getContext('2d',w<1920?{willReadFrequently:true}:undefined),mattes:new Map()};
    buffers.set(ctx,pair)
   }
   const {content,mattes}=pair;
@@ -175,13 +183,18 @@ const Composite=(()=>{
    // Colour is always kept at scene resolution. Limit cached planes per layer.
    const sigma=mask.feather*w/1920;
    const div=sigma>=16&&w>=3840?4:sigma>=8&&w>=1920?2:1;
-   if(!mattes.has(div)){
+   // Keep the original rasterizer for full-size vector edges. Chromium
+   // rounds coverage differently on canvases forced into readback mode.
+   const read=w<1920||!!(mask.expand&&(mask.kind==='image'||mask.region||mask.strokes?.length));
+   const key=read?-div:div;
+   if(!mattes.has(key)){
     if(mattes.size>=2)mattes.delete(mattes.keys().next().value);
-    mattes.set(div,new OffscreenCanvas(w/div,h/div).getContext('2d',{willReadFrequently:true}))
+    const canvas=new OffscreenCanvas(w/div,h/div);
+    mattes.set(key,canvas.getContext('2d',read?{willReadFrequently:true}:undefined))
    }
-   const matte=mattes.get(div);
+   const matte=mattes.get(key);
    reset(matte,1/div);
-   stencil(matte,mask,box,assets,project,{img,rect});
+   stencil(matte,mask,box,assets,project,{img,rect,draft:w<1920});
    content.save();content.resetTransform();
    content.globalCompositeOperation=mask.invert&&!mask.feather?'destination-out':'destination-in';
    content.drawImage(matte.canvas,0,0,w,h);
@@ -203,5 +216,6 @@ const Composite=(()=>{
   const asset=project.masks.find(m=>m.id===fx.maskId).asset;
   return masked(ctx,img,assets[asset].img,fx.color)
  }
- return {paint,picture,stencil,morphology,alpha,get builds(){return builds}}
+ function centre(img){alpha(img);return centres.get(img)||[.5,.5]}
+ return {paint,picture,stencil,morphology,alpha,centre,get builds(){return builds}}
 })();

@@ -99,3 +99,9 @@ mask-track.js 仅处理像素数组、特征点和源空间相似变换。mask-t
 ## 图层侧栏
 
 LayerPanel 使用现有播放头与轨道选择，前景在上展示 SceneFX.order 的逆序。排序只在松手时检查完整的锁定区间并写入 stack，混合属性复用 EditModel.compose。没有第二份图层数据。
+
+## 3D 环绕与双面合成
+
+orbit-3d.js 只计算封闭的 XZ 轨道、弧长、截面方向和空间采样，复用 Typography.project、逐字进场和时间偏移。orbit-render.js 对字形纹理、字面曲面与轮廓侧壁作近裁剪和透视校正，在深度缓冲中逐像素判断 Z。TypeRender.sequence 让远侧、绑定主体、近侧依次进入 StackRender，主体的实际 alpha 决定遮挡。未绑定时只合成文字自身。非轨道标题及缺少 orbit3D 的老环绕不改变。识别并绑定通过 EditModel.orbitSubject 一次提交，追踪由 MaskTrackUI 复用源帧分析。编辑器不保存第二份图层或视频。
+
+交互副本仅存在于 createPreviewQueue 的拖动请求。相同素材和源帧可跨槽位复用，限四张、每张至多 1280×720，常规帧、停止拖动与播放不使用该副本。小尺寸侧面采样只作用于交互画布。松手、暂停和导出使用全尺寸轮廓、原生视频帧和共同的合成逻辑。

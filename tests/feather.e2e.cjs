@@ -3,6 +3,37 @@ const assert=require('node:assert/strict');
 const {editor}=require('./browser.cjs');
 const {compare,shot}=require('./offline-check.cjs');
 
+test('旧工程的倾斜矩形保持原有矢量边缘，和同帧扩张笔触交替绘制后不漂移',async t=>{
+ const ui=await editor(t);
+ const result=await ui.evaluate(()=>{
+  const W=1920,H=1080,make=()=>new OffscreenCanvas(W,H).getContext('2d');
+  const ref=make(),out=make(),src=make();
+  src.fillRect(0,0,W,H);
+  const rect={w:W,h:H,x:0,y:0,rot:0,opacity:100};
+  const m={...MaskModel.create('rect'),w:39,h:146,rot:7.8,feather:0};
+  const box=MaskModel.box(m,rect);
+  ref.translate(W/2,H/2);positionLayer(ref,box);
+  ref.fillRect(-box.w/2,-box.h/2,box.w,box.h);
+  const data=ref.getImageData(0,0,W,H).data;
+  out.translate(W/2,H/2);
+  function draw(mask){
+   out.clearRect(-W/2,-H/2,W,H);
+   Composite.paint(out,src.canvas,rect,[{mask,box}],pool,doc)
+  }
+  function diff(){
+   draw(m);
+   const copy=out.getImageData(0,0,W,H).data;
+   let n=0;
+   for(let p=3;p<copy.length;p+=4)if(data[p]!==copy[p])n++;
+   return n
+  }
+  const before=diff();
+  draw({...m,expand:3,strokes:[{size:35,erase:true,points:[[.5,.5]]}]});
+  return [before,diff()]
+ });
+ assert.deepEqual(result,[0,0])
+});
+
 test('完整蒙版先与素材相交再羽化，四边、反选、笔触孔洞和区域轮廓都有过渡',async t=>{
  const ui=await editor(t);
  const samples=await ui.evaluate(()=>{

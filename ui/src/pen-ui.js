@@ -56,8 +56,10 @@ const PenUI=(()=>{
    ctx.fillStyle='#0d0f15';ctx.fillRect(0,0,width,height);ctx.drawImage(source,0,0);
    matte.resetTransform();matte.clearRect(0,0,width,height);
    matte.setTransform(.5,0,0,.5,width/2,height/2);
-   Composite.stencil(matte,mask,box,assets,project);
-   matte.save();matte.resetTransform();matte.globalCompositeOperation=mask.invert?'source-out':'source-in';
+   // The isolated source is already positioned in the project frame.
+   // Use the same intersection, inversion and feather as the final image.
+   Composite.paint(matte,source,{x:0,y:0,w:1920,h:1080,opacity:100,rot:0},[{mask,box}],assets,project);
+   matte.save();matte.resetTransform();matte.globalCompositeOperation='source-in';
    matte.fillStyle='#40ffcd';matte.fillRect(0,0,width,height);matte.restore();
    ctx.globalAlpha=.32;ctx.drawImage(matte.canvas,0,0);ctx.globalAlpha=1;
    if(tool==='pen'&&mask.points?.length){

@@ -95,7 +95,7 @@ function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={},gest
   surface=new OffscreenCanvas(1920*factor,1080*factor);
   cache.set(ctx,surface)
  }
- const scene=surface.getContext('2d',{alpha:false});
+ const scene=surface.getContext('2d',gesture?{alpha:false,willReadFrequently:true}:{alpha:false});
  scene.imageSmoothingEnabled=true;scene.imageSmoothingQuality=gesture?'low':'high';
  if(!plain&&StackRender.needed(project,main,overlays,titles))
   StackRender.compose(scene,project,frame,assets,override,decoded,overlays,titles);

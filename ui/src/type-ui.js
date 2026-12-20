@@ -17,12 +17,8 @@ const TypeUI=(()=>{
      'type="number" step="0.1" min="'+min+'" max="'+max+'" value="'+values[k]+'"></label>'
    }).join('')+'</div>'
   }
-  const sources=[['','自由中心'],['v','主画面'],...LaneUI.layout().video.filter(lane=>!doc.parts?.some(q=>q.lane===lane&&q.adjustment)).map(id=>[id,LaneUI.label(id)])];
-  const layout=pick('type-layout','排列',[['line','横排'],['path','路径文字'],['orbit','环绕主体']],o.layout)+
-   (o.layout==='orbit'?pick('type-subject','中心绑定',sources,o.subject)+
-    numbers(['radiusX','radiusY','tilt','speed','angle','perspective'])+pick('type-direction','方向',[[1,'正向'],[-1,'反向']],o.direction)+
-    '<div class="row"><button id="typeCircle" class="subbtn">正圆轨道</button><button id="typeEllipse" class="subbtn">椭圆轨道</button></div>'+
-    '<p class="fx-help">绑定后，轨道中心跟随主体。后半圈由该画面实际遮挡，位置参数用作附加偏移。</p>':
+  const layout=pick('type-layout','排列',[['line','横排'],['path','路径文字'],['orbit',o.layout==='orbit'&&!o.orbit3D?'经典环绕':'3D 环绕主体']],o.layout)+
+   (o.layout==='orbit'?OrbitUI.block(o,pick,numbers):
     o.layout==='path'?'<svg id="typePath" viewBox="-960 -540 1920 1080" aria-label="拖动路径端点和控制柄"></svg>'+
      '<p class="fx-help">拖动圆点改路径，紫色点调整弧度。文字沿切线排布，超出端点的字符会隐藏。</p>'+numbers(['pathOffset','spacing']):numbers(['size','spacing']));
   const paint='<label class="type-field">本机字体<input list="localFonts" id="type-font" maxlength="64" value="'+esc(o.font)+'"></label>'+
@@ -35,7 +31,7 @@ const TypeUI=(()=>{
    numbers(['delay','duration','lift'])+pick('type-character','单字变换',chars.map((s,i)=>[i,(i+1)+' · '+s]),chosen)+numbers(Object.keys(T.letters),true)+
    '<button class="subbtn" id="resetCharacter">还原此字</button>';
   const space=numbers(['rx','ry','rz','depth','perspective','ax','ay','az']);
-  return '<details class="block fx-block type-block" id="typeBlock" '+(expanded?'open':'')+'><summary>文字与空间</summary>'+
+  return '<details class="block fx-block type-block" id="typeBlock" '+(expanded?'open':'')+'><summary>文字与空间 <button id="quickOrbit" type="button" class="subbtn">3D 环绕</button></summary>'+
    '<div class="row type-tabs">'+Object.entries(labels).map(([k,v])=>'<button data-type-tab="'+k+'" class="'+(k===section?'on':'')+'">'+v+'</button>').join('')+
    '</div>'+({layout,paint,animation,space})[section]+
    (p.source.typography?'<button class="subbtn type-reset" id="resetType">恢复普通标题</button>':'')+'</details>'
@@ -58,11 +54,16 @@ const TypeUI=(()=>{
    if(JSON.stringify(o)===JSON.stringify(value)){paint();return}
    expanded=true;mutate(()=>{doc=result.doc},p.lane)
   }
+  click('quickOrbit',e=>{
+   e.preventDefault();section='layout';expanded=true;
+   if(o.layout==='orbit'&&o.orbit3D)inspect();else write(OrbitUI.enable(o))
+  });
   for(const id of ['layout','subject','entrance','direction','font','weight','strokeColor','shadowColor']){
    const el=$('type-'+id);if(!el)continue;
    el.onfocus=()=>stop();
    el.onchange=()=>{
     if(id==='font'&&!T.validFont(el.value)){el.value=o.font;return tell('请输入本机字体名称')}
+    if(id==='layout'&&el.value==='orbit')return write(OrbitUI.enable(o));
     write({...o,[id]:['direction','weight'].includes(id)?Number(el.value):el.value})
    };
    el.onkeydown=e=>{if(e.key==='Enter')el.blur()}
@@ -89,10 +90,7 @@ const TypeUI=(()=>{
    $('type-character').onchange=e=>{chosen=+e.target.value;expanded=true;inspect()};
    click('resetCharacter',()=>{const chars={...o.chars};delete chars[chosen];write({...o,chars})})
   }
-  if($('typeCircle')){
-   click('typeCircle',()=>write({...o,radiusY:o.radiusX}));
-   click('typeEllipse',()=>write({...o,radiusY:Math.max(1,Math.round(o.radiusX*.6))}))
-  }
+  if($('typeCircle'))OrbitUI.bind(p,o,write);
   if($('resetType'))click('resetType',()=>write(null));
   const svg=$('typePath');if(!svg)return;
   const path=structuredClone(o.path);

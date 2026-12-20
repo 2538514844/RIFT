@@ -63,3 +63,37 @@ test('离线真实 60 fps 双向蒙版跟踪、取消、手工修正、裁剪倒
  await click('#editMask');await click('[data-lock="v"]');
  assert.ok(await el('#maskTrack').isDisabled())
 });
+test('在文字面板直接一键提取、跟踪与撤销，拖动复用源帧且不会污染全尺寸输出',async t=>{
+ const ui=await editor(t,1490,940);
+ const {add,click,el,jump,evaluate,page,key}=ui;
+ write();await add(name);await click('[data-asset="8"] .asset-info');await click('#startAsset');
+ await click('[data-tab="text"]');await el('#caption').fill('RIFT');await click('#setTitle');
+ await click('[data-part="t"]');await jump(18);await click('#quickOrbit');
+ await click('#orbitAuto');await page.waitForFunction(()=>!$('penApply').disabled,null,{timeout:35000});
+ await click('#penApply');const lane=await el('#type-subject').inputValue();
+ assert.ok(lane);assert.match(await el('#orbitHint').innerText(),/自动跟踪主体/);
+ const before=await evaluate(()=>doc);
+ await click('#orbitTrack');await click('#trackCancel');assert.deepEqual(await evaluate(()=>doc),before);
+ await click('#orbitTrack');
+ await page.waitForFunction(()=>!$('trackApply').disabled||$('trackHint').textContent.includes('未修改'),null,{timeout:30000});
+ assert.match(await el('#trackHint').innerText(),/36 \/ 36/);await click('#trackApply');
+ assert.equal(await el('#type-subject').inputValue(),lane);
+ assert.match(await el('#orbitHint').innerText(),/已按源帧跟踪/);
+ assert.ok(await el('#orbitTrack').isHidden());
+ const result=await evaluate(async lane=>{
+  const o=doc.clips[0].typography;
+  const dx=TypeRender.centre(o,doc,35,pool).x-TypeRender.centre(o,doc,0,pool).x;
+  const request=async(n,draft)=>{
+   let images;
+   previewFrames.request(videoSources(doc,n,pool),q=>{images=q},false,draft);
+   await previewFrames.ready();return images
+  };
+  const a=await request(18,true),b=await request(18,true),c=await request(4,true);
+  const released=await request(18,false),again=await request(18,true);
+  return {dx,flags:[a.main===a[lane],a.main===b.main,a.main!==c.main,
+    a.main!==released.main,a.main!==again.main,released.main.width===pool[8].width]}
+ },lane);
+ assert.ok(result.dx>480);assert.deepEqual(result.flags,[true,true,true,true,true,true]);
+ await key('Control+z');assert.deepEqual(await evaluate(()=>doc),before);
+ await key('Control+Shift+z');await compare(ui,24)
+});

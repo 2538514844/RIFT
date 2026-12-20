@@ -314,3 +314,21 @@ rift-tool/1 与 rift-group/1 的 move、scale、insert 接受 y、rot、opacity 
 ### 图层跨层移动
 
 宿主 SceneFX.moveTo(doc,lane,index) 以从底到顶的 stack 下标作为最终位置。调用返回草稿或 error，拒绝越界与跨过锁定轨道。单步 reorder 继续使用此实现。没有向外部工具增加任意轨道写权限。
+
+### 三维环绕 v1
+
+可选 typography.orbit3D 与 layout 为 orbit 时配合使用。未提供时保留经典环绕。Orbit3D.create() 提供默认值，Orbit3D.valid() 只接受 v 为 1 的完整字段。沿用 radiusX、radiusY、tilt、speed、direction、angle、perspective、XYZ 变换及 subject。半径分别代表横向和纵深，单位为工程像素。非空 subject 须为当前项目画面轨，跨层组合捕获时替换为组内通道，应用时重新解析。空字符串表示自由中心。
+
+| 字段 | 含义 | 限制 |
+|---|---|---|
+| radii | 从横向正轴起每 45 度的半径倍率 | 8 个数，各 0.2 到 2 |
+| arc | 铺开角度 | 1 到 360 度 |
+| power | 轨道方圆程度 | 1 到 8 |
+| thickness | 字厚 | 0 到 120 像素 |
+| height | 字高百分比 | 10 到 500 |
+| wave | 轨道起伏 | −1000 到 1000 像素 |
+| waves | 每圈波峰数 | 1 到 12 的整数 |
+| side | 侧壁颜色 | 六位十六进制颜色，含井号 |
+| readBack | 远侧字正向可读 | 布尔值 |
+
+组合可通过原 type 域、index 0、point −1 开放 arc、power、thickness、height、wave、waves。其余造型数据随已校验的标题存储，不允许嵌入脚本、路径、旧素材或外部模型。宿主 EditModel.orbitSubject(doc,title,target,mask,layout) 只返回草稿或错误，检查重叠、锁、蒙版和轨道引用。

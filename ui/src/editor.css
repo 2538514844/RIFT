@@ -886,6 +886,21 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .type-grid .type-field { margin:0; flex-wrap:wrap }
 .type-grid input { width:100% }
 .type-reset { margin-top:9px }
+#quickOrbit { color:var(--a); background:#1b3934; float:right; height:22px; margin-top:-1px }
+.orbit-status { border-radius:6px; background:#14161a; padding:8px; margin:9px 0 }
+#orbitHint { margin:0; color:#ffca76; font-size:11px; line-height:1.55 }
+#orbitHint.ready { color:var(--a) }
+.orbit-status .row,.orbit-presets,.orbit-check { gap:5px; flex-wrap:wrap }
+.orbit-status .row:has(button:not([hidden])) { margin-top:7px }
+.orbit-status button,.orbit-presets button { flex:auto; padding-inline:5px; min-width:0 }
+#orbitAuto,#upgradeOrbit { background:#1b3934; color:var(--a) }
+.orbit-presets { margin:9px 0 }
+.orbit-slider { display:grid; grid-template-columns:63px minmax(0,1fr) 59px; gap:7px; align-items:center; margin:6px 0; color:var(--mid); font-size:11px }
+.orbit-slider input { min-width:0; width:100% }
+.orbit-slider input[type=number] { background:#262830; border-radius:4px; padding:4px 5px; height:24px; color:var(--font); font-size:12px }
+#orbitShape { width:100%; display:block; background:#101115; border-radius:6px; touch-action:none }
+#orbitShape [data-radius] { cursor:move }
+.orbit-check { font-size:11px; color:var(--mid) }
 #typePath { width:100%; touch-action:none; background:#12141a; border-radius:6px }
 #typePath circle { cursor:move }
 
