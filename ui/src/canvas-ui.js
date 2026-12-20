@@ -182,7 +182,7 @@ function createCanvasUI(){
  });
  $('stageZoom').onchange=e=>{
   e.target.blur();
-  if(native()){show(false);tell('原尺寸预览 · 拖动查看细节，选「适应」返回')}
+  if(native()){stop();show(false);tell('原尺寸预览 · 拖动查看细节，选「适应」返回')}
   if(e.target.value==='0'&&!shown)$('showBox').click();
   fit()
  };

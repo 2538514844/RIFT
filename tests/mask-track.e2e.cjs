@@ -95,5 +95,43 @@ test('在文字面板直接一键提取、跟踪与撤销，拖动复用源帧�
  },lane);
  assert.ok(result.dx>480);assert.deepEqual(result.flags,[true,true,true,true,true,true]);
  await key('Control+z');assert.deepEqual(await evaluate(()=>doc),before);
- await key('Control+Shift+z');await compare(ui,24)
+ await key('Control+Shift+z');await compare(ui,24);
+ await jump(0);
+ const playback=await evaluate(async()=>{
+  const prior=drawFrame,frames=[];
+  let end;
+  const done=new Promise(resolve=>end=resolve);
+  const timer=setTimeout(()=>{stop();end()},6500);
+  try{
+   drawFrame=(...args)=>{
+    prior(...args);
+    if(!playing)return;
+    frames.push([args[2],args[7],gestureSurfaces.get(g)?.width]);
+    if(frames.length===3)queueMicrotask(()=>{
+     const tag=$('leftTag');
+     const quality=!tag.hidden&&tag.textContent;
+     stop();end(quality)
+    })
+   };
+   play();
+   const quality=await done;
+   await previewFrames.ready();
+   return {quality,frames,still:[f,+canvas.dataset.frame,$('leftTag').hidden,renderSurfaces.get(g).width]}
+  }finally{clearTimeout(timer);drawFrame=prior}
+ });
+ assert.match(playback.quality,/360p/);
+ assert.ok(playback.frames.length>=3&&playback.frames.every((a,i)=>a[1]&&a[2]===640&&(!i||a[0]>playback.frames[i-1][0])));
+ const paused=playback.still[0];
+ assert.deepEqual(playback.still,[paused,paused,true,3840]);
+ const {rgb,lossless}=require('./offline-check.cjs'),{run}=require('./fixtures.cjs');
+ const canvas=await evaluate(()=>document.getElementById('canvas').toDataURL());
+ const png=run(['-i','pipe:0',...rgb],Buffer.from(canvas.split(',')[1],'base64'));
+ const movie=await lossless(ui,paused,paused,false);
+ assert.ok(run(['-xerror','-i',movie,'-an',...rgb]).equals(png));
+ await el('#stageZoom').selectOption('native');
+ const native=await evaluate(()=>{
+  playing=true;
+  try{return playbackPreview(doc,f)}finally{playing=false}
+ });
+ assert.equal(native,false)
 });

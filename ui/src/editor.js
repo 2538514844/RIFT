@@ -135,9 +135,23 @@ function fit(){
  const size=canvasUI.fitWidth(w,h);$('screen').style.width=Math.max(0,size)+'px';$('screen').style.height=Math.max(0,size*9/16)+'px';canvasUI.position();canvasUI.refresh()
 }
 const previewFrames=createPreviewQueue(error=>{
- stop();set('frameError','无法读取视频帧 · '+error.message);toggle('frameError',true)
+ fastPlayback=false;stop();set('frameError','无法读取视频帧 · '+error.message);toggle('frameError',true)
 });
-let draftTick=0;
+let draftTick=0,fastPlayback=false;
+// Full-size compositing on a tracked cutout or a 3D band can consume
+// the duration of a whole beat. Reuse the interactive renderer while
+// playing those shots, never for still inspection, 1:1, raw or comparison.
+function playbackPreview(project,frame){
+ if(!playing||raw||mode==='compare'||$('stageZoom').value==='native')return false;
+ const masked=p=>p?.mask&&(p.mask.track||p.mask.region||p.mask.strokes?.length||p.mask.expand||p.mask.feather);
+ if(!project.hide.v&&masked(locate(project,frame).c))return true;
+ for(const type of ['video','text'])for(const lane of LaneModel.list(project,type)){
+  if(project.hide[lane])continue;
+  const c=Tracks.active(project,lane,frame)?.source;
+  if(type==='video'?masked(c):c?.typography?.layout==='orbit'&&c.typography.orbit3D)return true
+ }
+ return false
+}
 function paintDraft(project){
  const owner=doc,frame=f;
  cancelAnimationFrame(draftTick);
@@ -149,12 +163,13 @@ function paintDraft(project){
 function paint(project=previewProject||doc,frame=f,gesture=false){
  cancelAnimationFrame(draftTick);draftTick=0;
  const sources=videoSources(project,frame,pool);
+ const live=fastPlayback=playbackPreview(project,frame);
  previewFrames.request(sources,decoded=>{
   toggle('frameError',false);
-  paintResolved(project,frame,decoded,gesture);
+  paintResolved(project,frame,decoded,gesture||live);
   canvas.dataset.frame=frame;
   if(project===doc&&frame===f)canvasUI.refresh()
- },playing,gesture&&mode!=='compare')
+ },playing,(gesture||live)&&mode!=='compare')
 }
 function paintResolved(project,frame,decoded,gesture=false){
  const {c:motion}=motionAt(project,frame),w=canvas.width,h=canvas.height;
@@ -164,8 +179,9 @@ function paintResolved(project,frame,decoded,gesture=false){
  if(!matte)layer(peek&&comparePrev?patched(motion,proposal):live(motion),raw);
  if(peek){g.save();g.beginPath();g.rect(0,0,w*wipe,h);g.clip();if(previewProject&&project===previewProject)drawFrame(g,doc,frame,pool,motionAt(doc,frame).c,false,decoded);
   else layer(motion,!comparePrev&&!previewClip);g.restore()}
- toggle('leftTag',peek||raw||!!matte);toggle('rightTag',peek);toggle('wipe',peek);toggle('nosrc',doc.hide.v&&!LaneModel.list(project,'video').some(lane=>!project.hide[lane]&&Tracks.active(project,lane,frame)));
- set('leftTag',matte?'蒙版 · 白色保留':peek&&(comparePrev||previewClip||previewProject)?'修改前':'原片');set('rightTag',previewClip||previewProject?'工具预览':comparePrev?'AI 提案':'当前');$('wipe').style.left=wipe*100+'%'
+ const light=gesture&&playing;
+ toggle('leftTag',peek||raw||!!matte||light);toggle('rightTag',peek);toggle('wipe',peek);toggle('nosrc',doc.hide.v&&!LaneModel.list(project,'video').some(lane=>!project.hide[lane]&&Tracks.active(project,lane,frame)));
+ set('leftTag',light?'播放预览 · 360p':matte?'蒙版 · 白色保留':peek&&(comparePrev||previewClip||previewProject)?'修改前':'原片');set('rightTag',previewClip||previewProject?'工具预览':comparePrev?'AI 提案':'当前');$('wipe').style.left=wipe*100+'%'
 }
 function pointer(el,down,move,end){
  el.onpointerdown=e=>{
@@ -214,7 +230,11 @@ $('jumpFrame').onchange=e=>{
  e.target.value=f
 };
 let animFrame;
-function stop(){playing=false;cancelAnimationFrame(animFrame);Music.stop();icon('play','Play');canvasUI.refresh()}
+function stop(){
+ const restore=playing&&fastPlayback;
+ playing=false;cancelAnimationFrame(animFrame);Music.stop();icon('play','Play');canvasUI.refresh();
+ if(restore)paint()
+}
 function play(scope){
  if(playing){stop();return}
  if(span(doc)-1===f&&!loop&&!scope&&!toolPanel.pending)go(0);

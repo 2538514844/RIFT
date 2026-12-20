@@ -166,3 +166,5 @@ node --test --test-concurrency=3 tests/*.e2e.cjs
 与双段实剪使用同一份 60 fps 素材。设置 RIFT_TRACK_OUT 到仓库外输出目录后单独运行 `node --test tests/tracking-workflow.cjs`。流程从第 36 帧框选完整人物，整段双向跟踪，提取，标题直接启用 3D，保存重开，对照运动中心、无损第 55 帧、96 帧 MP4 和第 6、32、50、75 帧拼图。单独检查「文字与空间 → 3D 环绕 → 一键选主体 → 提取并绑定 → 自动跟踪主体」的取消、一次撤销与重做。
 
 使用双段实剪的测试依赖单独运行 `node --test tests/action-workflow.cjs`。自动生成缺少的素材。对两条 60 fps 视频核对运动候选、背景干扰、偏心位置、切换与撤销、取消、定格不依赖在线或模型服务、保存重开和无损导出。普通回归已包含 motion-cut.test 和常规自动主体跟踪。
+
+将 RIFT_TRACK_AUTO 设为 1，再以不同的 RIFT_TRACK_OUT 运行 `node --test tests/tracking-workflow.cjs`，可从新建标题的一键选择和直接跟踪入口复现实剪。不设该变量时仍走最初的手动框选路径。用同一个工程分别检查播放、暂停和 1:1，记录实际显示的帧号、合成次数与耗时。用暂停画面和无损导出对照，检查移动中的主体不滞后，草稿画布不能进入编码器。
