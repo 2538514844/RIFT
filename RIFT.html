@@ -832,7 +832,7 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .fx-block { font-size:12px; padding-top:11px; padding-bottom:11px }
 .fx-block summary { cursor:pointer; font-weight:600; color:var(--font); line-height:22px }
 .fx-block summary span { color:var(--a); margin-left:5px; font:11px var(--mono) }
-.fx-block .subbtn,.fx-block select,.fx-time select,.order-entry button { height:26px; font-size:11px; padding:0 7px; background:var(--surface); border-radius:5px }
+.fx-block .subbtn,.fx-block select,.fx-time select,.layer-controls button { height:26px; font-size:11px; padding:0 7px; background:var(--surface); border-radius:5px }
 .fx-pick,.fx-time,.fx-only { margin-top:8px; gap:5px; color:var(--mid) }
 .fx-pick select,.fx-pick input,.fx-time select { min-width:0; flex:1; width:0 }
 .fx-only { font-size:11px }
@@ -849,8 +849,34 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .fx-param input[type=color] { flex:1; min-width:0; height:22px; border:0; background:transparent }
 .fx-param .field input { width:46px }
 .fx-time .dim { font-size:11px }
-#dialog .order-entry { margin:9px 0; gap:6px; color:var(--mid); font-size:13px }
-.order-entry span { flex:1 }
+#insTabs { gap:3px; padding-inline:10px }
+#insTabs button { padding:0 4px; white-space:nowrap; gap:4px; font-size:12px }
+.layer-controls { padding:13px 12px 12px; position:sticky; top:0; z-index:2; background:var(--panel) }
+.layer-controls .bt { gap:5px }
+.layer-controls h3,.layer-target b { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.layer-controls #panelAdjustment { color:var(--a); background:#1b3934 }
+.layer-target,.layer-mix { margin-top:10px; gap:5px; font-size:12px }
+.layer-mix input { min-width:0; flex:1 }
+.layer-mix select { background:#282b30; font-size:11px; border-radius:4px; height:26px; padding:3px 4px }
+.layer-mix output { min-width:44px; color:var(--a); font:11px var(--mono); text-align:right }
+#layerList { padding:5px 7px }
+.layer-item { display:grid; grid-template-columns:20px minmax(0,1fr) 25px 25px 21px; align-items:center; border-radius:6px; margin:4px 0; background:#1c1e24; border:1px solid transparent }
+.layer-item.selected { background:#1a3231; border-color:#37645c }
+.layer-item.selected .layer-name { color:var(--a) }
+.layer-item button { padding:0; min-width:0; height:28px; color:var(--mid) }
+.layer-item button.on { color:#ffca76 }
+.layer-item .ic { width:14px; height:14px; flex:none }
+.layer-item .layer-name { justify-content:flex-start; text-align:left; height:48px; color:var(--font); font-size:12px; gap:7px }
+.layer-name span,.layer-name small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.layer-name small { font-size:10px; color:var(--mid); margin-top:3px }
+.hidden-layer .layer-name { opacity:.52 }
+.layer-steps button { height:20px; width:100%; font-size:12px }
+.layer-item .layer-grip { cursor:grab; touch-action:none; height:100%; font-size:16px }
+.layer-item.moving { opacity:.58; border-style:dashed }
+.layer-item.before { box-shadow:0 -2px var(--a) }
+.layer-item.after { box-shadow:0 2px var(--a) }
+.layer-caption { color:var(--mid); font-size:11px; line-height:1.75; margin:4px 15px 15px }
+@media(max-width:1150px) { #insTabs button .ic { display:none } }
 #orderDone { padding:6px 18px; margin-top:9px }
 .clip.overlay:has(.adjustment) { background:linear-gradient(115deg,#524189,#3f4372); border-color:#9984d5 }
 
@@ -942,6 +968,7 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 <aside class="right panel">
   <nav class="tabs" id="insTabs">
     <button data-panel="controls" class="active"><i data-i="SlidersHorizontal"></i>属性</button>
+    <button id="layersTab" data-panel="layers"><i data-i="Layers3"></i>图层</button>
     <button data-panel="tools"><i data-i="MoveHorizontal"></i>工具</button>
     <button data-panel="agent"><i data-i="Sparkles"></i>AI 助手<span class="notice" hidden></span></button>
   </nav>
@@ -2013,13 +2040,19 @@ const SceneFX=(()=>{
   }
   return out
  }
- function reorder(doc,id,dir){
-  const stack=order(doc).slice(),i=stack.indexOf(id),j=i+dir;
-  if(i<0||!stack[j]||Math.abs(dir)!==1||doc.lock[id]||doc.lock[stack[j]])return {error:'相邻图层已锁定或已到边界'};
-  [stack[i],stack[j]]=[stack[j],stack[i]];
+ function moveTo(doc,id,j){
+  const stack=order(doc).slice(),i=stack.indexOf(id);
+  if(i<0||!Number.isInteger(j)||!stack[j])return {error:'找不到图层或已到边界'};
+  if(stack.slice(Math.min(i,j),Math.max(i,j)+1).some(lane=>doc.lock[lane]))return {error:'不能移动或跨过锁定图层'};
+  if(i===j)return {doc};
+  stack.splice(i,1);stack.splice(j,0,id);
   return {doc:{...doc,schema:'rift-ui/0.6-edit',stack}}
  }
- return {taps,specs,blends,mattes,order,field,read,validEffect,validMix,validSource,validStack,good,create,shift,at,values,put,reorder}
+ function reorder(doc,id,dir){
+  if(Math.abs(dir)!==1)return {error:'相邻图层已锁定或已到边界'};
+  return moveTo(doc,id,order(doc).indexOf(id)+dir)
+ }
+ return {taps,specs,blends,mattes,order,field,read,validEffect,validMix,validSource,validStack,good,create,shift,at,values,put,reorder,moveTo}
 })();
 if(typeof module!=='undefined')module.exports=SceneFX;
 
@@ -9758,21 +9791,7 @@ const FXUI=(()=>{
  const name=id=>id==='v'?'主画面':LaneUI.label(id);
  const stamp=p=>p.lane+':'+p.id;
  function layerOrder(){
-  if(blocked()||toolPanel.pending)return;
-  const stack=FX.order(doc);
-  dialog('合成层级','<p>上层遮挡下层。将主体移到文字或黑框上面，即可越过它们。调整层只处理它下面的画面。</p>'+
-   stack.slice().reverse().map((id,i)=>'<div class="row order-entry"><span>'+esc(name(id))+
-    (doc.lock[id]?' · 已锁':'')+(doc.hide[id]?' · 已隐藏':'')+'</span>'+
-    [1,-1].map(dir=>{
-     const target=stack[stack.length-1-i+dir];
-     return '<button class="subbtn" data-stack="'+id+'" data-dir="'+dir+'" '+(!target||doc.lock[id]||doc.lock[target]?'disabled':'')+'>'+(dir>0?'上移':'下移')+'</button>'
-    }).join('')+'</div>').join('')+'<button class="accent" id="orderDone">完成</button>');
-  click('orderDone',closeDlg);
-  all('[data-stack]').forEach(el=>el.onclick=()=>{
-   const result=FX.reorder(doc,el.dataset.stack,+el.dataset.dir);
-   if(result.error)return tell(result.error);
-   closeDlg();if(mutate(()=>{doc=result.doc}))layerOrder()
-  })
+  LayerPanel.open()
  }
  function adjustment(){
   if(blocked()||toolPanel.pending)return;
@@ -9934,6 +9953,153 @@ const FXUI=(()=>{
 
 </script>
 <script>
+// One inspector for the existing timeline lanes, compositing order and mix.
+// The list is displayed front to back. SceneFX stores it back to front.
+const LayerPanel=(()=>{
+ let drag=null,stamp='';
+ const label=id=>id==='v'?'主画面':LaneUI.label(id);
+ const current=id=>id==='v'?EditModel.item(doc,{lane:id,id:picture().c.id}):Tracks.active(doc,id,f);
+ function selected(){
+  const ref=trackUI.selection;
+  return ref&&SceneFX.order(doc).includes(ref.lane)&&current(ref.lane)?.id===ref.id?ref.lane:'v'
+ }
+ const key=()=>selected()+'|'+SceneFX.order(doc).map(id=>id+':'+(current(id)?.id||'')).join(',');
+ function open(){
+  if(blocked()||toolPanel.pending)return tell('请先处理预览');
+  if(!$('shade').hidden)closeDlg();
+  stop();MaskUI.reset();panel='layers';mode='edit';raw=false;
+  $('inspector').scrollTop=0;buttons();inspect();paint();fit()
+ }
+ function sync(){
+  if(!drag&&$('layerList')&&key()!==stamp)mount($('inspector'))
+ }
+ function pick(id,properties=false){
+  if(blocked()||toolPanel.pending)return;
+  stop();
+  let q=current(id);
+  if(!q){
+   q=Tracks.items(doc,false).filter(p=>p.lane===id).sort((a,b)=>Math.abs(a.start-f)-Math.abs(b.start-f))[0];
+   if(!q)return tell('这条轨道还没有内容');
+   go(q.start)
+  }
+  trackUI.select(id==='v'?null:q);
+  if(properties){panel='controls';$('inspector').scrollTop=0}
+  inspect();buttons();fit();LaneUI.reveal(id)
+ }
+ function move(id,index){
+  if(blocked()||toolPanel.pending)return;
+  const result=SceneFX.moveTo(doc,id,index);
+  if(result.error)return tell(result.error);
+  if(result.doc!==doc&&mutate(()=>{doc=result.doc},id))LaneUI.reveal(id)
+ }
+ function cancel(){
+  const g=drag;drag=null;
+  if(g?.handle.hasPointerCapture(g.pointer))g.handle.releasePointerCapture(g.pointer);
+  for(const el of all('#layerList .layer-item'))el.classList.remove('moving','before','after')
+ }
+ function bindGrip(handle,stack){
+  handle.onpointerdown=e=>{
+   if(e.button||blocked()||toolPanel.pending)return;
+   stop();e.preventDefault();
+   const lane=handle.dataset.grip,src=stack.indexOf(lane);
+   drag={handle,pointer:e.pointerId,src,dest:src,lane,doc};
+   handle.setPointerCapture(e.pointerId);handle.closest('.layer-item').classList.add('moving')
+  };
+  handle.onpointermove=e=>{
+   if(e.pointerId!==drag?.pointer)return;
+   const box=$('inspector').getBoundingClientRect();
+   if(e.clientY<box.top+25)$('inspector').scrollTop-=18;
+   if(e.clientY>box.bottom-25)$('inspector').scrollTop+=18;
+   let closest=Infinity,target;
+   for(const node of all('#layerList .layer-item')){
+    node.classList.remove('before','after');
+    const r=node.getBoundingClientRect(),distance=Math.abs(e.clientY-(r.top+r.bottom)/2);
+    if(distance<closest){closest=distance;target=node}
+   }
+   if(!target)return;
+   drag.dest=stack.indexOf(target.dataset.layer);
+   if(drag.dest!==drag.src)target.classList.add(drag.dest>drag.src?'before':'after')
+  };
+  handle.onpointerup=e=>{
+   if(e.pointerId!==drag?.pointer)return;
+   const {src,dest,lane,doc:owner}=drag;cancel();
+   if(src!==dest&&doc===owner)move(lane,dest)
+  };
+  handle.onlostpointercapture=handle.onpointercancel=cancel
+ }
+ function mount(body){
+  const stack=SceneFX.order(doc),lane=selected(),p=current(lane),mix=SceneFX.read(p);
+  stamp=key();
+  const index=stack.indexOf(lane),locked=doc.lock[lane],opacity=mix.opacity??100;
+  const btn=(name,symbol,attrs,disabled=false)=>'<button type="button" aria-label="'+esc(name)+'" title="'+esc(name)+'" '+
+   attrs+(disabled?' disabled':'')+'>'+symbol+'</button>';
+  function row(id){
+   const q=current(id),s=q?.source,i=stack.indexOf(id),hide=doc.hide[id],lock=doc.lock[id],text=Tracks.isTitle(id);
+   const name=label(id),badge=!s?'当前帧无内容':s.adjustment?'调整层 · '+s.mix.effects.length+' 个特效':
+    text?s.title:s.mask?(s.mask.track?'跟踪主体':'蒙版')+' · '+pool[s.asset].name:
+    (TimeMap.frozen(s)?'定格 · ':'')+pool[s.asset].name;
+   const linked=text&&s?.typography?.layout==='orbit'&&s.typography.subject;
+   const icon=text?'Type':s?.adjustment?'Layers3':s?.mask?'Blend':'Film';
+   const description=linked?'环绕 '+label(linked)+' · '+badge:badge;
+   return '<div class="layer-item'+(id===lane?' selected':'')+(hide?' hidden-layer':'')+'" data-layer="'+id+'">'+
+    btn('拖动'+name+'改变层级','⠿','class="layer-grip" data-grip="'+id+'"',lock)+
+    btn(name+' · '+description,ico(icon)+'<span>'+esc(name)+'<small>'+esc(description)+'</small></span>',
+     'class="layer-name" data-pick-layer="'+id+'" aria-pressed="'+(lane===id)+'"')+
+    btn((hide?'显示':'隐藏')+name,ico(hide?'EyeOff':'Eye'),'data-visible="'+id+'"',lock)+
+    btn((lock?'解锁':'锁定')+name,ico(lock?'LockKeyhole':'LockKeyholeOpen'),'data-protect="'+id+'" class="'+(lock?'on':'')+'"')+
+    '<div class="layer-steps">'+[1,-1].map(dir=>btn((dir>0?'上移':'下移')+name,dir>0?'▴':'▾',
+     'data-stack="'+id+'" data-dir="'+dir+'"',lock||!stack[i+dir]||doc.lock[stack[i+dir]])).join('')+'</div></div>'
+  }
+  const front=stack.length-1;
+  body.innerHTML='<div class="block layer-controls"><div class="row bt"><h3>图层调整</h3>'+
+   '<button class="subbtn" id="panelAdjustment">＋ 调整层</button><button class="subbtn" id="orderDone">返回属性</button></div>'+
+   '<div class="row layer-target"><b>'+esc(label(lane))+'</b>'+
+   btn('移到最上层','置顶','id="stackTop"',index===front||stack.slice(index).some(q=>doc.lock[q]))+
+   btn('移到最下层','置底','id="stackBottom"',!index||stack.slice(0,index+1).some(q=>doc.lock[q]))+
+   (p.source.mask&&!Tracks.isTitle(lane)?'<button class="subbtn" id="layerMask">编辑蒙版</button>':'')+'</div>'+
+   '<div class="row layer-mix"><select aria-label="图层混合模式" id="layerBlend" '+(locked?'disabled':'')+'>'+
+    Object.entries(SceneFX.blends).map(([v,s])=>'<option value="'+v+'" '+(v===mix.blend?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select>'+
+    '<input aria-label="图层不透明度" class="fill" id="layerOpacity" type="range" min="0" max="100" step="0.1" value="'+opacity+'" '+(locked?'disabled':'')+'>'+
+    '<output id="layerAlpha">'+opacity+'%</output></div></div>'+
+    '<div id="layerList">'+stack.slice().reverse().map(row).join('')+'</div>'+
+    '<p class="layer-caption">拖动左侧手柄调整整轨顺序。上层遮住下层，调整层影响下方画面。混合与透明度只改当前片段。'+
+    (stack.some(id=>Tracks.isTitle(id)&&current(id)?.source.typography?.subject)?'绑定的环绕文字按主体前后分层。':'')+'</p>';
+  click('panelAdjustment',FXUI.adjustment);click('orderDone',()=>pick(lane,true));
+  if($('layerMask'))click('layerMask',()=>MaskUI.open(p));
+  click('stackTop',()=>move(lane,front));click('stackBottom',()=>move(lane,0));
+  for(const el of all('#layerList [data-pick-layer]'))el.onclick=()=>pick(el.dataset.pickLayer);
+  for(const el of all('#layerList [data-stack]'))el.onclick=()=>move(el.dataset.stack,stack.indexOf(el.dataset.stack)+Number(el.dataset.dir));
+  for(const el of all('#layerList [data-grip]'))bindGrip(el,stack);
+  for(const [attr,field] of [['visible','hide'],['protect','lock']]){
+   for(const el of all('#layerList [data-'+attr+']'))el.onclick=()=>{
+    if(toolPanel.pending)return;
+    const id=el.dataset[attr];
+    mutate(()=>{doc={...doc,[field]:{...doc[field],[id]:!doc[field][id]}}},...(field==='hide'?[id]:[]))
+   }
+  }
+  function apply(patch,preview){
+   if(blocked(lane)||toolPanel.pending||current(lane)?.source!==p.source)return;
+   const result=EditModel.compose(doc,p,{...mix,...patch});
+   if(result.error)return tell(result.error);
+   if(preview)paintDraft(result.doc);
+   else if(Object.entries(patch).every(([k,v])=>v===(mix[k]??(k==='opacity'?100:'source-over'))))paint();
+   else mutate(()=>{doc=result.doc},lane)
+  }
+  const range=$('layerOpacity');rangePaint(range);
+  $('layerBlend').onchange=e=>apply({blend:e.target.value});
+  range.onfocus=()=>stop();
+  range.oninput=()=>{rangePaint(range);set('layerAlpha',range.value+'%');apply({opacity:+range.value},true)};
+  range.onchange=()=>apply({opacity:+range.value});
+  range.onkeydown=e=>{
+   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();range.value=opacity;rangePaint(range);set('layerAlpha',opacity+'%');paint()}
+  }
+ }
+ window.addEventListener('blur',cancel);
+ return {open,mount,sync,cancel,get dragging(){return !!drag}}
+})();
+
+</script>
+<script>
 // Inspector. Each change starts from the same document used by the renderer.
 const field=k=>'<div class="field">'+(k==='x'||k==='y'?k.toUpperCase():'')+'<input id="num'+k+'" type="number" step="0.1" aria-label="'+PARAMS[k][0]+'" min="'+PARAMS[k][1]+'" max="'+PARAMS[k][2]+'">'+(k==='x'||k==='y'?'':PARAMS[k][4])+'</div>';
 const diamond=k=>'<button class="key" data-key="'+k+'" title="切换'+(k==='x'?'位置':PARAMS[k][0])+'关键帧">'+ico('Diamond')+'</button>';
@@ -9958,6 +10124,7 @@ function inspect(){
  const c=sel(),target=proposal?motionSource(proposal.id):c,asset=assetFor(target);
  const who='<div class="row who"><img class="mini-img" src="'+filesFor(asset)+'"><b>'+esc(target.lane==='fx'?'运镜 · '+target.fx:pool[asset].name)+'</b><span class="dim">'+tc(target.d)+'</span></div>';
  let body=$('inspector');
+ if(panel==='layers'){LayerPanel.mount(body);return}
  if(panel==='tools'){
   if(proposal)body.innerHTML=who+'<div class="block explain">预览提案中。请先到 AI 助手应用或放弃。</div>';
   else toolPanel.mount(body,who);
@@ -10283,6 +10450,7 @@ loadExamples();
 const rangePaint=el=>el.style.setProperty('--pct',100*(el.value-el.min)/(el.max-el.min)+'%');
 const volume=()=>doc.mute?0:Number($('gain').value)/100;
 function blocked(...lanes){
+ if(LayerPanel.dragging)return true;
  if(CurveUI.dragging||trackUI.dragging||trimUI.dragging||canvasUI.dragging||Connections.dragging)return true;
  if(toolPanel.dragging){tell('请先松手或按 Esc 取消拖动');return true}
  if(proposal){tell('请先应用或放弃 AI 提案');return true}
@@ -10385,6 +10553,7 @@ function pointer(el,down,move,end){
 }
 pointer($('wipe'),()=>true,e=>{let r=canvas.getBoundingClientRect();wipe=clamp((e.clientX-r.left)/r.width,.03,.97);paint()});
 function updateTime(){
+ if(panel==='layers')LayerPanel.sync();
  toolPanel.syncTime();FXUI.sync();
  const jump=$('jumpFrame');
  jump.max=span(doc)-1;
@@ -10501,6 +10670,7 @@ function remove(){
 click('duplicate',LaneUI.duplicate);click('addLane',LaneUI.menu);Connections.bind();bindProjectUI();
 all('#assetTabs button').forEach(el=>el.onclick=()=>{tab=el.dataset.tab;$('filter').value='';library();$('library').scrollTop=0});
 all('#insTabs button').forEach(el=>el.onclick=()=>{
+ if(el.dataset.panel==='layers')return LayerPanel.open();
  if(panel==='tools'&&el.dataset.panel===panel)return;
  panel=el.dataset.panel;
  if(panel==='tools'){stop();raw=false;paint()}
@@ -10528,6 +10698,7 @@ $('prompt').onsubmit=e=>{e.preventDefault();const q=$('ask').value.trim();$('ask
  if(!q){panel='agent';buttons();inspect();dock('agent')}else propose(q)
 };
 document.onkeydown=e=>{
+ if(LayerPanel.dragging){e.preventDefault();if(e.key==='Escape')LayerPanel.cancel();return}
  if(CurveUI.dragging){e.preventDefault();if(e.key==='Escape')CurveUI.cancel();return}
  if(zoomUI.resizing){e.preventDefault();if(e.key==='Escape')zoomUI.cancel();return}
  if(Connections.dragging){e.preventDefault();if(e.key==='Escape')Connections.cancel();return}

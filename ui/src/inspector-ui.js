@@ -22,6 +22,7 @@ function inspect(){
  const c=sel(),target=proposal?motionSource(proposal.id):c,asset=assetFor(target);
  const who='<div class="row who"><img class="mini-img" src="'+filesFor(asset)+'"><b>'+esc(target.lane==='fx'?'运镜 · '+target.fx:pool[asset].name)+'</b><span class="dim">'+tc(target.d)+'</span></div>';
  let body=$('inspector');
+ if(panel==='layers'){LayerPanel.mount(body);return}
  if(panel==='tools'){
   if(proposal)body.innerHTML=who+'<div class="block explain">预览提案中。请先到 AI 助手应用或放弃。</div>';
   else toolPanel.mount(body,who);

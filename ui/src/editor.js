@@ -73,6 +73,7 @@ loadExamples();
 const rangePaint=el=>el.style.setProperty('--pct',100*(el.value-el.min)/(el.max-el.min)+'%');
 const volume=()=>doc.mute?0:Number($('gain').value)/100;
 function blocked(...lanes){
+ if(LayerPanel.dragging)return true;
  if(CurveUI.dragging||trackUI.dragging||trimUI.dragging||canvasUI.dragging||Connections.dragging)return true;
  if(toolPanel.dragging){tell('请先松手或按 Esc 取消拖动');return true}
  if(proposal){tell('请先应用或放弃 AI 提案');return true}
@@ -175,6 +176,7 @@ function pointer(el,down,move,end){
 }
 pointer($('wipe'),()=>true,e=>{let r=canvas.getBoundingClientRect();wipe=clamp((e.clientX-r.left)/r.width,.03,.97);paint()});
 function updateTime(){
+ if(panel==='layers')LayerPanel.sync();
  toolPanel.syncTime();FXUI.sync();
  const jump=$('jumpFrame');
  jump.max=span(doc)-1;
@@ -291,6 +293,7 @@ function remove(){
 click('duplicate',LaneUI.duplicate);click('addLane',LaneUI.menu);Connections.bind();bindProjectUI();
 all('#assetTabs button').forEach(el=>el.onclick=()=>{tab=el.dataset.tab;$('filter').value='';library();$('library').scrollTop=0});
 all('#insTabs button').forEach(el=>el.onclick=()=>{
+ if(el.dataset.panel==='layers')return LayerPanel.open();
  if(panel==='tools'&&el.dataset.panel===panel)return;
  panel=el.dataset.panel;
  if(panel==='tools'){stop();raw=false;paint()}
@@ -318,6 +321,7 @@ $('prompt').onsubmit=e=>{e.preventDefault();const q=$('ask').value.trim();$('ask
  if(!q){panel='agent';buttons();inspect();dock('agent')}else propose(q)
 };
 document.onkeydown=e=>{
+ if(LayerPanel.dragging){e.preventDefault();if(e.key==='Escape')LayerPanel.cancel();return}
  if(CurveUI.dragging){e.preventDefault();if(e.key==='Escape')CurveUI.cancel();return}
  if(zoomUI.resizing){e.preventDefault();if(e.key==='Escape')zoomUI.cancel();return}
  if(Connections.dragging){e.preventDefault();if(e.key==='Escape')Connections.cancel();return}

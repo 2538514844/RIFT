@@ -134,12 +134,18 @@ const SceneFX=(()=>{
   }
   return out
  }
- function reorder(doc,id,dir){
-  const stack=order(doc).slice(),i=stack.indexOf(id),j=i+dir;
-  if(i<0||!stack[j]||Math.abs(dir)!==1||doc.lock[id]||doc.lock[stack[j]])return {error:'相邻图层已锁定或已到边界'};
-  [stack[i],stack[j]]=[stack[j],stack[i]];
+ function moveTo(doc,id,j){
+  const stack=order(doc).slice(),i=stack.indexOf(id);
+  if(i<0||!Number.isInteger(j)||!stack[j])return {error:'找不到图层或已到边界'};
+  if(stack.slice(Math.min(i,j),Math.max(i,j)+1).some(lane=>doc.lock[lane]))return {error:'不能移动或跨过锁定图层'};
+  if(i===j)return {doc};
+  stack.splice(i,1);stack.splice(j,0,id);
   return {doc:{...doc,schema:'rift-ui/0.6-edit',stack}}
  }
- return {taps,specs,blends,mattes,order,field,read,validEffect,validMix,validSource,validStack,good,create,shift,at,values,put,reorder}
+ function reorder(doc,id,dir){
+  if(Math.abs(dir)!==1)return {error:'相邻图层已锁定或已到边界'};
+  return moveTo(doc,id,order(doc).indexOf(id)+dir)
+ }
+ return {taps,specs,blends,mattes,order,field,read,validEffect,validMix,validSource,validStack,good,create,shift,at,values,put,reorder,moveTo}
 })();
 if(typeof module!=='undefined')module.exports=SceneFX;

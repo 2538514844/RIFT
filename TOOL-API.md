@@ -310,3 +310,7 @@ rift-tool/1 与 rift-group/1 的 move、scale、insert 接受 y、rot、opacity 
 ### 视频蒙版跟踪 v1
 
 可选 mask.track 为 {v:1,samples:[[n,dx,dy,scale,rot],…]}。n 是视频原生帧号，严格递增，最多 36000 项。dx、dy 是相对原始画面宽高的中心偏移比例，scale 是正倍率，rot 是角度。参数限值见 MaskTrack.valid。按原生帧时间线性采样，角度沿短弧，边界外保持。仅 follow 为 clip 时参与合成。删除该字段还原手工轮廓。跟踪不带素材 ID，组合捕获排除此字段，外部模板不能提供轨迹。运行时重新绑定当前工程同一素材的蒙版可以复用其跟踪。
+
+### 图层跨层移动
+
+宿主 SceneFX.moveTo(doc,lane,index) 以从底到顶的 stack 下标作为最终位置。调用返回草稿或 error，拒绝越界与跨过锁定轨道。单步 reorder 继续使用此实现。没有向外部工具增加任意轨道写权限。

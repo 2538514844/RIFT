@@ -95,3 +95,7 @@ subject-ui 与 subject-worker 负责在用户点击后解压并运行随 HTML �
 ## 蒙版主体跟踪
 
 mask-track.js 仅处理像素数组、特征点和源空间相似变换。mask-track-ui.js 使用独立读取器按 TimeMap.frame 确定双向分析范围，原生帧重复时复用采样，逆序分批读取，跟踪预览与工程隔离。render.maskBox 先求构图和运镜，再由素材时间求跟踪变换，最后叠加手工蒙版几何。形状帧和笔触只保存一次。
+
+## 图层侧栏
+
+LayerPanel 使用现有播放头与轨道选择，前景在上展示 SceneFX.order 的逆序。排序只在松手时检查完整的锁定区间并写入 stack，混合属性复用 EditModel.compose。没有第二份图层数据。

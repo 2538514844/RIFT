@@ -7,21 +7,7 @@ const FXUI=(()=>{
  const name=id=>id==='v'?'主画面':LaneUI.label(id);
  const stamp=p=>p.lane+':'+p.id;
  function layerOrder(){
-  if(blocked()||toolPanel.pending)return;
-  const stack=FX.order(doc);
-  dialog('合成层级','<p>上层遮挡下层。将主体移到文字或黑框上面，即可越过它们。调整层只处理它下面的画面。</p>'+
-   stack.slice().reverse().map((id,i)=>'<div class="row order-entry"><span>'+esc(name(id))+
-    (doc.lock[id]?' · 已锁':'')+(doc.hide[id]?' · 已隐藏':'')+'</span>'+
-    [1,-1].map(dir=>{
-     const target=stack[stack.length-1-i+dir];
-     return '<button class="subbtn" data-stack="'+id+'" data-dir="'+dir+'" '+(!target||doc.lock[id]||doc.lock[target]?'disabled':'')+'>'+(dir>0?'上移':'下移')+'</button>'
-    }).join('')+'</div>').join('')+'<button class="accent" id="orderDone">完成</button>');
-  click('orderDone',closeDlg);
-  all('[data-stack]').forEach(el=>el.onclick=()=>{
-   const result=FX.reorder(doc,el.dataset.stack,+el.dataset.dir);
-   if(result.error)return tell(result.error);
-   closeDlg();if(mutate(()=>{doc=result.doc}))layerOrder()
-  })
+  LayerPanel.open()
  }
  function adjustment(){
   if(blocked()||toolPanel.pending)return;
