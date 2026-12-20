@@ -2,6 +2,7 @@
 // They are decoded lazily, never from project data, a preset or a URL.
 const SubjectUI=(()=>{
  let active=null;
+ const cuts=new Set();
  const available=()=>!!($('subjectNet')&&globalThis.Worker&&globalThis.WebAssembly&&globalThis.DecompressionStream);
  async function unpack(id){
   const text=$(id).textContent;
@@ -10,6 +11,10 @@ const SubjectUI=(()=>{
   return new Uint8Array(await new Response(raw).arrayBuffer())
  }
  function stop(){
+  for(const cancel of cuts)cancel();
+  stopModel()
+ }
+ function stopModel(){
   const job=active;active=null;
   if(!job)return;
   clearTimeout(job.timer);job.worker?.terminate();
@@ -44,9 +49,34 @@ const SubjectUI=(()=>{
     job.worker.postMessage({...init,pixels:input},[...transfer,input.buffer])
    })
   }catch(err){
-   if(job===active)stop();
+   if(job===active)stopModel();
    throw err
   }finally{clearTimeout(job.timer);job.reject=null}
  }
- return {infer,stop,available}
+ async function segment(pixels,w,h,input){
+  if(!$('selectWorker')||!globalThis.Worker||!globalThis.DecompressionStream){
+   if(input.near)return MotionCut.predict(pixels,w,h,input.near);
+   return LocalCut.suggest(pixels,w,h,[0,0,1,1],input.map)
+  }
+  let url,worker,timer,abort;
+  const cancel=()=>{cuts.delete(cancel);abort?.(new DOMException('已取消','AbortError'))};
+  cuts.add(cancel);
+  try{
+   const bytes=await unpack('selectWorker');
+   if(!cuts.has(cancel))throw new DOMException('已取消','AbortError');
+   url=URL.createObjectURL(new Blob([bytes],{type:'text/javascript'}));
+   worker=new Worker(url,{name:'RIFT 主体轮廓'});
+   return await new Promise((resolve,reject)=>{
+    abort=reject;
+    timer=setTimeout(()=>reject(Error('主体轮廓分析超时')),20000);
+    worker.onerror=e=>{e.preventDefault();reject(Error(e.message||'轮廓分析失败'))};
+    worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data.result);
+    worker.postMessage({pixels,w,h,...input},input.near?.map(a=>a.buffer)||[])
+   })
+  }finally{
+   cuts.delete(cancel);clearTimeout(timer);worker?.terminate();
+   if(url)URL.revokeObjectURL(url)
+  }
+ }
+ return {infer,segment,stop,available}
 })();

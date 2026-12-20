@@ -26,11 +26,11 @@ const PenUI=(()=>{
   // the timeline before mutating vertex arrays and recording a new key.
   if(mask.frames)mask.frames=structuredClone(mask.frames);
   let source,tool=initial==='auto'?'fore':initial,selected=-1,drag,zoom=1,seeds=[],pixels,busy=false;
-  let refining=!!mask.region;
+  let refining=!!mask.region,choices=[],choice=0;
   const past=[],future=[];
   dialog('主体蒙版 · '+frame+' 帧',
    '<div class="row pen-bar">'+(mask.kind==='polygon'?'<button id="penMode">钢笔</button><button id="deleteNode">删点</button>':'')+
-    (smart?'<button id="penAuto">整图识别</button><button id="boxMode">框选主体</button><button id="foreMode">前景 ＋</button><button id="backMode">背景 −</button>':'')+
+    (smart?'<button id="penAuto">整图识别</button><button hidden id="penOther">切换主体</button><button id="boxMode">框选主体</button><button id="foreMode">前景 ＋</button><button id="backMode">背景 −</button>':'')+
     '<button id="paintMode">涂抹</button><button id="eraseMode">擦除</button>'+
     '<label>笔径 <input id="brushSize" type="number" min="1" max="640" value="44"> px</label>'+
     '<button id="penZoom" title="放大后滚动查看细节">1×</button><button id="penUndo">撤销</button><button id="penRedo">重做</button></div>'+
@@ -86,18 +86,22 @@ const PenUI=(()=>{
    }
    for(const id of ['pen','paint','erase','fore','back','box'])if($(id+'Mode'))on($(id+'Mode'),tool===id);
    for(const button of all('.pen-bar button'))button.disabled=busy;
+   if($('penOther')){
+    toggle('penOther',choices.length>1);
+    if(choices.length>1)set('penOther','换成'+choices[1-choice].name+'选区')
+   }
    if($('deleteNode'))$('deleteNode').disabled=selected<0;
    $('penUndo').disabled=busy||!past.length;$('penRedo').disabled=busy||!future.length;
    $('penApply').disabled=busy||!MaskModel.valid(mask,project,MaskModel.references(project));
-   set('penHint',busy?'本机 U²-Netp 正在识别主体…':tool==='box'?'拖框包住目标，四周稍留背景。松手后用图割找轮廓。':
+   const waiting=assets[p.source.asset].kind==='video'?'正在识别主体 · 本机分析画面与相邻帧…':'本机 U²-Netp 正在识别主体…';
+   set('penHint',busy?waiting:tool==='box'?'拖框包住目标，四周稍留背景。松手后用图割找轮廓。':
     tool==='fore'||tool==='back'?'本机图割 · 点按或连续划过不同颜色，前景补选，背景排除。绿色为保留区域。':tool==='pen'?(mask.points?.length||0)+' 点 · 点空白加点，点边插点，拖动移点，右键删点。':'绿色为保留区，拖动画笔修正，松手后可撤销。')
   }
   const w=mask.region?.w||Math.min(512,Math.max(16,Math.round(512*box.w/Math.max(box.w,box.h))));
   const h=mask.region?.h||Math.min(512,Math.max(16,Math.round(512*box.h/Math.max(box.w,box.h))));
-  function readPixels(){
-   if(!pixels){
-    const src=source.getContext('2d').getImageData(0,0,width,height).data;
-    pixels=new Uint8ClampedArray(w*h*4);
+  function sample(view){
+    const src=view.getImageData(0,0,width,height).data;
+    const pixels=new Uint8ClampedArray(w*h*4);
     const origin=penPoint([0,0]),ex=penPoint([1,0]),ey=penPoint([0,1]);
     for(let j=0;j<h;j++)for(let i=0;i<w;i++){
      const x=(i+.5)/w,y=(j+.5)/h;
@@ -107,19 +111,48 @@ const PenUI=(()=>{
      const k=(sy*width+sx)*4;
      pixels.set(src.subarray(k,k+4),(j*w+i)*4)
     }
-   }
-   return pixels
+    return pixels
+  }
+  function readPixels(){
+   return pixels??=sample(source.getContext('2d'))
+  }
+  async function moving(){
+   const a=assets[p.source.asset];
+   if(a.kind!=='video'||w*h>262144)return;
+   const origin=TimeMap.frame(p.source,frame-p.start,a);
+   const indexes=MotionCut.neighbours(TimeMap.count(a),a.fps||FPS,origin);
+   if(indexes.length<2)return;
+   // Freeze and speed changes still refer to the original source frame.
+   // Apply one constant framing to every observation, ignoring camera keys.
+   const rect=p.lane==='v'?mainBox(project,frame,assets):overlayBox(project,frame,assets,p);
+   const view=new OffscreenCanvas(width,height).getContext('2d',{willReadFrequently:true});
+   view.setTransform(.5,0,0,.5,width/2,height/2);
+   const reader=createVideoReader(),near=[];
+   try{
+    for(const n of indexes){
+     const img=await reader.read(a,n);
+     if(!el.isConnected||project!==doc)return;
+     view.clearRect(-width,-height,width*2,height*2);
+     drawPicture(view,img,{...rect,opacity:100});near.push(sample(view))
+    }
+   }finally{await reader.close()}
+   if(el.isConnected&&project===doc)return SubjectUI.segment(pixels,w,h,{near})
   }
   async function auto(){
    if(!source||busy||drag)return;
-   const before=structuredClone(mask),priorMode=refining,old=seeds;
+   const before=structuredClone(mask),priorMode=refining,old=seeds,previous={choices,choice};
    busy=true;draw();
    let problem;
    try{
-    const map=await SubjectUI.infer(readPixels(),w,h);
+    const still=SubjectUI.infer(readPixels(),w,h).then(map=>{
+     if(el.isConnected&&project===doc)return SubjectUI.segment(pixels,w,h,{map})
+    });
+    const [image,motion]=await Promise.allSettled([still,moving()]);
     if(!el.isConnected||project!==doc)return;
-    mask.region=LocalCut.suggest(pixels,w,h,[0,0,1,1],map);
-    seeds=[];refining=true;tool='fore';record(before,old,priorMode)
+    const results=MotionCut.rank(image.value,motion.value);
+    if(!results.length)throw image.reason||motion.reason||Error('没有可靠轮廓');
+    choices=results;choice=0;mask.region=choices[0].region;
+    seeds=[];refining=true;tool='fore';record(before,old,priorMode,previous)
    }catch(err){
     tool='box';problem=err.message+'。可拖框或划选主体。'
    }finally{
@@ -142,13 +175,13 @@ const PenUI=(()=>{
    mask.region=region;seeds=refining?[]:next;
    if(seeds.length>=48){seeds=[];refining=true}
   }
-  function record(before,oldSeeds=seeds,oldMode=refining){
+  function record(before,oldSeeds=seeds,oldMode=refining,previous={choices,choice}){
    if(JSON.stringify(before)===JSON.stringify(mask)&&oldMode===refining)return;
-   past.push({mask:before,seeds:oldSeeds,refining:oldMode});if(past.length>40)past.shift();future.length=0
+   past.push({mask:before,seeds:oldSeeds,refining:oldMode,...previous});if(past.length>40)past.shift();future.length=0
   }
   function undo(from,to){
    if(drag||!from.length)return;
-   to.push({mask,seeds,refining});({mask,seeds,refining}=from.pop());selected=-1;draw()
+   to.push({mask,seeds,refining,choices,choice});({mask,seeds,refining,choices,choice}=from.pop());selected=-1;draw()
   }
   function remove(){
    if(selected<0||drag)return;
@@ -238,6 +271,12 @@ const PenUI=(()=>{
   };
   for(const id of ['pen','paint','erase','fore','back','box'])if($(id+'Mode'))click(id+'Mode',()=>{tool=id;selected=-1;draw()});
   if($('penAuto'))click('penAuto',auto);
+  if($('penOther'))click('penOther',()=>{
+   if(busy||drag||choices.length<2)return;
+   const before=structuredClone(mask),priorMode=refining,old=seeds,previous={choices,choice};
+   choice=1-choice;mask.region=choices[choice].region;
+   seeds=[];refining=true;tool='fore';record(before,old,priorMode,previous);draw()
+  });
   if($('deleteNode'))click('deleteNode',remove);
   click('penZoom',()=>{
    zoom=zoom===1?2:zoom===2?4:1;el.style.width=zoom*100+'%';set('penZoom',zoom+'×');draw()

@@ -16,8 +16,9 @@ if(!api)throw Error('Missing bundled ONNX Runtime export');
 // Adapt just the module wrapper for a classic Worker. Supply WASM as bytes.
 const classic=runtime.replaceAll('import.meta.url','self.location.href').replace(/export\{[^}]+\};/,'');
 const worker=classic+'\n;('+read('subject-worker.mjs')+')('+api+')';
+const select=['src/geometry.js','src/mask-track.js','src/local-cut.js','src/motion-cut.js','select-worker.mjs'].map(read).join('\n');
 const notices=['ORT-LICENSE','ORT-ThirdPartyNotices.txt','U2NET-LICENSE'].map(f=>read(dir+f)).join('\n');
-const localModel=pack('subjectWorker',worker)+pack('subjectWasm',bytes('ort-wasm-simd-threaded.wasm'))+
+const localModel=pack('selectWorker',select)+pack('subjectWorker',worker)+pack('subjectWasm',bytes('ort-wasm-simd-threaded.wasm'))+
  pack('subjectNet',bytes('u2netp.onnx'))+
  '<script type="text/plain" id="subjectLicences">'+notices.replace(/<\/script/gi,'<\\/script')+'</script>';
 src=src.replace('</body>',()=>localModel+'\n</body>');

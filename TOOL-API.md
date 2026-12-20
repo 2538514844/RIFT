@@ -332,3 +332,7 @@ rift-tool/1 与 rift-group/1 的 move、scale、insert 接受 y、rot、opacity 
 | readBack | 远侧字正向可读 | 布尔值 |
 
 组合可通过原 type 域、index 0、point −1 开放 arc、power、thickness、height、wave、waves。其余造型数据随已校验的标题存储，不允许嵌入脚本、路径、旧素材或外部模型。宿主 EditModel.orbitSubject(doc,title,target,mask,layout) 只返回草稿或错误，检查重叠、锁、蒙版和轨道引用。
+
+### 视频一键选择
+
+宿主 MotionCut.neighbours(count,fps,frame) 返回至多四个源帧号，MotionCut.predict(pixels,w,h,near) 只返回区域数据或无结果，失败可回退到整图候选、框选或手绘。切换候选只改变蒙版编辑草稿。与既有 polygon.region 共享数据契约，组合文件不能指定邻帧、线程或推理代码。
