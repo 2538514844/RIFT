@@ -1,6 +1,6 @@
 # 单击提取完整主体 · 后续开发方案
 
-**当前交付是调研和计划。** 实测基线为 RIFT v0.6.4-edit.17。桌面宿主、SAM 2.1 和高精度透明度格式均未接入。技术选型按[开发手册](../AGENTS.md)开放，先以真实剪辑效果确定模型，再选择交付方式。
+**已完成[第一批单击实验与局部精修调研](../research/subject/README.md)。** 编辑器基线为 RIFT v0.6.4-edit.17。桌面宿主、SAM 2.1 和高精度透明度格式均未接入。技术选型按[开发手册](../AGENTS.md)开放，先以真实剪辑效果确定模型，再选择交付方式。
 
 ## 剪辑时怎么用
 
@@ -26,6 +26,8 @@ IoU 是选区与手绘可见轮廓交集占并集的比例。手绘帧为 2、9�
 ## 技术路线与实施顺序
 
 ### 1 · 先用单帧实验解决点到部件
+
+首轮 12 次独立单击中，Base+ 自动补点将第 9 帧手臂点击的 IoU 从 0.064 提至 0.915，点腿却从 0.878 降至 0.595。第 25 帧严重重叠时，三款模型全图最佳候选均未超过 0.206。后续需要分别解决候选排序和遮挡时缺少正确候选的问题。以下保留方案步骤。
 
 - 建一个独立本地评测程序，用同一帧、同一坐标和同一手绘标准对照现有 RITM、[SAM 2.1 Base+、Large](https://github.com/facebookresearch/sam2#model-checkpoints)。Base+ 先打通，Large 作为质量对照。原图、模型内部尺度和回贴尺度分别记录。优先比较正确率和操作量，保留现成路径作回退。
 - [SAM 2 图像接口](https://github.com/facebookresearch/sam2/blob/main/sam2/sam2_image_predictor.py#L261-L266) 能针对单点返回三个候选。[Semantic-SAM](https://github.com/UX-Decoder/Semantic-SAM) 展示了实例与部件的粒度差异。预测质量高的候选也可能只是一只手。对照默认最高分、自动选整物、事后用人工标注选出的最佳候选。第三项只诊断候选上限，不能用于产品或计作自动结果。
@@ -54,7 +56,7 @@ IoU 是选区与手绘可见轮廓交集占并集的比例。手绘帧为 2、9�
 
 ## 本机资源与可行性
 
-已核实 GTX 1660 计算能力 7.5。现有测试目录的 PyTorch 是 CPU 版。建议独立验证 Python 3.11、[PyTorch 2.7.1 + torchvision 0.22.1 的 CUDA 12.6 版本](https://pytorch.org/get-started/previous-versions/)。[该卡不支持原生 BF16](https://docs.nvidia.com/cuda/cuda-programming-guide/05-appendices/compute-capabilities.html#features-and-technical-specifications)，用 FP32 作参考，比较混合 FP16、内存卸载和精度变化，另查模型内部的记忆张量类型。[SAM 2 官方安装说明](https://github.com/facebookresearch/sam2/blob/main/INSTALL.md) 推荐 Windows 使用 WSL。先核对原生 Windows 可用性，自定义 CUDA 扩展可跳过并单独检查孔洞和小斑点处理。官方 A100 速度不能用作本机预测。
+GTX 1660 计算能力 7.5。已在原生 Windows 的独立目录验证 Python 3.12.10 和 [PyTorch 2.7.1 + torchvision 0.22.1 的 CUDA 12.6 版本](https://pytorch.org/get-started/previous-versions/)。新图首次单击含补点、候选写盘与排序的中位耗时，Base+ 2.073 秒、Large 3.620 秒，均不含模型加载。[该卡不支持原生 BF16](https://docs.nvidia.com/cuda/cuda-programming-guide/05-appendices/compute-capabilities.html#features-and-technical-specifications)，已用 FP32 作参考。仍需比较混合 FP16、内存卸载和精度变化，另查模型内部的记忆张量类型。[SAM 2 官方安装说明](https://github.com/facebookresearch/sam2/blob/main/INSTALL.md) 推荐 Windows 使用 WSL。自定义 CUDA 扩展对孔洞和小斑点处理的影响还需单独检查。
 
 [官方加载器](https://github.com/facebookresearch/sam2/blob/main/sam2/utils/misc.py#L280-L307) 会把 MP4 全部帧堆成张量。300 帧 1024² RGB FP32 输入本身约 3.52 GiB，尚未含模型和中间结果。60 fps 的十秒原片有 600 帧，按原帧率全读约 7.03 GiB。先按时间映射决定取帧，再分块初始化，测试 16、32、64 帧小窗口与重叠衔接，及时落盘并释放状态。按镜头运动在快动作区试验额外原生中间帧。分割与精修串行加载，显存不足先缩短窗口或卸载状态，避免自动牺牲空间分辨率。
 
@@ -70,4 +72,4 @@ IoU 是选区与手绘可见轮廓交集占并集的比例。手绘帧为 2、9�
 | 操作与性能 | 整段零人工修正为首要目标。记录第一次可用预览、总耗时、峰值显存与内存、人工分钟和失败原因。分开报告首次加载与复用缓存。 |
 | 成片 | 透明主体与原层能独立开关和加特效。重开、无模型回放和无损导出逐帧对齐，旧工程与原断言保留。 |
 
-**下一次开发先交付单击实验对照。** 用同批固定点击输出候选、自动结果、手绘对照、全身失败原因和资源记录。先看模型是否真的提供了完整人物，再决定需要升级模型、补充整物候选，还是改进排序。
+**下一步先验证相邻清晰帧能否纠正单击结果。** 保留最大面积和自动补点两条对照，用短时双向传播区分主体与第一视角手和剑。确认身份后，再按 [Background Matting V2](https://arxiv.org/abs/2012.07810) 的思路，优先检查候选分歧及边缘。分歧范围较大时先修正主体范围。局部透明度精修需要另测，原论文依赖的空背景在 PVP 中不可用。

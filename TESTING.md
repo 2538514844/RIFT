@@ -178,6 +178,10 @@ node --test --test-concurrency=3 tests/*.e2e.cjs
 
 ## 视频分割与旧识别入口
 
+[单击候选与易错区域实验](./research/subject/README.md)使用独立 Python 环境。运行 `python -m unittest discover -s research/subject -p 'test_*.py'`，再分别运行推理和评测。核对自动选择的透明 PNG 与原片对应像素。定位错误的对照需保持每帧 4×4 小块数相同，区分选区覆盖率与修复后的真实质量。
+
+单击整物调研单独验收。使用现有 595 秒起 2 秒 BedFight 测试片，第 n 个工程帧解码原生帧 2n。第 9 帧在 640×360 坐标固定点 (356,167)、(355,147)、(334,167)、(349,189)，映射回 1920×1080，分别独立运行。先看此帧四点，再看同片段其余八帧，不以帧数判断成功。比较每个模型的默认最高分、最大面积与人工事后最佳候选。另测以点击为中心、边长为短边 60% 和 32% 的正方形裁切，以及用候选内部点独立复核。预测阶段禁止访问手绘标注或其他测试点的预测。报告空结果、最差帧、设备和耗时。原片、标注和临时权重不入库。
+
 单独运行 `node --test tests/video-matte-workflow.cjs`。复用现有 60 fps 运动测试卡，框选后仅向片头分析 15 个工程帧，比较多个位置的蒙版像素与已知轮廓。检查取消、未分析区间、隐藏、撤销、重开与无损导出。该用例依赖内置模型，在无 GPU 的机器上会更慢。它验证接线与像素，不替代真实人物测试。
 
 构建后离线运行 `node --test --test-concurrency=2 tests/subject.e2e.cjs tests/mask-track.e2e.cjs tests/interactive.e2e.cjs`。从标题面板和蒙版面板分别调用旧的一键识别，确认独立 Worker 能初始化、选择、提取并撤销。运行 `node --test tests/video-matte.test.cjs` 检查 v2 数据与手动边界，再运行全套单元和浏览器回归。
