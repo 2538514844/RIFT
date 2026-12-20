@@ -10,7 +10,8 @@ import torch
 
 from box_prompt import box_views, choose_box
 from propagate import load_cutie, propagate, smooth_path
-from reframe import accepts, frame_box as inner_box, locate, measure, probe, reframe
+from reframe import (accepts, central_proposal, confirms_center, frame_box as inner_box,
+                     locate, measure, probe, reframe)
 from source_frames import model_rgb8, native_crop
 
 
@@ -144,6 +145,7 @@ def load_reference(models, device):
 def start_box(model, frame, box, models, device, large=True, progress=lambda s: None, split=False):
     from sam2.sam2_image_predictor import SAM2ImagePredictor
     other = None
+    drag = box
     def collect(prompt):
         nonlocal other
         masks, info = box_views(SAM2ImagePredictor(model), frame, prompt)
@@ -186,6 +188,15 @@ def start_box(model, frame, box, models, device, large=True, progress=lambda s: 
         raise ValueError('未能在框内分离出主体，请换一帧或收紧选框')
 
     def finish(chosen):
+        nonlocal masks, info
+        guess = central_proposal(chosen, drag, click)
+        if guess is not None:
+            progress('正在区分框中心的主体和旁边的物体')
+            prompt = inner_box(guess)
+            candidate, trials, metadata = collect(prompt)
+            proof = measure(candidate, trials, metadata, prompt)
+            if confirms_center(guess, candidate, proof, drag):
+                chosen, masks, info = candidate, trials, metadata
         if not split:
             return chosen
         from attachments import find

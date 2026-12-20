@@ -68,7 +68,8 @@ def process(src, req, models, root, emit=dispatch):
     cv2.setNumThreads(2)
     cv2.ocl.setUseOpenCL(False)
     source = NativeSequence(src, req['first'], req['last'])
-    n = req['origin'] - req['first']
+    # pin is the user's edit. n is the model's best view of that edit.
+    pin = n = req['origin'] - req['first']
     shape = src.h, src.w
     def status(message, progress):
         emit(message=message, progress=round(progress, 5))
@@ -122,9 +123,35 @@ def process(src, req, models, root, emit=dispatch):
     review = None
     parts = []
     rivals = {}
+    revised = False
+    memory = None
     if length > 1:
         cutie = load_reference(models, device)
-        context_pass(cutie, source, n, seed, bounds, reference, stage('定位主体', .08, .17, length-1))
+        context_pass(cutie, source, n, seed, bounds, reference, stage('定位主体', .08, .14, length-1))
+        # A painted anchor, a user click and a verified held item take
+        # precedence over any automatic interpretation of the drag.
+        if 'box' in req and attachment is None:
+            from anchor import review as review_anchor
+            corrected = review_anchor(cutie, source, n, seed, req['box'], reference,
+                                      lambda j, k: status(f'用邻帧复查框内物体 · {j} / {k}', .14))
+            if corrected is None:
+                from separation import separate as find_memory
+                memory = find_memory(cutie, source, n, seed, req['box'], reference,
+                                     lambda j, k: status(f'核对分开后的物体 · {j} / {k}', .14),
+                                     lambda i, mask: inspect_shape(model, source[i], mask))
+            if corrected is not None or memory is not None:
+                if memory is not None:
+                    n, seed = memory.frame, memory.seed
+                    corrected = memory.support
+                else:
+                    seed = corrected
+                revised = True
+                manual = encode(raw, corrected.astype(np.float32))
+                emit(preview=[req['origin'], 'anchor', 100, manual], progress=.145,
+                     message='已根据前后帧分离相邻物体')
+                # Replace every locator result, including empty frames.
+                context_pass(cutie, source, n, seed, bounds, reference,
+                             stage('重新定位主体', .145, .17, length-1))
         sam_pass(model, source, n, seed, bounds, full, stage('全画面跟踪', .17, .50, length-1))
         windows, side = detail_windows(full, reference, src.w, src.h, seed)
         if windows is not None:
@@ -160,7 +187,7 @@ def process(src, req, models, root, emit=dispatch):
             from background import Background
             status('正在对齐其他帧中露出的背景', .89)
             background = Background(source, layers, *bounds)
-            if 'alpha' not in req:
+            if 'alpha' not in req and memory is None:
                 # The draft can improve a model-generated anchor but must
                 # preserve a user's explicit paint or erase strokes verbatim.
                 result = observation(source, layers, [], checks, n, n, background=background, review=review)
@@ -169,7 +196,6 @@ def process(src, req, models, root, emit=dispatch):
                     manual = pack_alpha(alpha, (x, y), shape)
     if inclusive and length > 1 and not parts:
         manual, inclusive = inclusive, None
-    emit(sample=[req['origin'], 'anchor', 100, manual], **({'inclusive': inclusive} if inclusive else {}))
     split_count = int(bool(inclusive))
     def separate(image, i, roi, q):
         nonlocal inclusive
@@ -192,6 +218,23 @@ def process(src, req, models, root, emit=dispatch):
         if result is not q:
             crossings.append(req['first']+i)
         return result
+    def resolve_frame(i):
+        return observation(source, layers, returned, checks, i, n, challenge, background,
+                           separate if parts else None, review, rivals,
+                           crossing if windows is not None else None)
+    if memory is not None:
+        # A nearby memory is only an aid to segmentation. Verify that its
+        # prediction still contains the original object before accepting it.
+        result = resolve_frame(pin)
+        if result is not None:
+            x, y, alpha, _, _ = result
+            mask = alpha >= 128
+            support = memory.support[y:y+len(mask), x:x+mask.shape[1]]
+            common = np.count_nonzero(mask & support)
+            if (common >= .48*np.count_nonzero(memory.support)
+                    and common >= .36*np.count_nonzero(mask)):
+                manual = pack_alpha(alpha, (x, y), shape)
+    emit(sample=[req['origin'], 'anchor', 100, manual], **({'inclusive': inclusive} if inclusive else {}))
     stats = {'anchor': 1, 'lost': 0, 'review': 0, 'found': 0, 'auto': 0}
     total = len(manual)
     tick = stage('复查分歧部位并精修边缘' if review else '按原图精修边缘', .93, .999, source.count-1)
@@ -199,19 +242,19 @@ def process(src, req, models, root, emit=dispatch):
     # either side of the prompt. No interpolation over missing observations.
     lost = False
     for i in range(source.count):
-        if i == n:
+        if i == pin:
             lost = False
             continue
         result = None
         inclusive = None
         if bounds[0] <= i <= bounds[1]:
-            result = observation(source, layers, returned, checks, i, n, challenge, background,
-                                 separate if parts else None, review, rivals,
-                                 crossing if windows is not None else None)
+            result = resolve_frame(i)
         if result is None:
             state, score, code = 'lost', 0, ''
         else:
             x, y, alpha, state, score = result
+            if i == n:
+                state, score = 'auto', min(95, score)
             code = pack_alpha(alpha, (x, y), shape)
             if not code:
                 state, score = 'lost', 0
@@ -231,10 +274,12 @@ def process(src, req, models, root, emit=dispatch):
     report = dict(seconds=round(time.perf_counter()-start, 3), device=label,
                   peakMiB=torch.cuda.max_memory_allocated()//2**20 if gpu else 0,
                   count=source.count, window=side, states=stats, corrections=0, separated=split_count,
-                  rivalChecks=len(rivals), crossings=crossings,
+                  rivalChecks=len(rivals), crossings=crossings, anchorRevised=revised,
                   cuts=[req['first']+i for i in sorted(cuts)], backchecks=len(ranges))
     if review:
         report.update(shapeProbes=review.probes, shapeChanges=review.changes)
+    if memory is not None:
+        report['memoryFrame'] = req['first']+n
     emit(report=report, message='原片跟踪完成', progress=1)
     return report
 

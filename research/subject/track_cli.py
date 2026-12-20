@@ -31,7 +31,7 @@ def run(args):
         with tempfile.TemporaryDirectory() as work, (root/'samples.ndjson').open('w', encoding='utf-8') as fp:
             def receive(**event):
                 nonlocal first_preview
-                if 'preview' in event:
+                if 'preview' in event and first_preview is None:
                     first_preview = round(time.perf_counter() - start, 3)
                 if 'message' in event and ' / ' not in event['message']:
                     print(event['message'], flush=True)

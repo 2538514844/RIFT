@@ -4,7 +4,7 @@ import numpy as np
 
 from reframe import (
     Evidence, Proposal, accepts, component_at, extent, frame_box, locate,
-    measure, probe, queries, reframe,
+    measure, probe, queries, reframe, central_proposal, confirms_center,
 )
 
 
@@ -101,6 +101,23 @@ class ReframeTest(unittest.TestCase):
         self.assertTrue(body[2, 3])
         self.assertEqual(frame_box(np.zeros_like(body)), [0]*4)
         self.assertFalse(accepts(self.body, self.good, self.body, None, self.weak))
+
+    def test_stray_wall_must_have_a_separate_verified_central_alternative(self):
+        wall = np.zeros_like(self.body)
+        wall[24:82, 27:50] = True
+        inside = lambda p: self.body
+        candidate = central_proposal(wall, self.box, inside)
+        self.assertIs(candidate, self.body)
+        self.assertTrue(confirms_center(candidate, self.body, self.good, self.box))
+        self.assertFalse(confirms_center(candidate, wall, self.good, self.box))
+        self.assertFalse(confirms_center(candidate, self.body, self.weak, self.box))
+        self.assertFalse(confirms_center(candidate, self.body | wall, self.good, self.box))
+        self.assertIsNone(central_proposal(wall, self.box, lambda p: None))
+        self.assertIsNone(central_proposal(wall, self.box, lambda p: wall))
+        hollow = self.body.copy()
+        hollow[40:90, 72:90] = False
+        self.assertIsNone(central_proposal(hollow, self.box, self.fail))
+        self.assertIsNone(central_proposal(self.body, [70, 38, 90, 60], self.fail))
 
 if __name__ == '__main__':
     unittest.main()

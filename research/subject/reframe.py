@@ -39,6 +39,51 @@ def frame_box(mask, margin=.04, spread=0.):
     return [max(0, x-dx), max(0, y-dy), min(w, r+dx), min(h, b+dy)]
 
 
+def placement(mask, box):
+    """Fractions inside the drag, covered by foreground and close to its center."""
+    l, t, r, b = box
+    dx, dy = r-l, b-t
+    x, y, a, d = extent(mask)
+    hit = area(mask[t:b, l:r])
+    center = max(0., 1.-np.hypot((x+a-r-l)/dx, (y+d-b-t)/dy))
+    return hit/max(1, area(mask)), hit/(dx*dy), center
+
+
+def central_proposal(mask, box, click):
+    """An isolated patch at the side of a loose drag can be a nearby wall.
+
+    Only ask about the middle when the *entire* selection is off to one
+    side. A hollow subject, a loose drag or a clipped limb alone is fine.
+    """
+    l, t, r, b = box
+    dx, dy = (r-l)//3, (b-t)//3
+    retained, fill, center = placement(mask, box)
+    if retained < .9 or fill > .28 or center > .42 or mask[t+dy:b-dy, l+dx:r-dx].mean() > .16:
+        return None
+    point = [(l+r)//2, (t+b)//2]
+    guess = click(point)
+    if guess is None or not guess[point[1], point[0]]:
+        return None
+    retained, fill, center = placement(guess, box)
+    if (retained < .95 or fill < .075 or center < .68
+            or area(guess & mask) > .27*min(area(mask), area(guess))):
+        return None
+    x, y, a, d = extent(guess)
+    if min(a-x, d-y) < 8:
+        return None
+    return guess
+
+
+def confirms_center(guess, candidate, proof, box):
+    if candidate is None or proof.agreement < .69 or proof.quality < .66:
+        return False
+    l, t, r, b = box
+    common = area(candidate & guess)
+    retained, fill, center = placement(candidate, box)
+    return bool(candidate[(t+b)//2, (l+r)//2] and retained > .95 and center > .62
+                and fill >= .085 and common >= .84*area(guess) and common >= .61*area(candidate))
+
+
 def queries(box):
     l, t, r, b = box
     grid = [(x, y) for y in (0, -.17, .17) for x in (0, -.17, .17)]
