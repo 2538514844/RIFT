@@ -28,7 +28,21 @@ const Composite=(()=>{
   layer.globalCompositeOperation='source-over';
   return surface
  }
- const regions=new WeakMap(),soft=new WeakMap();
+ const regions=new WeakMap(),soft=new WeakMap(),supports=new WeakMap();
+ // Keep partially transparent image pixels at their original opacity. Only
+ // their support participates in the convolution, not the opacity twice.
+ function support(img){
+  if(!img.naturalWidth)return img;
+  if(supports.has(img))return supports.get(img)||img;
+  const w=img.naturalWidth,h=img.naturalHeight;
+  const c=new OffscreenCanvas(w,h),ctx=c.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(img,0,0);
+  const frame=ctx.getImageData(0,0,w,h),a=frame.data;
+  let changed=false;
+  for(let i=3;i<a.length;i+=4)if(a[i]&&a[i]<255){changed=true;a[i]=255}
+  if(changed)ctx.putImageData(frame,0,0);
+  supports.set(img,changed?c:null);return changed?c:img
+ }
  function regionImage(region){
   if(regions.has(region))return regions.get(region);
   const c=new OffscreenCanvas(region.w,region.h),ctx=c.getContext('2d');
@@ -73,7 +87,7 @@ const Composite=(()=>{
   pass(data,mid,w,h,true);pass(mid,data,h,w,false);
   ctx.putImageData(frame,0,0)
  }
- function stencil(matte,mask,box,assets,project){
+ function stencil(matte,mask,box,assets,project,source){
   const {w,h}=box,scale=matte.canvas.width/1920;
   matte.save();positionLayer(matte,box);
   matte.fillStyle=matte.strokeStyle='#fff';
@@ -111,6 +125,19 @@ const Composite=(()=>{
   matte.restore();
   if(!vector&&mask.expand)morphology(matte,mask.expand*scale);
   if(mask.feather){
+   // Blur the final silhouette, including cut-outs, inverted areas and
+   // intersections with the picture. Clipping *after* blurring a larger
+   // shape left hard seams wherever the source ended before the mask.
+   if(source){
+    matte.save();
+    if(mask.invert){
+     matte.save();matte.resetTransform();matte.globalCompositeOperation='source-out';
+     matte.fillStyle='#fff';matte.fillRect(0,0,matte.canvas.width,matte.canvas.height);matte.restore()
+    }
+    matte.globalCompositeOperation='destination-in';
+    drawPicture(matte,support(source.img),{...source.rect,opacity:100});
+    matte.restore()
+   }
    let surface=soft.get(matte);
    const {width,height}=matte.canvas;
    if(!surface||surface.width!==width||surface.height!==height){
@@ -130,23 +157,34 @@ const Composite=(()=>{
   if(!masks.length)return drawPicture(ctx,img,rect);
   const {width:w,height:h}=ctx.canvas;
   let pair=buffers.get(ctx);
-  if(!pair){
-   pair=Array.from({length:2},()=>new OffscreenCanvas(w,h).getContext('2d'));
+  if(!pair||pair.content.canvas.width!==w||pair.content.canvas.height!==h){
+   pair={content:new OffscreenCanvas(w,h).getContext('2d'),mattes:new Map()};
    buffers.set(ctx,pair)
   }
-  const [content,matte]=pair;
-  function reset(c){
-   c.resetTransform();c.clearRect(0,0,w,h);c.setTransform(ctx.getTransform());
-   c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high'
+  const {content,mattes}=pair;
+  function reset(c,ratio=1){
+   c.resetTransform();c.clearRect(0,0,w,h);
+   const m=ctx.getTransform();
+   c.setTransform(m.a*ratio,m.b*ratio,m.c*ratio,m.d*ratio,m.e*ratio,m.f*ratio);
+   c.imageSmoothingEnabled=true;c.imageSmoothingQuality=w<1920?'low':'high'
   }
   reset(content);
   drawPicture(content,img,{...rect,opacity:100});
   for(const {mask,box,background} of masks){
-   reset(matte);
-   stencil(matte,mask,box,assets,project);
+   // For wide feathers sample the matte at >= 4 samples per sigma.
+   // Colour is always kept at scene resolution. Limit cached planes per layer.
+   const sigma=mask.feather*w/1920;
+   const div=sigma>=16&&w>=3840?4:sigma>=8&&w>=1920?2:1;
+   if(!mattes.has(div)){
+    if(mattes.size>=2)mattes.delete(mattes.keys().next().value);
+    mattes.set(div,new OffscreenCanvas(w/div,h/div).getContext('2d',{willReadFrequently:true}))
+   }
+   const matte=mattes.get(div);
+   reset(matte,1/div);
+   stencil(matte,mask,box,assets,project,{img,rect});
    content.save();content.resetTransform();
-   content.globalCompositeOperation=mask.invert?'destination-out':'destination-in';
-   content.drawImage(matte.canvas,0,0);
+   content.globalCompositeOperation=mask.invert&&!mask.feather?'destination-out':'destination-in';
+   content.drawImage(matte.canvas,0,0,w,h);
    content.restore();
    if(background){
     content.save();positionLayer(content,{...rect,opacity:100});

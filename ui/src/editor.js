@@ -136,24 +136,35 @@ function fit(){
 const previewFrames=createPreviewQueue(error=>{
  stop();set('frameError','无法读取视频帧 · '+error.message);toggle('frameError',true)
 });
-function paint(project=previewProject||doc,frame=f){
+let draftTick=0;
+function paintDraft(project){
+ const owner=doc,frame=f;
+ cancelAnimationFrame(draftTick);
+ draftTick=requestAnimationFrame(()=>{
+  draftTick=0;
+  if(doc===owner&&f===frame&&!playing)paint(project,frame,true)
+ })
+}
+function paint(project=previewProject||doc,frame=f,gesture=false){
+ cancelAnimationFrame(draftTick);draftTick=0;
  const sources=videoSources(project,frame,pool);
  previewFrames.request(sources,decoded=>{
   toggle('frameError',false);
-  paintResolved(project,frame,decoded);
+  paintResolved(project,frame,decoded,gesture);
   canvas.dataset.frame=frame;
   if(project===doc&&frame===f)canvasUI.refresh()
  },playing)
 }
-function paintResolved(project,frame,decoded){
+function paintResolved(project,frame,decoded,gesture=false){
  const {c:motion}=motionAt(project,frame),w=canvas.width,h=canvas.height;
  const peek=mode==='compare'&&!raw,comparePrev=proposal&&proposal.id===motion.id;
- const layer=(src,plain)=>drawFrame(g,project,frame,pool,src,plain,decoded);
- layer(peek&&comparePrev?patched(motion,proposal):live(motion),raw);
+ const layer=(src,plain)=>drawFrame(g,project,frame,pool,src,plain,decoded,gesture);
+ const matte=!peek&&!raw&&!playing&&MaskUI.solo(g,project,frame,decoded,gesture);
+ if(!matte)layer(peek&&comparePrev?patched(motion,proposal):live(motion),raw);
  if(peek){g.save();g.beginPath();g.rect(0,0,w*wipe,h);g.clip();if(previewProject&&project===previewProject)drawFrame(g,doc,frame,pool,motionAt(doc,frame).c,false,decoded);
   else layer(motion,!comparePrev&&!previewClip);g.restore()}
- toggle('leftTag',peek||raw);toggle('rightTag',peek);toggle('wipe',peek);toggle('nosrc',doc.hide.v&&!LaneModel.list(project,'video').some(lane=>!project.hide[lane]&&Tracks.active(project,lane,frame)));
- set('leftTag',peek&&(comparePrev||previewClip||previewProject)?'修改前':'原片');set('rightTag',previewClip||previewProject?'工具预览':comparePrev?'AI 提案':'当前');$('wipe').style.left=wipe*100+'%'
+ toggle('leftTag',peek||raw||!!matte);toggle('rightTag',peek);toggle('wipe',peek);toggle('nosrc',doc.hide.v&&!LaneModel.list(project,'video').some(lane=>!project.hide[lane]&&Tracks.active(project,lane,frame)));
+ set('leftTag',matte?'蒙版 · 白色保留':peek&&(comparePrev||previewClip||previewProject)?'修改前':'原片');set('rightTag',previewClip||previewProject?'工具预览':comparePrev?'AI 提案':'当前');$('wipe').style.left=wipe*100+'%'
 }
 function pointer(el,down,move,end){
  el.onpointerdown=e=>{

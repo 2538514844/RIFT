@@ -54,7 +54,7 @@ const TypeUI=(()=>{
    if(blocked(p.lane)||toolPanel.pending||EditModel.item(doc,p)?.source!==p.source)return;
    const result=EditModel.style(doc,p,value);
    if(result.error){if(!preview)tell(result.error);return}
-   if(preview){stop();paint(result.doc);return}
+   if(preview){stop();paintDraft(result.doc);return}
    if(JSON.stringify(o)===JSON.stringify(value)){paint();return}
    expanded=true;mutate(()=>{doc=result.doc},p.lane)
   }

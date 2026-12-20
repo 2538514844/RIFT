@@ -1343,9 +1343,9 @@ const MaskModel=(()=>{
    result.points=a.shape.points.map((p,i)=>p.map((v,j)=>mix(v,b.shape.points[i][j])));
   return result
  }
- function key(mask,local,remove=false){
+ function key(mask,local,remove=false,draft=false){
   const t=local+(mask.phase||0),out={...mask},frames=(mask.frames||[]).filter(q=>q.t!==t);
-  if(!remove)frames.push({t,shape:structuredClone(shape(mask))});
+  if(!remove)frames.push({t,shape:draft?shape(mask):structuredClone(shape(mask))});
   if(frames.length)out.frames=frames.sort((a,b)=>a.t-b.t);
   else {delete out.frames;delete out.phase}
   return out
@@ -5199,7 +5199,21 @@ const Composite=(()=>{
   layer.globalCompositeOperation='source-over';
   return surface
  }
- const regions=new WeakMap(),soft=new WeakMap();
+ const regions=new WeakMap(),soft=new WeakMap(),supports=new WeakMap();
+ // Keep partially transparent image pixels at their original opacity. Only
+ // their support participates in the convolution, not the opacity twice.
+ function support(img){
+  if(!img.naturalWidth)return img;
+  if(supports.has(img))return supports.get(img)||img;
+  const w=img.naturalWidth,h=img.naturalHeight;
+  const c=new OffscreenCanvas(w,h),ctx=c.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(img,0,0);
+  const frame=ctx.getImageData(0,0,w,h),a=frame.data;
+  let changed=false;
+  for(let i=3;i<a.length;i+=4)if(a[i]&&a[i]<255){changed=true;a[i]=255}
+  if(changed)ctx.putImageData(frame,0,0);
+  supports.set(img,changed?c:null);return changed?c:img
+ }
  function regionImage(region){
   if(regions.has(region))return regions.get(region);
   const c=new OffscreenCanvas(region.w,region.h),ctx=c.getContext('2d');
@@ -5244,7 +5258,7 @@ const Composite=(()=>{
   pass(data,mid,w,h,true);pass(mid,data,h,w,false);
   ctx.putImageData(frame,0,0)
  }
- function stencil(matte,mask,box,assets,project){
+ function stencil(matte,mask,box,assets,project,source){
   const {w,h}=box,scale=matte.canvas.width/1920;
   matte.save();positionLayer(matte,box);
   matte.fillStyle=matte.strokeStyle='#fff';
@@ -5282,6 +5296,19 @@ const Composite=(()=>{
   matte.restore();
   if(!vector&&mask.expand)morphology(matte,mask.expand*scale);
   if(mask.feather){
+   // Blur the final silhouette, including cut-outs, inverted areas and
+   // intersections with the picture. Clipping *after* blurring a larger
+   // shape left hard seams wherever the source ended before the mask.
+   if(source){
+    matte.save();
+    if(mask.invert){
+     matte.save();matte.resetTransform();matte.globalCompositeOperation='source-out';
+     matte.fillStyle='#fff';matte.fillRect(0,0,matte.canvas.width,matte.canvas.height);matte.restore()
+    }
+    matte.globalCompositeOperation='destination-in';
+    drawPicture(matte,support(source.img),{...source.rect,opacity:100});
+    matte.restore()
+   }
    let surface=soft.get(matte);
    const {width,height}=matte.canvas;
    if(!surface||surface.width!==width||surface.height!==height){
@@ -5301,23 +5328,34 @@ const Composite=(()=>{
   if(!masks.length)return drawPicture(ctx,img,rect);
   const {width:w,height:h}=ctx.canvas;
   let pair=buffers.get(ctx);
-  if(!pair){
-   pair=Array.from({length:2},()=>new OffscreenCanvas(w,h).getContext('2d'));
+  if(!pair||pair.content.canvas.width!==w||pair.content.canvas.height!==h){
+   pair={content:new OffscreenCanvas(w,h).getContext('2d'),mattes:new Map()};
    buffers.set(ctx,pair)
   }
-  const [content,matte]=pair;
-  function reset(c){
-   c.resetTransform();c.clearRect(0,0,w,h);c.setTransform(ctx.getTransform());
-   c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high'
+  const {content,mattes}=pair;
+  function reset(c,ratio=1){
+   c.resetTransform();c.clearRect(0,0,w,h);
+   const m=ctx.getTransform();
+   c.setTransform(m.a*ratio,m.b*ratio,m.c*ratio,m.d*ratio,m.e*ratio,m.f*ratio);
+   c.imageSmoothingEnabled=true;c.imageSmoothingQuality=w<1920?'low':'high'
   }
   reset(content);
   drawPicture(content,img,{...rect,opacity:100});
   for(const {mask,box,background} of masks){
-   reset(matte);
-   stencil(matte,mask,box,assets,project);
+   // For wide feathers sample the matte at >= 4 samples per sigma.
+   // Colour is always kept at scene resolution. Limit cached planes per layer.
+   const sigma=mask.feather*w/1920;
+   const div=sigma>=16&&w>=3840?4:sigma>=8&&w>=1920?2:1;
+   if(!mattes.has(div)){
+    if(mattes.size>=2)mattes.delete(mattes.keys().next().value);
+    mattes.set(div,new OffscreenCanvas(w/div,h/div).getContext('2d',{willReadFrequently:true}))
+   }
+   const matte=mattes.get(div);
+   reset(matte,1/div);
+   stencil(matte,mask,box,assets,project,{img,rect});
    content.save();content.resetTransform();
-   content.globalCompositeOperation=mask.invert?'destination-out':'destination-in';
-   content.drawImage(matte.canvas,0,0);
+   content.globalCompositeOperation=mask.invert&&!mask.feather?'destination-out':'destination-in';
+   content.drawImage(matte.canvas,0,0,w,h);
    content.restore();
    if(background){
     content.save();positionLayer(content,{...rect,opacity:100});
@@ -5839,7 +5877,7 @@ const StackRender=(()=>{
    take(){
     const ctx=free.pop()||new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true});
     ctx.resetTransform();ctx.globalAlpha=1;ctx.filter='none';ctx.globalCompositeOperation='source-over';
-    ctx.clearRect(0,0,w,h);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+    ctx.clearRect(0,0,w,h);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality=w<1920?'low':'high';
     return ctx
    },
    release(ctx){if(free.length<7)free.push(ctx)}
@@ -6072,8 +6110,8 @@ function paintLayer(ctx,project,frame,assets,override,p,img,rect,plain=false){
 
 // Both paths compose the same full-resolution image. Supersample rotated edges
 // before downscaling, never by stretching a lower-resolution preview.
-const renderSurfaces=new WeakMap();
-function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
+const renderSurfaces=new WeakMap(),gestureSurfaces=new WeakMap();
+function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={},gesture=false){
  const visible=type=>plain?[]:LaneModel.list(project,type).filter(lane=>!project.hide[lane])
   .map(lane=>Tracks.active(project,lane,frame)).filter(Boolean);
  const overlays=visible('video'),titles=visible('text');
@@ -6084,19 +6122,21 @@ function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
   overlays.some(p=>!p.source.adjustment&&(p.source.mask||overlayBox(project,frame,assets,p,override).rot%90))||
   titles.some(p=>p.source.titlePose?.rot%90)
  );
- const factor=rotated?2:1;
- let surface=renderSurfaces.get(ctx);
+ // A pointer draft uses its own small surface. Never evict the full-size
+ // renderer (and its caches) or send draft frames to the encoder.
+ const factor=gesture?1/3:rotated?2:1,cache=gesture?gestureSurfaces:renderSurfaces;
+ let surface=cache.get(ctx);
  if(!surface||surface.width!==1920*factor){
   surface=new OffscreenCanvas(1920*factor,1080*factor);
-  renderSurfaces.set(ctx,surface)
+  cache.set(ctx,surface)
  }
  const scene=surface.getContext('2d',{alpha:false});
- scene.imageSmoothingEnabled=true;scene.imageSmoothingQuality='high';
+ scene.imageSmoothingEnabled=true;scene.imageSmoothingQuality=gesture?'low':'high';
  if(!plain&&StackRender.needed(project,main,overlays,titles))
   StackRender.compose(scene,project,frame,assets,override,decoded,overlays,titles);
  else drawScene(scene,project,frame,assets,override,plain,decoded,overlays,titles);
  ctx.save();
- ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality=gesture?'low':'high';
  ctx.drawImage(surface,0,0,ctx.canvas.width,ctx.canvas.height);
  ctx.restore()
 }
@@ -7816,7 +7856,7 @@ const Placement=(()=>{
     if(blocked(p.lane))return;
     stop();sync(p,next);
     const project=update(doc,p,next);
-    paint(project);canvasUI.preview(project,p,next)
+    paintDraft(project);canvasUI.preview(project,p,next)
    }
    for(const input of [range,num].filter(Boolean)){
     input.onfocus=()=>stop();
@@ -8227,9 +8267,30 @@ const PenUI=(()=>{
 <script>
 // The mask editor owns only an ID. Each change resolves the current picture again.
 const MaskUI=(()=>{
- let target=null;
+ let target=null,inspectAlpha=false;
+ const alphaViews=new Map();
  const same=(a,b)=>a&&b&&a.id===b.id&&a.lane===b.lane;
- const reset=()=>{target=null};
+ const reset=()=>{target=null;inspectAlpha=false;alphaViews.clear()};
+ function solo(ctx,project,frame,decoded,gesture){
+  if(!inspectAlpha||frame!==f)return false;
+  const ref=active();
+  if(!ref||ref.flash||project.hide[ref.lane])return false;
+  const p=EditModel.item(project,ref),mask=MaskModel.sample(p?.source.mask,frame-ref.start);
+  if(!mask)return false;
+  const main=p.lane==='v',img=decoded[main?'main':p.lane]||pool[p.source.asset].img;
+  if(!img?.width)return false;
+  const rect=main?mainBox(project,frame,pool):overlayBox(project,frame,pool,p);
+  const box=maskBox(project,frame,pool,p,mask);
+  const w=gesture?640:1920,h=w*9/16;
+  if(!alphaViews.has(w))alphaViews.set(w,new OffscreenCanvas(w,h).getContext('2d'));
+  const view=alphaViews.get(w);
+  view.clearRect(0,0,w,h);view.save();view.setTransform(w/1920,0,0,w/1920,w/2,h/2);
+  Composite.paint(view,img,{...rect,opacity:100},[{mask,box}],pool,project);
+  view.restore();view.save();view.globalCompositeOperation='source-in';view.fillStyle='white';view.fillRect(0,0,w,h);view.restore();
+  ctx.save();ctx.fillStyle='black';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  ctx.drawImage(view.canvas,0,0,ctx.canvas.width,ctx.canvas.height);ctx.restore();
+  return true
+ }
  function editing(p){
   if(!same(target,p))return;
   const flash=target.markId&&doc.flashes?.find(e=>e.markId===target.markId&&e.clipId===p.id);
@@ -8245,10 +8306,10 @@ const MaskUI=(()=>{
   if(trackUI.selection?!same(p,trackUI.selection):p.lane!=='v'||p.id!==picture().c.id)return;
   return editing(p)
  }
- function update(project,p,mask){
+ function update(project,p,mask,draft=false){
   const key=p.flash?'flashes':p.lane==='v'?'clips':'parts';
   const base=p.flash||p.source,next={...base};
-  if(mask)next.mask=autokey(p,mask);
+  if(mask)next.mask=draft&&mask.frames?MaskModel.key(mask,f-p.start,false,true):autokey(p,mask);
   else delete next.mask;
   return {...project,schema:Layers.version,[key]:project[key].map(c=>c===base?next:c)}
  }
@@ -8270,6 +8331,7 @@ const MaskUI=(()=>{
   if(blocked()||toolPanel.pending)return false;
   stop();panel='controls';mode='edit';raw=false;
   trackUI.select(p.lane==='v'?null:p);
+  if(!same(target,p)||markId)reset();
   target={lane:p.lane,id:p.id,markId};
   const flash=markId&&Layers.resolve(doc,Tracks.starts(doc).map).find(e=>e.markId===markId);
   if(flash)go(flash.start);
@@ -8302,7 +8364,8 @@ const MaskUI=(()=>{
   const primary=p.source.mask;
   const chips=flashes.map(e=>'<button class="flash-chip" data-edit-flash="'+e.markId+'">闪色 · '+e.start+' 帧</button>').join('');
   const head='<div class="block mask-block"><div class="row bt"><h3>'+ico('Blend')+(edit?.flash?'闪色蒙版':'蒙版')+'</h3>'+
-   (edit?'<button id="leaveMask" class="subbtn">完成</button>':primary?'<button id="editMask" class="subbtn">编辑蒙版</button>':'')+'</div>';
+   (edit?(edit.flash?'':'<button id="maskSolo" class="subbtn" aria-pressed="'+inspectAlpha+'" title="白色保留，黑色透明。仅用于检查边缘。">黑白检查</button>')+
+    '<button id="leaveMask" class="subbtn">完成</button>':primary?'<button id="editMask" class="subbtn">编辑蒙版</button>':'')+'</div>';
   const images=(doc.masks||[]).map(m=>'<option value="'+m.id+'">'+esc(pool[m.asset].name)+'</option>').join('');
   const shapes='<div class="row mask-shapes"><button id="maskEllipse">'+ico('Circle')+'椭圆</button><button id="maskRect">'+ico('Square')+'矩形</button>'+
    '<button id="maskImage" title="导入灰度图">'+ico('ImagePlus')+'灰度图</button></div>'+
@@ -8349,6 +8412,10 @@ const MaskUI=(()=>{
  function bind(p){
   const edit=editing(p),mask=edit?.matte;
   if($('leaveMask'))click('leaveMask',close);
+  if($('maskSolo')){
+   const show=()=>{on($('maskSolo'),inspectAlpha);$('maskSolo').setAttribute('aria-pressed',String(inspectAlpha))};
+   show();click('maskSolo',()=>{stop();inspectAlpha=!inspectAlpha;show();paint()})
+  }
   if($('editMask'))click('editMask',()=>open(p));
   for(const el of all('[data-edit-flash]'))el.onclick=()=>open(p,+el.dataset.editFlash);
   if(doc.lock[p.lane]||edit?.flash&&doc.lock.fx||proposal){
@@ -8418,8 +8485,8 @@ const MaskUI=(()=>{
     field.onfocus=()=>stop();
     field.oninput=()=>{
      if(blocked(p.lane)||!valid())return;
-     const next={...mask,[k]:field.valueAsNumber},project=update(doc,edit,next);
-     sync(edit,next);canvasUI.preview(project,edit,next);paint(project)
+     const next={...mask,[k]:field.valueAsNumber},project=update(doc,edit,next,true);
+     sync(edit,next);canvasUI.preview(project,edit,next);paintDraft(project)
     };
     field.onchange=()=>{
      if(!valid()){discard();return tell('请输入 '+field.min+' 到 '+field.max+' 之间的数值')}
@@ -8441,7 +8508,7 @@ const MaskUI=(()=>{
    closeDlg();if(!choose(p))return;commit({...p,matte:null},structuredClone(q.mask))
   }))
  }
- return {choose,block,bind,active,editing,update,commit,open,close,reset,remove,sync}
+ return {choose,block,bind,active,editing,update,commit,open,close,reset,remove,sync,solo}
 })();
 
 </script>
@@ -8713,8 +8780,8 @@ function createCanvasUI(){
    }
   }
   drag.next=next;
-  const api=p.matte?MaskUI:Placement,project=api.update(doc,p,next);
-  api.sync(p,next);preview(project,p,next);paint(project)
+  const api=p.matte?MaskUI:Placement,project=api.update(doc,p,next,true);
+  api.sync(p,next);preview(project,p,next);paintDraft(project)
  }
  function end(e){
   if(pan?.id===e.pointerId){pan=null;return}
@@ -9078,7 +9145,7 @@ const TypeUI=(()=>{
    if(blocked(p.lane)||toolPanel.pending||EditModel.item(doc,p)?.source!==p.source)return;
    const result=EditModel.style(doc,p,value);
    if(result.error){if(!preview)tell(result.error);return}
-   if(preview){stop();paint(result.doc);return}
+   if(preview){stop();paintDraft(result.doc);return}
    if(JSON.stringify(o)===JSON.stringify(value)){paint();return}
    expanded=true;mutate(()=>{doc=result.doc},p.lane)
   }
@@ -9256,7 +9323,7 @@ const FXUI=(()=>{
    if(JSON.stringify(next)===JSON.stringify(mix)){paint();return}
    const result=EditModel.compose(doc,p,next);
    if(result.error)return tell(result.error);
-   if(preview){stop();paint(result.doc);return}
+   if(preview){stop();paintDraft(result.doc);return}
    expanded=true;
    mutate(()=>{doc=result.doc},p.lane)
   };
@@ -9740,24 +9807,35 @@ function fit(){
 const previewFrames=createPreviewQueue(error=>{
  stop();set('frameError','无法读取视频帧 · '+error.message);toggle('frameError',true)
 });
-function paint(project=previewProject||doc,frame=f){
+let draftTick=0;
+function paintDraft(project){
+ const owner=doc,frame=f;
+ cancelAnimationFrame(draftTick);
+ draftTick=requestAnimationFrame(()=>{
+  draftTick=0;
+  if(doc===owner&&f===frame&&!playing)paint(project,frame,true)
+ })
+}
+function paint(project=previewProject||doc,frame=f,gesture=false){
+ cancelAnimationFrame(draftTick);draftTick=0;
  const sources=videoSources(project,frame,pool);
  previewFrames.request(sources,decoded=>{
   toggle('frameError',false);
-  paintResolved(project,frame,decoded);
+  paintResolved(project,frame,decoded,gesture);
   canvas.dataset.frame=frame;
   if(project===doc&&frame===f)canvasUI.refresh()
  },playing)
 }
-function paintResolved(project,frame,decoded){
+function paintResolved(project,frame,decoded,gesture=false){
  const {c:motion}=motionAt(project,frame),w=canvas.width,h=canvas.height;
  const peek=mode==='compare'&&!raw,comparePrev=proposal&&proposal.id===motion.id;
- const layer=(src,plain)=>drawFrame(g,project,frame,pool,src,plain,decoded);
- layer(peek&&comparePrev?patched(motion,proposal):live(motion),raw);
+ const layer=(src,plain)=>drawFrame(g,project,frame,pool,src,plain,decoded,gesture);
+ const matte=!peek&&!raw&&!playing&&MaskUI.solo(g,project,frame,decoded,gesture);
+ if(!matte)layer(peek&&comparePrev?patched(motion,proposal):live(motion),raw);
  if(peek){g.save();g.beginPath();g.rect(0,0,w*wipe,h);g.clip();if(previewProject&&project===previewProject)drawFrame(g,doc,frame,pool,motionAt(doc,frame).c,false,decoded);
   else layer(motion,!comparePrev&&!previewClip);g.restore()}
- toggle('leftTag',peek||raw);toggle('rightTag',peek);toggle('wipe',peek);toggle('nosrc',doc.hide.v&&!LaneModel.list(project,'video').some(lane=>!project.hide[lane]&&Tracks.active(project,lane,frame)));
- set('leftTag',peek&&(comparePrev||previewClip||previewProject)?'修改前':'原片');set('rightTag',previewClip||previewProject?'工具预览':comparePrev?'AI 提案':'当前');$('wipe').style.left=wipe*100+'%'
+ toggle('leftTag',peek||raw||!!matte);toggle('rightTag',peek);toggle('wipe',peek);toggle('nosrc',doc.hide.v&&!LaneModel.list(project,'video').some(lane=>!project.hide[lane]&&Tracks.active(project,lane,frame)));
+ set('leftTag',matte?'蒙版 · 白色保留':peek&&(comparePrev||previewClip||previewProject)?'修改前':'原片');set('rightTag',previewClip||previewProject?'工具预览':comparePrev?'AI 提案':'当前');$('wipe').style.left=wipe*100+'%'
 }
 function pointer(el,down,move,end){
  el.onpointerdown=e=>{

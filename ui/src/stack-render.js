@@ -9,7 +9,7 @@ const StackRender=(()=>{
    take(){
     const ctx=free.pop()||new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true});
     ctx.resetTransform();ctx.globalAlpha=1;ctx.filter='none';ctx.globalCompositeOperation='source-over';
-    ctx.clearRect(0,0,w,h);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+    ctx.clearRect(0,0,w,h);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality=w<1920?'low':'high';
     return ctx
    },
    release(ctx){if(free.length<7)free.push(ctx)}

@@ -72,8 +72,8 @@ function paintLayer(ctx,project,frame,assets,override,p,img,rect,plain=false){
 
 // Both paths compose the same full-resolution image. Supersample rotated edges
 // before downscaling, never by stretching a lower-resolution preview.
-const renderSurfaces=new WeakMap();
-function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
+const renderSurfaces=new WeakMap(),gestureSurfaces=new WeakMap();
+function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={},gesture=false){
  const visible=type=>plain?[]:LaneModel.list(project,type).filter(lane=>!project.hide[lane])
   .map(lane=>Tracks.active(project,lane,frame)).filter(Boolean);
  const overlays=visible('video'),titles=visible('text');
@@ -84,19 +84,21 @@ function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={}){
   overlays.some(p=>!p.source.adjustment&&(p.source.mask||overlayBox(project,frame,assets,p,override).rot%90))||
   titles.some(p=>p.source.titlePose?.rot%90)
  );
- const factor=rotated?2:1;
- let surface=renderSurfaces.get(ctx);
+ // A pointer draft uses its own small surface. Never evict the full-size
+ // renderer (and its caches) or send draft frames to the encoder.
+ const factor=gesture?1/3:rotated?2:1,cache=gesture?gestureSurfaces:renderSurfaces;
+ let surface=cache.get(ctx);
  if(!surface||surface.width!==1920*factor){
   surface=new OffscreenCanvas(1920*factor,1080*factor);
-  renderSurfaces.set(ctx,surface)
+  cache.set(ctx,surface)
  }
  const scene=surface.getContext('2d',{alpha:false});
- scene.imageSmoothingEnabled=true;scene.imageSmoothingQuality='high';
+ scene.imageSmoothingEnabled=true;scene.imageSmoothingQuality=gesture?'low':'high';
  if(!plain&&StackRender.needed(project,main,overlays,titles))
   StackRender.compose(scene,project,frame,assets,override,decoded,overlays,titles);
  else drawScene(scene,project,frame,assets,override,plain,decoded,overlays,titles);
  ctx.save();
- ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality=gesture?'low':'high';
  ctx.drawImage(surface,0,0,ctx.canvas.width,ctx.canvas.height);
  ctx.restore()
 }

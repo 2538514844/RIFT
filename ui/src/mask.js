@@ -47,9 +47,9 @@ const MaskModel=(()=>{
    result.points=a.shape.points.map((p,i)=>p.map((v,j)=>mix(v,b.shape.points[i][j])));
   return result
  }
- function key(mask,local,remove=false){
+ function key(mask,local,remove=false,draft=false){
   const t=local+(mask.phase||0),out={...mask},frames=(mask.frames||[]).filter(q=>q.t!==t);
-  if(!remove)frames.push({t,shape:structuredClone(shape(mask))});
+  if(!remove)frames.push({t,shape:draft?shape(mask):structuredClone(shape(mask))});
   if(frames.length)out.frames=frames.sort((a,b)=>a.t-b.t);
   else {delete out.frames;delete out.phase}
   return out

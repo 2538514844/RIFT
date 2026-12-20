@@ -110,7 +110,7 @@ const FXUI=(()=>{
    if(JSON.stringify(next)===JSON.stringify(mix)){paint();return}
    const result=EditModel.compose(doc,p,next);
    if(result.error)return tell(result.error);
-   if(preview){stop();paint(result.doc);return}
+   if(preview){stop();paintDraft(result.doc);return}
    expanded=true;
    mutate(()=>{doc=result.doc},p.lane)
   };

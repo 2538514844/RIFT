@@ -1,8 +1,29 @@
 // The mask editor owns only an ID. Each change resolves the current picture again.
 const MaskUI=(()=>{
- let target=null;
+ let target=null,inspectAlpha=false;
+ const alphaViews=new Map();
  const same=(a,b)=>a&&b&&a.id===b.id&&a.lane===b.lane;
- const reset=()=>{target=null};
+ const reset=()=>{target=null;inspectAlpha=false;alphaViews.clear()};
+ function solo(ctx,project,frame,decoded,gesture){
+  if(!inspectAlpha||frame!==f)return false;
+  const ref=active();
+  if(!ref||ref.flash||project.hide[ref.lane])return false;
+  const p=EditModel.item(project,ref),mask=MaskModel.sample(p?.source.mask,frame-ref.start);
+  if(!mask)return false;
+  const main=p.lane==='v',img=decoded[main?'main':p.lane]||pool[p.source.asset].img;
+  if(!img?.width)return false;
+  const rect=main?mainBox(project,frame,pool):overlayBox(project,frame,pool,p);
+  const box=maskBox(project,frame,pool,p,mask);
+  const w=gesture?640:1920,h=w*9/16;
+  if(!alphaViews.has(w))alphaViews.set(w,new OffscreenCanvas(w,h).getContext('2d'));
+  const view=alphaViews.get(w);
+  view.clearRect(0,0,w,h);view.save();view.setTransform(w/1920,0,0,w/1920,w/2,h/2);
+  Composite.paint(view,img,{...rect,opacity:100},[{mask,box}],pool,project);
+  view.restore();view.save();view.globalCompositeOperation='source-in';view.fillStyle='white';view.fillRect(0,0,w,h);view.restore();
+  ctx.save();ctx.fillStyle='black';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  ctx.drawImage(view.canvas,0,0,ctx.canvas.width,ctx.canvas.height);ctx.restore();
+  return true
+ }
  function editing(p){
   if(!same(target,p))return;
   const flash=target.markId&&doc.flashes?.find(e=>e.markId===target.markId&&e.clipId===p.id);
@@ -18,10 +39,10 @@ const MaskUI=(()=>{
   if(trackUI.selection?!same(p,trackUI.selection):p.lane!=='v'||p.id!==picture().c.id)return;
   return editing(p)
  }
- function update(project,p,mask){
+ function update(project,p,mask,draft=false){
   const key=p.flash?'flashes':p.lane==='v'?'clips':'parts';
   const base=p.flash||p.source,next={...base};
-  if(mask)next.mask=autokey(p,mask);
+  if(mask)next.mask=draft&&mask.frames?MaskModel.key(mask,f-p.start,false,true):autokey(p,mask);
   else delete next.mask;
   return {...project,schema:Layers.version,[key]:project[key].map(c=>c===base?next:c)}
  }
@@ -43,6 +64,7 @@ const MaskUI=(()=>{
   if(blocked()||toolPanel.pending)return false;
   stop();panel='controls';mode='edit';raw=false;
   trackUI.select(p.lane==='v'?null:p);
+  if(!same(target,p)||markId)reset();
   target={lane:p.lane,id:p.id,markId};
   const flash=markId&&Layers.resolve(doc,Tracks.starts(doc).map).find(e=>e.markId===markId);
   if(flash)go(flash.start);
@@ -75,7 +97,8 @@ const MaskUI=(()=>{
   const primary=p.source.mask;
   const chips=flashes.map(e=>'<button class="flash-chip" data-edit-flash="'+e.markId+'">闪色 · '+e.start+' 帧</button>').join('');
   const head='<div class="block mask-block"><div class="row bt"><h3>'+ico('Blend')+(edit?.flash?'闪色蒙版':'蒙版')+'</h3>'+
-   (edit?'<button id="leaveMask" class="subbtn">完成</button>':primary?'<button id="editMask" class="subbtn">编辑蒙版</button>':'')+'</div>';
+   (edit?(edit.flash?'':'<button id="maskSolo" class="subbtn" aria-pressed="'+inspectAlpha+'" title="白色保留，黑色透明。仅用于检查边缘。">黑白检查</button>')+
+    '<button id="leaveMask" class="subbtn">完成</button>':primary?'<button id="editMask" class="subbtn">编辑蒙版</button>':'')+'</div>';
   const images=(doc.masks||[]).map(m=>'<option value="'+m.id+'">'+esc(pool[m.asset].name)+'</option>').join('');
   const shapes='<div class="row mask-shapes"><button id="maskEllipse">'+ico('Circle')+'椭圆</button><button id="maskRect">'+ico('Square')+'矩形</button>'+
    '<button id="maskImage" title="导入灰度图">'+ico('ImagePlus')+'灰度图</button></div>'+
@@ -122,6 +145,10 @@ const MaskUI=(()=>{
  function bind(p){
   const edit=editing(p),mask=edit?.matte;
   if($('leaveMask'))click('leaveMask',close);
+  if($('maskSolo')){
+   const show=()=>{on($('maskSolo'),inspectAlpha);$('maskSolo').setAttribute('aria-pressed',String(inspectAlpha))};
+   show();click('maskSolo',()=>{stop();inspectAlpha=!inspectAlpha;show();paint()})
+  }
   if($('editMask'))click('editMask',()=>open(p));
   for(const el of all('[data-edit-flash]'))el.onclick=()=>open(p,+el.dataset.editFlash);
   if(doc.lock[p.lane]||edit?.flash&&doc.lock.fx||proposal){
@@ -191,8 +218,8 @@ const MaskUI=(()=>{
     field.onfocus=()=>stop();
     field.oninput=()=>{
      if(blocked(p.lane)||!valid())return;
-     const next={...mask,[k]:field.valueAsNumber},project=update(doc,edit,next);
-     sync(edit,next);canvasUI.preview(project,edit,next);paint(project)
+     const next={...mask,[k]:field.valueAsNumber},project=update(doc,edit,next,true);
+     sync(edit,next);canvasUI.preview(project,edit,next);paintDraft(project)
     };
     field.onchange=()=>{
      if(!valid()){discard();return tell('请输入 '+field.min+' 到 '+field.max+' 之间的数值')}
@@ -214,5 +241,5 @@ const MaskUI=(()=>{
    closeDlg();if(!choose(p))return;commit({...p,matte:null},structuredClone(q.mask))
   }))
  }
- return {choose,block,bind,active,editing,update,commit,open,close,reset,remove,sync}
+ return {choose,block,bind,active,editing,update,commit,open,close,reset,remove,sync,solo}
 })();

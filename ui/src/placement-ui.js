@@ -92,7 +92,7 @@ const Placement=(()=>{
     if(blocked(p.lane))return;
     stop();sync(p,next);
     const project=update(doc,p,next);
-    paint(project);canvasUI.preview(project,p,next)
+    paintDraft(project);canvasUI.preview(project,p,next)
    }
    for(const input of [range,num].filter(Boolean)){
     input.onfocus=()=>stop();

@@ -143,8 +143,8 @@ function createCanvasUI(){
    }
   }
   drag.next=next;
-  const api=p.matte?MaskUI:Placement,project=api.update(doc,p,next);
-  api.sync(p,next);preview(project,p,next);paint(project)
+  const api=p.matte?MaskUI:Placement,project=api.update(doc,p,next,true);
+  api.sync(p,next);preview(project,p,next);paintDraft(project)
  }
  function end(e){
   if(pan?.id===e.pointerId){pan=null;return}
