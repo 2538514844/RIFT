@@ -1,12 +1,12 @@
 # 当前阶段
-v0.6.4-edit.17，代码已直接推送公开 main 8bb0f94。后续跟踪、自动蒙版和空间锚点调研已记录，不开 PR。
+v0.6.4-edit.17 之后的通用主体提取调研与规划。用户允许任意语言和本机计算架构，接受 5～10 分钟分析，优先单击选全、精度与操作便利。
 ## 已经完成
-点击指定、右键排除、小目标、重选与手修。视频可双向分割、丢失透明、再识别、按帧纠正并续算。保留快速跟踪，文字、画布与导出共用轮廓。对照 AE、Mocha、Silhouette、Fusion、Blender 和视频分割公开实现。
+技术方向写入开发手册。调研单点多候选、视频传播、边缘透明度与 GPU 部署。建立真实录像三组单击基线，验证当前透明层可直接使用现有外发光。尚未启动新模型开发。
 ## 修改的关键文件
-video-matte、video-matte-ui、video-worker、subject-ui、pen-ui、mask-track、render、type-render、ui/vendor/subject、build.mjs、RIFT.html、docs/TRACKING-RESEARCH.md。
+AGENTS.md、GOAL.md、TASK.md、RIFT-Next.md、TOOL-DEVELOPMENT.md、ARCHITECTURE.md、docs/SUBJECT-PLAN.md、PROGRESS.md。
 ## 测试结果
-单元 116/116，离线 Chrome 与 Edge 各 63/63，Edge 逐帧跟踪专项通过。BedFight 九帧自动 IoU 均值 0.723，纠正两帧后 0.730，向后续算后 0.725。另一片段第 38 帧重新找到。已实测保存重开和无损 RGB。
+离线 Chrome 同一 BedFight 第 9 帧单击胸口、头部、手臂，初始 IoU 分别为 0.800、0.807、0.064，跟踪后九帧平均 0.742、0.672、0.071。胸口组提取后添加外发光，跟踪不变、保存重开和无损导出核对通过。未改产品代码。
 ## 未解决的问题
-挥剑、相似色块和遮挡仍会误选，离场前漏头盔，续算可能覆盖好帧。WebGPU 测试约 14 秒分析 60 个工程帧，CPU 更慢。离线文件约 64 MB。
+点击手臂只选局部，挥剑遮挡误选。当前逐帧结果是低分辨率二值轮廓。GTX 1660 6 GiB 尚未实测 SAM 2.1，缺跨题材与原图细节验收。
 ## 下一步操作
-本轮调研结束。若继续开发，建议先验证保护手修区间、近景遮挡排除和独立人物挂点。详见调研报告。原片、标注和临时工程仅在本机。
+后续开发按 docs/SUBJECT-PLAN.md 第 1 步，先对照同一组单击下的默认候选、自动整物排序与候选上限，再验证视频传播。每个特效复用同一主体结果。
