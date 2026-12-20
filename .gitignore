@@ -1,4 +1,10 @@
 node_modules/
+desktop/runtime/
+desktop/.build/
+desktop/.staging-*/
+desktop/__pycache__/
+RIFT-Local.exe
+RIFT-HostCheck.exe
 *.rift
 *.mp4
 *.mov

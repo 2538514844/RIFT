@@ -10,10 +10,13 @@ const VideoMatteUI=(()=>{
   job?.session.close();job=null
  }
  function controls(p,mask){
-  const tracked=mask.track?.v===2;
+  const tracked=VM.isTrack(mask.track),high=mask.track?.v===3;
   const interval='<select id="videoRange" aria-label="逐帧跟踪长度"><option value="0">所选方向全段</option>'+
    [15,30,90,150].map(n=>'<option value="'+n+'" '+(n===30&&p.d>180?'selected':'')+'>每侧 '+n+' 帧</option>').join('')+'</select>';
-  const main='<div class="row shape-keys"><button class="subbtn" id="videoTrack">'+(tracked?'从此帧继续':'逐帧跟踪')+'</button>'+interval+'</div>';
+  const main=high?'<p>原片透明层 · '+mask.track.w+' × '+mask.track.h+'</p>'+
+   (PrecisionBridge.local?'<div class="row shape-keys"><button class="subbtn" id="precisionFix">重新框选</button><button class="subbtn" id="precisionContinue">从此帧继续</button></div>':
+   '<p>可涂抹纠正此帧。重新框选或续算请打开 RIFT-Local.exe。</p>'):
+   '<div class="row shape-keys"><button class="subbtn" id="videoTrack">'+(tracked?'从此帧继续':'逐帧跟踪')+'</button>'+interval+'</div>';
   if(!tracked)return main+'<p>人物动作选逐帧跟踪。整块平移、旋转可用快速跟踪。</p>';
   const sample=VM.at(mask.track,current(p));
   const review=mask.track.samples.filter(s=>['review','lost','found'].includes(s[1]));
@@ -24,7 +27,7 @@ const VideoMatteUI=(()=>{
    '<p><span id="contourState">'+(names[sample?.[1]]||'未分析 · 透明')+'</span> · '+review.length+' 帧需检查。纠正后从此帧继续，到其他手工帧为止。</p>'
  }
  function sync(p){
-  if($('contourState')&&p?.matte.track?.v===2)
+  if($('contourState')&&VM.isTrack(p?.matte.track))
    set('contourState',names[VM.at(p.matte.track,current(p))?.[1]]||'未分析 · 透明')
  }
  function navigate(p,dir){
@@ -37,25 +40,31 @@ const VideoMatteUI=(()=>{
   tell('当前片段没有待复核帧')
  }
  function bind(p){
-  click('videoTrack',()=>start(p,$('trackDirection').value,+$('videoRange').value));
+  if($('videoTrack'))click('videoTrack',()=>start(p,$('trackDirection').value,+$('videoRange').value));
+  if($('precisionFix')){
+   click('precisionFix',()=>PrecisionUI.open(p,true));
+   click('precisionContinue',()=>PrecisionUI.open(p,true,true))
+  }
   if(!$('correctFrame'))return;
-  click('correctFrame',()=>PenUI.open(p,'pick'));
+  click('correctFrame',()=>PenUI.open(p,p.matte.track.v===3?'paint':'pick'));
   click('hideFrame',()=>correct(p,null));
   click('reviewPrev',()=>navigate(p,-1));click('reviewNext',()=>navigate(p,1))
  }
- function raster(mask,w,h,pose){
+ function raster(mask,w,h,pose,high=false){
   const target=MaskTrackUI.target({...mask,invert:false},w,h,pose,pool,doc);
   const rgba=target.getImageData(0,0,w,h).data,alpha=new Uint8Array(w*h);
-  for(let i=0;i<alpha.length;i++)alpha[i]=rgba[4*i+3]>=128?1:0;
+  for(let i=0;i<alpha.length;i++)alpha[i]=high?rgba[4*i+3]:rgba[4*i+3]>=128?1:0;
+  if(high)return {alpha:VM.packAlpha(alpha)};
   return LocalCut.region(w,h,alpha)
  }
  function correct(p,edit){
   const base=p.source.mask,track=base.track,n=current(p);
-  if(track?.v!==2||blocked(p.lane)||toolPanel.pending||EditModel.item(doc,p)?.source!==p.source)return;
+  if(!VM.isTrack(track)||blocked(p.lane)||toolPanel.pending||EditModel.item(doc,p)?.source!==p.source)return;
   if(base.follow!=='clip')return tell('请先将蒙版跟随设为「所在画面」');
-  const raw=edit?raster({...edit,x:0,y:0,w:100,h:100,rot:0},track.w,track.h,[n,0,0,1,0]):null;
-  if(edit&&!raw.runs.length)return tell('轮廓为空，请重新指定或使用「此帧隐藏」');
-  const sample=edit?[n,'anchor',100,VM.pack(raw.runs)]:[n,'hidden',0,''];
+  const raw=edit?raster({...edit,x:0,y:0,w:100,h:100,rot:0},track.w,track.h,[n,0,0,1,0],track.v===3):null;
+  const code=edit?(raw.alpha??VM.pack(raw.runs)):'';
+  if(edit&&!code)return tell('轮廓为空，请重新指定或使用「此帧隐藏」');
+  const sample=edit?[n,'anchor',100,code]:[n,'hidden',0,''];
   if($('penView'))closeDlg();
   if(MaskUI.choose(p)&&MaskUI.commit({...p,matte:base},{...base,track:VM.replace(track,[sample])}))
    tell(edit?'已锁定此帧轮廓。点「从此帧继续」更新邻帧':'已将此源帧设为透明')
@@ -77,7 +86,7 @@ const VideoMatteUI=(()=>{
   return {a,base,track,groups,count,n,frames,old}
  }
  function start(p,dir='both',range=0){
-  if(job||toolPanel.pending||blocked(p.lane)||EditModel.item(doc,p)?.source!==p.source||
+  if(p.matte?.track?.v===3||job||toolPanel.pending||blocked(p.lane)||EditModel.item(doc,p)?.source!==p.source||
     !p.matte||f<p.start||f>=p.start+p.d||TimeMap.frozen(p.source)||pool[p.source.asset]?.kind!=='video')return;
   if(p.matte.follow!=='clip'||doc.hide[p.lane])return tell('请显示画面，并将蒙版跟随设为「所在画面」');
   stop();

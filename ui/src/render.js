@@ -40,7 +40,7 @@ function overlayBox(project,frame,assets,p,override){
 }
 function pictureMask(p,frame,assets){
  const mask=MaskModel.sample(p.source.mask,frame-p.start);
- if(mask?.track?.v!==2||mask.follow!=='clip')return mask;
+ if(!VideoMatte.isTrack(mask?.track)||mask.follow!=='clip')return mask;
  const n=TimeMap.frame(p.source,frame-p.start,assets[p.source.asset]);
  return {...mask,points:[],strokes:[],region:VideoMatte.region(mask.track,n)}
 }

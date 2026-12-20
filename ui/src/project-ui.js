@@ -9,6 +9,7 @@ function closeDlg(){
  if(movieJob){movieJob.abort();return}
  if($('penView')){SubjectUI.stop();$('dialog').replaceChildren()}
  if($('trackProgress')){MaskTrackUI.cancel();$('dialog').replaceChildren()}
+ if($('precisionView')){PrecisionUI.close();$('dialog').replaceChildren()}
  toggle('shade',false);
  main.inert=false;canvasUI.refresh()
 }

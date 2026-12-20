@@ -19,7 +19,11 @@ const PenUI=(()=>{
   if(f<p.start||f>=p.start+p.d)go(p.start);
   const frame=f,project=doc,assets=pool;
   const prior=MaskModel.sample(p.source.mask,frame-p.start);
-  const correcting=prior?.track?.v===2&&!applyTo;
+  const correcting=VideoMatte.isTrack(prior?.track)&&!applyTo;
+  if(correcting&&prior.track.v===3&&['fore','auto','box','pick'].includes(initial)){
+   if(PrecisionBridge.local)return PrecisionUI.open(p,true);
+   initial='paint'
+  }
   if(correcting&&prior.follow!=='clip')return tell('请先将蒙版跟随设为「所在画面」');
   const guided=initial==='pick'||initial==='fore'&&prior?.region?.w*prior?.region?.h>262144||
    correcting&&['fore','auto','box'].includes(initial);

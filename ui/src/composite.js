@@ -53,7 +53,8 @@ const Composite=(()=>{
   if(regions.has(region))return regions.get(region);
   const c=new OffscreenCanvas(region.w,region.h),ctx=c.getContext('2d');
   const data=ctx.createImageData(c.width,c.height);
-  for(let i=0;i<region.runs.length;i+=2){
+  if(region.alpha!==undefined)VideoMatte.alphaInto(region,data.data,4,3);
+  else for(let i=0;i<region.runs.length;i+=2){
    const start=region.runs[i],length=region.runs[i+1];
    data.data.fill(255,start*4,(start+length)*4)
   }

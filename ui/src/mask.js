@@ -3,6 +3,7 @@
 const MaskModel=(()=>{
  const G=typeof module!=='undefined'?require('./geometry.js'):Geometry;
  const tracking=typeof module!=='undefined'?require('./mask-track.js'):MaskTrack;
+ const contours=typeof module!=='undefined'?require('./video-matte.js'):VideoMatte;
  const limits={x:[-300,300],y:[-300,300],w:[1,400],h:[1,400],rot:[-180,180],feather:[0,200],expand:[-160,160]};
  const shapes=['rect','ellipse','image','polygon'];
  const fields=['x','y','w','h','rot','feather','expand','points','strokes','region'];
@@ -23,6 +24,7 @@ const MaskModel=(()=>{
  }
  // Alpha runs are in mask-local coordinates. They are data, never image URLs.
  function validRegion(r){
+  if(r?.alpha!==undefined)return contours.validAlpha(r);
   if(!r||!Number.isInteger(r.w)||!Number.isInteger(r.h)||r.w<1||r.h<1||r.w*r.h>1048576||
     Object.keys(r).some(k=>!['w','h','runs'].includes(k))||!Array.isArray(r.runs)||r.runs.length>262144||r.runs.length%2)return false;
   let last=0;
@@ -80,7 +82,8 @@ const MaskModel=(()=>{
      Object.keys(q).every(k=>k==='t'||k==='shape'))))return false;
   if(m.phase!==undefined&&(!m.frames||!Number.isInteger(m.phase)||Math.abs(m.phase)>36000))return false;
   if(m.track!==undefined&&!tracking.valid(m.track))return false;
-  if(m.track?.v===2&&(m.kind!=='polygon'||!m.region||m.points?.length||m.strokes?.length))return false;
+  if(contours.isTrack(m.track)&&(m.kind!=='polygon'||!m.region||m.points?.length||m.strokes?.length))return false;
+  if(m.track?.v===3&&(m.region.w!==m.track.w||m.region.h!==m.track.h||m.region.alpha===undefined))return false;
   return !!validShape(m,m.kind)&&Object.keys(m).every(k=>fields.includes(k)||
    ['kind','maskId','follow','offset','invert','frames','phase','track'].includes(k))
  }

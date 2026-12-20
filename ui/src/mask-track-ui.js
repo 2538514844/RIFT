@@ -5,7 +5,9 @@ const MaskTrackUI=(()=>{
  const cancel=()=>{active=null;VideoMatteUI.cancel()};
  function block(p,mask){
   if(pool[p.source.asset].kind!=='video'||TimeMap.frozen(p.source))return '';
-  const contour=mask.track?.v===2;
+  const contour=VideoMatte.isTrack(mask.track);
+  if(mask.track?.v===3)return '<div class="track-mask">'+VideoMatteUI.controls(p,mask)+
+   '<div class="row shape-keys"><button id="clearTrack" class="subbtn">清除跟踪</button></div></div>';
   return '<div class="track-mask"><div class="row shape-keys">'+
    '<select id="trackDirection" aria-label="跟踪范围"><option value="both">双向</option><option value="later">向片尾</option><option value="earlier">向片头</option></select>'+
    (mask.track?'<button id="clearTrack" class="subbtn">清除跟踪</button>':'跟踪方向')+'</div>'+
@@ -15,7 +17,7 @@ const MaskTrackUI=(()=>{
    (mask.follow!=='clip'?'<p>使用「所在画面」启用主体跟踪。</p>':mask.track&&!contour?'<p>已跟踪 '+mask.track.samples.length+' 个源帧 · 可加形状帧修正</p>':'')+'</div>'
  }
  function bind(p){
-  if(!$('trackDirection'))return;
+  if(!$('trackDirection')&&!$('clearTrack'))return;
   VideoMatteUI.bind(p);
   if($('maskTrack'))click('maskTrack',()=>{if(MaskUI.active())start(p,$('trackDirection').value,$('trackPosition').checked)});
   if($('clearTrack'))click('clearTrack',()=>MaskUI.commit(p,MaskModel.withoutTrack(p.matte)))
@@ -33,7 +35,7 @@ const MaskTrackUI=(()=>{
   start({...p,matte:MaskModel.sample(p.source.mask,f-p.start)},'both',false)
  }
  async function start(p,dir,positionOnly){
-  if(active||blocked(p.lane)||toolPanel.pending||EditModel.item(doc,p)?.source!==p.source||
+  if(p.matte?.track?.v===3||active||blocked(p.lane)||toolPanel.pending||EditModel.item(doc,p)?.source!==p.source||
    f<p.start||f>=p.start+p.d||pool[p.source.asset]?.kind!=='video'||TimeMap.frozen(p.source))return;
   stop();
   if(doc.hide[p.lane])return tell('请先显示所选画面');

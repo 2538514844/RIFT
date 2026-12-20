@@ -31,7 +31,7 @@ const TypeRender=(()=>{
    const x=m.points.map(p=>p[0]),y=m.points.map(p=>p[1]);
    u=(Math.min(...x)+Math.max(...x))/2;v=(Math.min(...y)+Math.max(...y))/2
   }else if(m?.region&&!m.invert){
-   const {w,h,runs}=m.region;
+   const {w,h}=m.region,runs=VideoMatte.visibleRuns(m.region);
    let x=w,y=h,X=0,Y=0;
    for(let i=0;i<runs.length;i+=2){
     const l=runs[i],r=l+runs[i+1]-1;

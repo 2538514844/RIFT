@@ -926,3 +926,25 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .layer-composition .tool-param { grid-template-columns:minmax(0,1fr) 80px; gap:4px }
 .layer-composition .tool-param label { grid-column:1/-1 }
 .layer-composition .tool-fields { gap:8px; margin-bottom:10px }
+
+/* Native-frame subject review */
+.mask-block #precisionOpen { width:100%; margin:8px 0 2px; padding:0 10px; height:34px; background:#1b3934; border:1px solid #2c5a50; color:var(--a); font-weight:600 }
+.mask-block #precisionOpen span { margin-left:auto; font-size:11px; font-weight:400; color:#b5cbc7 }
+.mask-block #precisionOpen:hover { background:#234c42 }
+#dialog:has(#precisionView) { width:min(1100px,95vw); max-height:96vh; padding:15px 19px }
+#dialog .precision-tools,#dialog .precision-scrub,#dialog .precision-actions { gap:9px;justify-content:flex-start; font-size:12px; color:var(--mid); flex-wrap:wrap }
+.precision-tools { margin:8px 0 }
+#precisionMode { margin-left:auto }
+#precisionView { display:flex; background:repeating-conic-gradient(#2c3037 0 25%,#202328 0 50%) 0 0/24px 24px; height:clamp(210px,calc(92vh - 228px),60vh); overflow:auto; border-radius:6px; outline:1px solid #0006; overscroll-behavior:contain }
+#precisionView { container-type:size }
+#precisionCanvas { width:calc(min(100cqw,100cqh * var(--aspect)) * var(--magnify,1)); height:auto; flex:none; margin:auto; cursor:crosshair; touch-action:none }
+#precisionView.locked canvas { cursor:default; touch-action:auto }
+.precision-scrub { margin-top:9px; min-height:30px }
+#precisionAt { color:var(--font); font-variant-numeric:tabular-nums }
+#precisionSeek { flex:1; min-width:90px }
+#precisionIssues button { font-size:12px; background:var(--surface); margin-left:5px }
+#precisionMeter { display:block; accent-color:var(--a); height:6px; width:100%; margin-top:5px }
+#dialog #precisionStatus { color:var(--a); margin:6px 0; min-height:24px; font-size:13px }
+#dialog #precisionStatus.warn { color:#ffc585 }
+.precision-actions span { color:var(--mid); flex:1 }
+#precisionDock { position:fixed; z-index:12; right:22px; bottom:20px; box-shadow:0 3px 20px #000a; color:var(--a); border:1px solid #43695d; padding:0 15px; height:38px; background:linear-gradient(to right,#295046 var(--done),#202d2e var(--done)) }
