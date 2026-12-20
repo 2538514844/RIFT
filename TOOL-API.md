@@ -305,7 +305,15 @@ rift-tool/1 与 rift-group/1 的 move、scale、insert 接受 y、rot、opacity 
 
 ### 本机主体选择
 
+「指定主体」使用 RITM，正负点仅属于编辑窗。确认后继续使用 mask.region 的行程数据和已有笔触。外部定义不能提交模型、推理代码或文件路径。
+
 一键、框选、划选输出沿用 polygon 的 region 与 strokes，不保存模型、推理输入或路径。组合只接收原有声明式蒙版参数。识别动作需要用户在宿主内发起，工具文件不能指定可执行脚本、Worker、WASM 或权重。
+
+### 视频蒙版逐帧轮廓 v2
+
+仅宿主写入 polygon 且带 region 的蒙版，无额外轮廓点或笔触。mask.track 为 `{v:2,w,h,samples:[[n,state,score,code],…]}`。w、h 各 16～1024，n 为严格递增的原生帧号 0～35999。score 是 0～100 整数，仅供辅助复核。state 为 anchor、auto、review、lost、found 或 hidden。anchor 与 hidden 是手工重算边界。只有 lost 和 hidden 使用空字符串。其余 code 由 VideoMatte.pack 将行优先的间隔和长度成对编码。用 VideoMatte.valid 校验，单帧至多 131072 段，累计至多 35000000 字符。
+
+跟随 clip 时，VideoMatte.region(track,n) 返回该源帧的 {w,h,runs}。重映射落在两个相隔至多 6 个源帧的非空样本之间时取最近者，等距取前者。两端外、其余空隙或显式丢失均为空。interval 以相邻手工帧为界，replace 创建新轨迹。外部定义不得携带跟踪、模型或运行代码。替换素材要重新指定主体。
 
 ### 视频蒙版跟踪 v1
 

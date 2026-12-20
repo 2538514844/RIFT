@@ -2,19 +2,22 @@
 // or share decoder canvases with playback while the user reviews a track.
 const MaskTrackUI=(()=>{
  let active=null;
- const cancel=()=>{active=null};
+ const cancel=()=>{active=null;VideoMatteUI.cancel()};
  function block(p,mask){
   if(pool[p.source.asset].kind!=='video'||TimeMap.frozen(p.source))return '';
+  const contour=mask.track?.v===2;
   return '<div class="track-mask"><div class="row shape-keys">'+
-   '<button class="subbtn" id="maskTrack">自动跟踪</button>'+
-   '<select id="trackDirection" aria-label="跟踪范围"><option value="both">整段双向</option><option value="later">到片尾</option><option value="earlier">到片头</option></select></div>'+
-   '<div class="row shape-keys"><label><input id="trackPosition" type="checkbox"> 只跟位置</label>'+
-   (mask.track?'<button id="clearTrack" class="subbtn">清除跟踪</button>':'')+'</div><p>'+
-   (mask.follow!=='clip'?'使用「所在画面」启用主体跟踪。':mask.track?'已跟踪 '+mask.track.samples.length+' 个源帧 · 可加形状帧修正':'从当前帧追踪位置、大小与旋转。先选中主体再开始。')+'</p></div>'
+   '<select id="trackDirection" aria-label="跟踪范围"><option value="both">双向</option><option value="later">向片尾</option><option value="earlier">向片头</option></select>'+
+   (mask.track?'<button id="clearTrack" class="subbtn">清除跟踪</button>':'跟踪方向')+'</div>'+
+   VideoMatteUI.controls(p,mask)+
+   (contour?'':'<div class="row shape-keys"><button class="subbtn" id="maskTrack">快速跟踪</button>'+
+    '<label><input id="trackPosition" type="checkbox"> 只跟位置</label></div>')+
+   (mask.follow!=='clip'?'<p>使用「所在画面」启用主体跟踪。</p>':mask.track&&!contour?'<p>已跟踪 '+mask.track.samples.length+' 个源帧 · 可加形状帧修正</p>':'')+'</div>'
  }
  function bind(p){
-  if(!$('maskTrack'))return;
-  click('maskTrack',()=>{if(MaskUI.active())start(p,$('trackDirection').value,$('trackPosition').checked)});
+  if(!$('trackDirection'))return;
+  VideoMatteUI.bind(p);
+  if($('maskTrack'))click('maskTrack',()=>{if(MaskUI.active())start(p,$('trackDirection').value,$('trackPosition').checked)});
   if($('clearTrack'))click('clearTrack',()=>MaskUI.commit(p,MaskModel.withoutTrack(p.matte)))
  }
  function target(mask,w,h,sample,assets,project){
@@ -114,5 +117,5 @@ const MaskTrackUI=(()=>{
   }catch(e){if(live())set('trackHint',e.message+'。未修改蒙版。')}
   finally{try{await reader.close()}catch{}}
  }
- return {block,bind,cancel,linked}
+ return {block,bind,cancel,linked,target}
 })();

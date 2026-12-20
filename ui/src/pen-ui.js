@@ -19,24 +19,30 @@ const PenUI=(()=>{
   if(f<p.start||f>=p.start+p.d)go(p.start);
   const frame=f,project=doc,assets=pool;
   const prior=MaskModel.sample(p.source.mask,frame-p.start);
-  const smart=['auto','box','fore'].includes(initial);
-  const keep=prior&&(initial==='paint'||prior.kind==='polygon'&&(!smart||prior.region&&initial==='fore'));
-  let mask=structuredClone(keep?prior:MaskModel.create('polygon'));
+  const correcting=prior?.track?.v===2&&!applyTo;
+  if(correcting&&prior.follow!=='clip')return tell('请先将蒙版跟随设为「所在画面」');
+  const guided=initial==='pick'||initial==='fore'&&prior?.region?.w*prior?.region?.h>262144||
+   correcting&&['fore','auto','box'].includes(initial);
+  const smart=guided||['auto','box','fore'].includes(initial);
+  const keep=prior&&(initial==='paint'||prior.kind==='polygon'&&(!smart||prior.region&&(initial==='fore'||guided)));
+  let mask=structuredClone(correcting?MaskModel.withoutTrack(pictureMask(p,frame,assets)):keep?prior:MaskModel.create('polygon'));
+  if(correcting){delete mask.frames;delete mask.phase;mask.invert=false}
   // The held shape can reference the stored first/last key. Detach it from
   // the timeline before mutating vertex arrays and recording a new key.
   if(mask.frames)mask.frames=structuredClone(mask.frames);
-  let source,tool=initial==='auto'?'fore':initial,selected=-1,drag,zoom=1,seeds=[],pixels,busy=false;
+  let source,tool=initial==='auto'||guided?'fore':initial,selected=-1,drag,zoom=1,seeds=[],pixels,busy=false;
   let refining=!!mask.region,choices=[],choice=0;
   const past=[],future=[];
   dialog('主体蒙版 · '+frame+' 帧',
    '<div class="row pen-bar">'+(mask.kind==='polygon'?'<button id="penMode">钢笔</button><button id="deleteNode">删点</button>':'')+
-    (smart?'<button id="penAuto">整图识别</button><button hidden id="penOther">切换主体</button><button id="boxMode">框选主体</button><button id="foreMode">前景 ＋</button><button id="backMode">背景 −</button>':'')+
+    (guided?'<button id="foreMode">指定 / 补选 ＋</button><button id="backMode">排除 −</button><button id="pickAgain">重新指定</button><label><input id="pickFocus" type="checkbox" style="width:auto"> 小目标</label>':
+     smart?'<button id="penAuto">整图识别</button><button hidden id="penOther">切换主体</button><button id="boxMode">框选主体</button><button id="foreMode">前景 ＋</button><button id="backMode">背景 −</button>':'')+
     '<button id="paintMode">涂抹</button><button id="eraseMode">擦除</button>'+
     '<label>笔径 <input id="brushSize" type="number" min="1" max="640" value="44"> px</label>'+
     '<button id="penZoom" title="放大后滚动查看细节">1×</button><button id="penUndo">撤销</button><button id="penRedo">重做</button></div>'+
    '<div id="penView"><canvas id="penCanvas" width="960" height="540" aria-label="轮廓和画笔编辑"></canvas></div>'+
    '<div class="row pen-foot"><span class="dim" id="penHint">正在读取当前源帧…</span>'+
-    '<button id="penCancel">取消</button><button id="penApply" class="accent" disabled>'+(applyTo?'提取并绑定':'应用蒙版')+'</button></div>');
+    '<button id="penCancel">取消</button><button id="penApply" class="accent" disabled>'+(applyTo?'提取并绑定':correcting?'锁定此帧':'应用蒙版')+'</button></div>');
   const el=$('penCanvas'),ctx=el.getContext('2d'),matte=new OffscreenCanvas(width,height).getContext('2d',{willReadFrequently:true});
   const box=maskBox(project,frame,assets,p,mask);
   const penPoint=([u,v])=>{
@@ -90,15 +96,17 @@ const PenUI=(()=>{
     toggle('penOther',choices.length>1);
     if(choices.length>1)set('penOther','换成'+choices[1-choice].name+'选区')
    }
-   if($('deleteNode'))$('deleteNode').disabled=selected<0;
+   if($('deleteNode'))$('deleteNode').disabled=busy||selected<0;
    $('penUndo').disabled=busy||!past.length;$('penRedo').disabled=busy||!future.length;
    $('penApply').disabled=busy||!MaskModel.valid(mask,project,MaskModel.references(project));
    const waiting=assets[p.source.asset].kind==='video'?'正在识别主体 · 本机分析画面与相邻帧…':'本机 U²-Netp 正在识别主体…';
-   set('penHint',busy?waiting:tool==='box'?'拖框包住目标，四周稍留背景。松手后用图割找轮廓。':
+   set('penHint',busy?(guided?'正在本机识别指定主体…':waiting):guided&&['fore','back'].includes(tool)?
+    '左键点人物或漏选部位，右键排除。选错可重新指定。小目标可勾选后重选。':tool==='box'?'拖框包住目标，四周稍留背景。松手后用图割找轮廓。':
     tool==='fore'||tool==='back'?'本机图割 · 点按或连续划过不同颜色，前景补选，背景排除。绿色为保留区域。':tool==='pen'?(mask.points?.length||0)+' 点 · 点空白加点，点边插点，拖动移点，右键删点。':'绿色为保留区，拖动画笔修正，松手后可撤销。')
   }
-  const w=mask.region?.w||Math.min(512,Math.max(16,Math.round(512*box.w/Math.max(box.w,box.h))));
-  const h=mask.region?.h||Math.min(512,Math.max(16,Math.round(512*box.h/Math.max(box.w,box.h))));
+  const limit=guided?960:512;
+  const w=mask.region?.w||Math.min(limit,Math.max(16,Math.round(limit*box.w/Math.max(box.w,box.h))));
+  const h=mask.region?.h||Math.min(limit,Math.max(16,Math.round(limit*box.h/Math.max(box.w,box.h))));
   function sample(view){
     const src=view.getImageData(0,0,width,height).data;
     const pixels=new Uint8ClampedArray(w*h*4);
@@ -176,7 +184,7 @@ const PenUI=(()=>{
    if(seeds.length>=48){seeds=[];refining=true}
   }
   function record(before,oldSeeds=seeds,oldMode=refining,previous={choices,choice}){
-   if(JSON.stringify(before)===JSON.stringify(mask)&&oldMode===refining)return;
+   if(JSON.stringify(before)===JSON.stringify(mask)&&oldMode===refining&&oldSeeds===seeds)return;
    past.push({mask:before,seeds:oldSeeds,refining:oldMode,...previous});if(past.length>40)past.shift();future.length=0
   }
   function undo(from,to){
@@ -218,11 +226,12 @@ const PenUI=(()=>{
    selected=nearest(...local(e));remove()
   };
   el.onpointerdown=e=>{
-   if(!source||busy||drag||e.button!==0)return;
+   const negative=e.button===2&&guided&&(tool==='fore'||tool==='back');
+   if(!source||busy||drag||e.button!==0&&!negative)return;
    const pos=local(e),point=maskPoint(pos);
    const before=structuredClone(mask);
    if(tool==='fore'||tool==='back'||tool==='box'){
-    drag={id:e.pointerId,before,trace:[point]};el.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,before,trace:[point],negative};el.setPointerCapture(e.pointerId);
     return
    }
    if(tool==='pen'){
@@ -254,14 +263,30 @@ const PenUI=(()=>{
    }
    draw()
   };
-  el.onpointerup=e=>{
+  el.onpointerup=async e=>{
    if(!drag||e.pointerId!==drag.id)return;
-   const {before,trace}=drag;drag=null;
+   const {before,trace,negative}=drag;drag=null;
    if(trace){
     const old=seeds,priorMode=refining;
     if(tool==='box')trace[1]=maskPoint(local(e));
-    try{predict(trace);record(before,old,priorMode)}
-    catch(err){draw();set('penHint',err.message+'。仍可改用钢笔或画笔。');return}
+    try{
+     if(guided){
+      const fg=!negative&&tool==='fore';
+      if(!fg&&!mask.region?.runs.length)throw Error('请先点选要保留的人物');
+      if(trace.some(p=>p.some(v=>v<0||v>1)))throw Error('请在画面范围内选点');
+      const batch=trace.filter((_,i)=>i%Math.ceil(trace.length/8)===0);
+      const prompts=seeds.concat(batch.map(p=>[...p,fg])).slice(-48);
+      busy=true;draw();
+      const region=await SubjectUI.prompt(readPixels(),w,h,prompts,mask.region,$('pickFocus').checked);
+      if(!el.isConnected||project!==doc)return;
+      if(region.runs.length<4)throw Error('未找到完整主体，请换一个点');
+      busy=false;mask.region=region;seeds=prompts;refining=true
+     }else predict(trace);
+     record(before,old,priorMode)
+    }catch(err){
+     busy=false;if(!el.isConnected)return;
+     draw();set('penHint',err.message+'。仍可改用钢笔或画笔。');return
+    }
    }else record(before);
    draw()
   };
@@ -271,6 +296,12 @@ const PenUI=(()=>{
   };
   for(const id of ['pen','paint','erase','fore','back','box'])if($(id+'Mode'))click(id+'Mode',()=>{tool=id;selected=-1;draw()});
   if($('penAuto'))click('penAuto',auto);
+  if(guided)click('pickAgain',()=>{
+   if(busy||drag)return;
+   const before=structuredClone(mask),old=seeds,mode=refining;
+   delete mask.region;delete mask.strokes;mask.points=[];selected=-1;seeds=[];tool='fore';refining=false;
+   record(before,old,mode);draw()
+  });
   if($('penOther'))click('penOther',()=>{
    if(busy||drag||choices.length<2)return;
    const before=structuredClone(mask),priorMode=refining,old=seeds,previous={choices,choice};
@@ -286,6 +317,7 @@ const PenUI=(()=>{
   click('penApply',()=>{
    if(busy||drag||!source||project!==doc||frame!==f)return;
    if(applyTo)return applyTo(mask);
+   if(correcting)return VideoMatteUI.correct(p,mask);
    closeDlg();
    if(MaskUI.choose(p)){
     if(!MaskUI.commit({...p,matte:prior},mask))MaskUI.open(p);

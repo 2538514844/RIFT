@@ -8,7 +8,7 @@ const MaskUI=(()=>{
   if(!inspectAlpha||frame!==f)return false;
   const ref=active();
   if(!ref||ref.flash||project.hide[ref.lane])return false;
-  const p=EditModel.item(project,ref),mask=MaskModel.sample(p?.source.mask,frame-ref.start);
+  const p=EditModel.item(project,ref),mask=p&&pictureMask(p,frame,pool);
   if(!mask)return false;
   const main=p.lane==='v',img=decoded[main?'main':p.lane]||pool[p.source.asset].img;
   if(!img?.width)return false;
@@ -104,7 +104,8 @@ const MaskUI=(()=>{
    '<button id="maskImage" title="导入灰度图">'+ico('ImagePlus')+'灰度图</button></div>'+
    '<input type="file" id="imageMaskFile" hidden accept="image/png,image/webp,image/jpeg">'+
    (images?'<select id="maskSource" aria-label="已有灰度蒙版"><option value="">选用已有灰度图…</option>'+images+'</select>':'');
-  const extra='<div class="row mask-shapes pen-row"><button id="maskPen">钢笔多边形</button><button id="maskBrush">画笔</button><button id="maskReuse">复用</button></div>'+
+  const extra='<div class="row mask-shapes pen-row"><button id="maskPick" title="本机 RITM 分割，左键指定人物，右键排除其他物体">指定主体 · 点击识别</button></div>'+
+   '<div class="row mask-shapes pen-row"><button id="maskPen">钢笔多边形</button><button id="maskBrush">画笔</button><button id="maskReuse">复用</button></div>'+
    '<div class="row mask-shapes pen-row"><button id="maskAuto" title="本机识别画面主体，视频可结合相邻帧识别运动目标，素材不离开电脑">一键选主体</button>'+
    '<button id="maskBox" title="拖一次范围，在范围内用本机图割找轮廓">框选主体</button><button id="maskSmart" title="在前景或背景上点击或直接拖划">点选 / 划选</button></div>';
   if(!mask)return head+shapes+extra+chips+'</div>';
@@ -167,6 +168,7 @@ const MaskUI=(()=>{
    commit(p,value);$('inspector').scrollTop=0
   }
   if(!edit?.flash){
+   click('maskPick',()=>PenUI.open(edit||p,'pick'));
    click('maskSmart',()=>PenUI.open(edit||p,'fore'));
    click('maskBox',()=>PenUI.open(edit||p,'box'));
    click('maskAuto',()=>PenUI.open(edit||p,'auto'));

@@ -2,9 +2,11 @@
 // pixels to another native frame, independently of camera/keyframe edits.
 const MaskTrack=(()=>{
  const G=typeof module!=='undefined'?require('./geometry.js'):Geometry;
+ const contours=typeof module!=='undefined'?require('./video-matte.js'):VideoMatte;
  const identity=[1,0,0,0];
  const sq=x=>x*x;
  function valid(track){
+  if(track?.v===2)return contours.valid(track);
   return !!track&&track.v===1&&Object.keys(track).every(k=>k==='v'||k==='samples')&&
    Array.isArray(track.samples)&&track.samples.length>0&&track.samples.length<=36000&&
    track.samples.every((a,i)=>Array.isArray(a)&&a.length===5&&a.every(Number.isFinite)&&
@@ -12,7 +14,7 @@ const MaskTrack=(()=>{
     Math.abs(a[1])<=12&&Math.abs(a[2])<=12&&a[3]>=.05&&a[3]<=12&&Math.abs(a[4])<=180)
  }
  function at(track,frame){
-  if(!track)return [frame,0,0,1,0];
+  if(!track||track.v===2)return [frame,0,0,1,0];
   const s=track.samples;
   if(frame<=s[0][0])return s[0];
   if(frame>=s.at(-1)[0])return s.at(-1);

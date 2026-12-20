@@ -90,9 +90,15 @@ Composite.stencil 在羽化前完成笔触、扩缩、反选与素材有效范�
 
 ## 离线主体识别
 
+PenUI 的「指定主体」保留正负点和上一次选区，SubjectUI.session 只接收构建时内置的 Worker 与权重。video-worker.mjs 在独立线程将局部画面、前次掩膜和正负点送入 RITM，返回普通 region。关闭编辑窗释放会话。已有图割、自动显著性与运动候选继续可用。
+
 subject-ui 与 subject-worker 负责在用户点击后解压并运行随 HTML 分发的固定 U²-Netp 单线程模型。由可信构建脚本生成的 Worker 只接受像素与内置字节。CSP 限制 Worker 使用本机 blob，不放开 JS eval 或网络。关闭编辑窗释放 Worker，预测失效不提交工程。local-cut.suggest 接收像素和可选的概率图，框仅用于选定范围和采样背景，输出继续使用已有 region 行程编码。手工点、拖划、擦除与钢笔无需推理运行库。
 
 ## 蒙版主体跟踪
+
+逐帧路径由 video-matte-ui.js 将工程区间映射为去重的源帧号，在手工帧处截断，按方向分别从指定帧开始。video-worker.mjs 在独立会话内运行 Cutie，保存指定帧和两个近期记忆槽，按质量筛选更新，局部窗口丢失时尝试全图再找。初始无可用硬件时选 WASM。计算结果保留在临时草稿，确认后通过 MaskUI 一次提交，取消释放会话。不会在导出时重新推理。
+
+video-matte.js 负责 v2 轮廓编解码、采样、手工边界和替换。render.js 的 pictureMask 按 TimeMap.frame 取样，供黑白检查、文字中心、预览及导出使用。快速跟踪 v1 的变换采样保持原语义。独立 selectWorker 引用 MaskTrack，需要先装入 VideoMatte。
 
 mask-track.js 仅处理像素数组、特征点和源空间相似变换。mask-track-ui.js 使用独立读取器按 TimeMap.frame 确定双向分析范围，原生帧重复时复用采样，逆序分批读取，跟踪预览与工程隔离。render.maskBox 先求构图和运镜，再由素材时间求跟踪变换，最后叠加手工蒙版几何。形状帧和笔触只保存一次。
 

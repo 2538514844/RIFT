@@ -24,7 +24,7 @@ const TypeRender=(()=>{
   const located=locate(project,frame);
   const p=main?{lane:'v',source:located.c,start:located.start}:Tracks.active(project,o.subject,frame);
   if(!p||p.source.adjustment)return {x:0,y:0};
-  const m=MaskModel.sample(p.source.mask,frame-p.start);
+  const m=pictureMask(p,frame,assets);
   const b=m?maskBox(project,frame,assets,p,m,override):main?mainBox(project,frame,assets,override):overlayBox(project,frame,assets,p,override);
   let u=.5,v=.5;
   if(m?.points?.length&&!m.invert){

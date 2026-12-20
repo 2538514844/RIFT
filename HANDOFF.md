@@ -1,23 +1,12 @@
 # 当前阶段
-
-v0.6.4-edit.15。本轮七阶段和后续反馈已完成本地验收。仓库 G:\RIFT\RIFT，入口 RIFT.html，双击用桌面 Chrome 或 Edge 打开。
-
+v0.6.4-edit.17，交互式主体提取与视频分割。用户要求直接推送 main，不开 PR。后续只调研成熟做法。
 ## 已经完成
-
-edit.9 至 .15 依次改进全轮廓羽化和拖动、离线识别与框选、双向视频跟踪、图层调整、3D 环绕、运动候选和播放。选标题，点「3D 环绕 → 一键选主体 → 提取并绑定 → 自动跟踪主体」。俯视图八个点塑形。绑定的透明主体遮住远侧字。样片、工程和说明在 G:\RIFT\RIFT-3D-samples，原版样片保留。
-
+点击指定、右键排除、小目标、重选与手修。视频可双向分割、丢失透明、再识别、按帧纠正并续算。保留快速跟踪，文字、画布与导出共用轮廓。
 ## 修改的关键文件
-
-ui/src 的 composite、mask-track、local-cut、motion-cut、layer-panel-ui、orbit-3d、orbit-render、orbit-ui、type-render、editor、video，ui/vendor/subject、build.mjs、RIFT.html。操作见 README.md，验收过程见 PROGRESS.md。
-
+video-matte、video-matte-ui、video-worker、subject-ui、pen-ui、mask-track、render、type-render、ui/vendor/subject、build.mjs、RIFT.html。
 ## 测试结果
-
-node build.mjs 连续构建相同。单元 113 项，Chrome 和 Edge 各 62 项全通过。两段 60 fps 对战视频一键选择与手绘交并比 0.9401、0.9331。Follow 一键跟踪 96 帧、Impact 有声双段 192 帧，均重新打开并解码。抽查两份无损帧与画布、两份历史工程 5 帧与原版逐字节相同。
-
+单元 116/116，离线 Chrome 与 Edge 各 63/63，Edge 逐帧跟踪专项通过。BedFight 九帧自动 IoU 均值 0.723，纠正两帧后 0.730，向后续算后 0.725。另一片段第 38 帧重新找到。已实测保存重开和无损 RGB。
 ## 未解决的问题
-
-复杂背景、肢体变形或遮挡仍需手修，跟踪记录整体位移、旋转、缩放。无真实 Minecraft 录像样本。复杂片段播放会用 360p 临时画布并可能跳帧，暂停、1:1、对比和导出恢复全尺寸。工程和导出保持 30 fps。
-
+挥剑、相似色块和遮挡仍会误选，离场前漏头盔，续算可能覆盖好帧。WebGPU 测试约 14 秒分析 60 个工程帧，CPU 更慢。离线文件约 64 MB。
 ## 下一步操作
-
-本轮到此停止，不推送、不发布。新任务开始时先读 GOAL.md、TASK.md 和此文件，核对实际源码、Git 与测试日志。通用模型和 AI 工具生成仍暂缓。
+结合真实录像调研分段传播、遮挡层、稳定锚点和相机跟踪，记录可行性与验证办法。原片、标注和临时工程仅在本机。

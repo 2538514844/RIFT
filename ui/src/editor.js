@@ -212,6 +212,7 @@ function go(frame){
  }else if(oldVideo!==picture().c.id){buttons();if(panel==='controls'||$('subjectMark'))inspect();assetState();highlight()}
  if($('caption') && document.activeElement!==$('caption'))$('caption').value=titleAt(doc,f,$('titleLane')?.value);
  if(!playing&&MaskUI.active()?.matte.frames)inspect();
+ if(!playing&&$('contourState'))VideoMatteUI.sync(MaskUI.active());
  updateTime();paint();syncParams();if(!playing&&$('graph'))graph()
 }
 $('jumpFrame').onfocus=()=>stop();

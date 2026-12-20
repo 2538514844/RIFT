@@ -814,7 +814,12 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 .track-mask { margin:8px 0; padding:3px 9px 8px; border:1px solid var(--line); border-radius:7px; color:var(--mid); font-size:11px }
 .track-mask label { display:flex; gap:5px; align-items:center }
 .track-mask .shape-keys { gap:8px }
-.track-mask #maskTrack { color:var(--a); background:#1b3934 }
+.track-mask #videoTrack,#maskPick,#orbitPick,#orbitVideo { color:var(--a); background:#1b3934 }
+.track-mask .shape-keys button { padding:0 6px; font-size:11px; white-space:nowrap }
+#dialog:has(#videoReview) { width:min(92vw,840px) }
+#videoReview { width:100%; margin-top:10px }
+#dialog .video-result p { font-size:12px; margin:7px 0 }
+#dialog .video-result #trackHint { color:var(--a) }
 .track-mask p { margin:3px 0 0 }
 #dialog:has(#trackView) { width:min(92vw,550px) }
 #trackView { width:100%; max-height:50vh; object-fit:contain; margin:15px 0 }
@@ -891,7 +896,7 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 #orbitHint { margin:0; color:#ffca76; font-size:11px; line-height:1.55 }
 #orbitHint.ready { color:var(--a) }
 .orbit-status .row,.orbit-presets,.orbit-check { gap:5px; flex-wrap:wrap }
-.orbit-status .row:has(button:not([hidden])) { margin-top:7px }
+.orbit-status .row:has(button:not([hidden])) { margin-top:7px; flex-wrap:wrap }
 .orbit-status button,.orbit-presets button { flex:auto; padding-inline:5px; min-width:0 }
 #orbitAuto,#upgradeOrbit { background:#1b3934; color:var(--a) }
 .orbit-presets { margin:9px 0 }

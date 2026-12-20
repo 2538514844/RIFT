@@ -38,6 +38,12 @@ function overlayBox(project,frame,assets,p,override){
  const {c,local}=motionAt(project,frame);
  return Geometry.picture(a,p.source,motionValues(override?.id===c.id?override:c,local))
 }
+function pictureMask(p,frame,assets){
+ const mask=MaskModel.sample(p.source.mask,frame-p.start);
+ if(mask?.track?.v!==2||mask.follow!=='clip')return mask;
+ const n=TimeMap.frame(p.source,frame-p.start,assets[p.source.asset]);
+ return {...mask,points:[],strokes:[],region:VideoMatte.region(mask.track,n)}
+}
 function maskBox(project,frame,assets,p,mask,override){
  const main=p.lane==='v',a=assets[p.source.asset];
  const rect=main?mainBox(project,frame,assets,override):overlayBox(project,frame,assets,p,override);
@@ -51,7 +57,7 @@ function maskBox(project,frame,assets,p,mask,override){
   }
  }
  let parent=MaskModel.basis(mask,rect,base,movement);
- if(mask.track&&mask.follow==='clip'&&a.kind==='video')
+ if(mask.track?.v===1&&mask.follow==='clip'&&a.kind==='video')
   parent=MaskTrack.apply(parent,MaskTrack.at(mask.track,TimeMap.frame(p.source,frame-p.start,a)));
  return MaskModel.box(mask,parent)
 }
@@ -67,7 +73,7 @@ function paintLayer(ctx,project,frame,assets,override,p,img,rect,plain=false){
    }
    else if(flash)source=Composite.picture(ctx,project,frame,assets,img)
   }
-  const m=MaskModel.sample(p.source.mask,frame-p.start);
+  const m=pictureMask(p,frame,assets);
   if(m)effects.push({mask:m,box:maskBox(project,frame,assets,p,m,override)})
  }
  Composite.paint(ctx,source,rect,effects,assets,project,flash)

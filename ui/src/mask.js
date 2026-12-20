@@ -80,6 +80,7 @@ const MaskModel=(()=>{
      Object.keys(q).every(k=>k==='t'||k==='shape'))))return false;
   if(m.phase!==undefined&&(!m.frames||!Number.isInteger(m.phase)||Math.abs(m.phase)>36000))return false;
   if(m.track!==undefined&&!tracking.valid(m.track))return false;
+  if(m.track?.v===2&&(m.kind!=='polygon'||!m.region||m.points?.length||m.strokes?.length))return false;
   return !!validShape(m,m.kind)&&Object.keys(m).every(k=>fields.includes(k)||
    ['kind','maskId','follow','offset','invert','frames','phase','track'].includes(k))
  }

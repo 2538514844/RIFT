@@ -33,9 +33,9 @@ const OrbitUI=(()=>{
   const target=pick('type-subject','中心与遮挡',list,o.subject)+
    '<div class="orbit-status"><p id="orbitHint"></p><div class="row">'+
    '<button class="subbtn" id="orbitExisting">绑定可见主体</button>'+
-   '<button class="subbtn" id="orbitAuto">一键选主体</button><button class="subbtn" id="orbitBox">框选并绑定</button>'+
+   '<button class="subbtn" id="orbitPick">点击指定主体</button><button class="subbtn" id="orbitAuto">一键选主体</button><button class="subbtn" id="orbitBox">框选并绑定</button>'+
    '<button class="subbtn" id="orbitEditMask">编辑主体蒙版</button>'+
-   '<button class="subbtn" id="orbitTrack">自动跟踪主体</button></div></div>';
+   '<button class="subbtn" id="orbitVideo">逐帧跟踪人物</button><button class="subbtn" id="orbitTrack">快速跟踪主体</button></div></div>';
   const direction=pick('type-direction','方向',[[1,'正向'],[-1,'反向']],o.direction);
   const preset='<div class="row orbit-presets"><button id="typeCircle" class="subbtn">正圆</button><button id="typeEllipse" class="subbtn">椭圆</button>'+
    (q?'<button id="typeSquare" class="subbtn">圆角框</button><button id="typeRipple" class="subbtn">波浪</button>':'')+'</div>';
@@ -78,8 +78,9 @@ const OrbitUI=(()=>{
   $('orbitHint').classList.toggle('ready',!!available&&!hasMask?.invert&&!!(hasMask||s.mix?.matte));
   const existing=subject();
   toggle('orbitExisting',!!existing&&existing!==id);
-  toggle('orbitAuto',canExtract);toggle('orbitBox',canExtract);
+  toggle('orbitPick',canExtract);toggle('orbitAuto',canExtract);toggle('orbitBox',canExtract);
   toggle('orbitEditMask',!!hasMask);
+  toggle('orbitVideo',!!video&&hasMask.follow==='clip'&&!hasMask.track);
   toggle('orbitTrack',!!video&&hasMask.follow==='clip'&&!hasMask.track)
  }
  let drag=null;
@@ -94,6 +95,12 @@ const OrbitUI=(()=>{
   sync();
   click('orbitExisting',()=>{const id=subject();if(id)write({...o,subject:id})});
   click('orbitEditMask',()=>{const src=item(o.subject);if(src?.source.mask)MaskUI.open(src)});
+  click('orbitVideo',()=>{
+   if(blocked(p.lane)||toolPanel.pending||!o.subject)return;
+   const src=item(o.subject);
+   if(!src?.source.mask||f<p.start||f>=p.start+p.d)return tell('请将播放头移入文字和主体片段');
+   VideoMatteUI.start({...src,matte:MaskModel.sample(src.source.mask,f-src.start)},'both',src.d>180?30:0)
+  });
   click('orbitTrack',()=>{
    if(blocked(p.lane)||toolPanel.pending||!o.subject)return;
    if(f<p.start||f>=p.start+p.d)return tell('请将播放头移入文字片段');
@@ -114,7 +121,7 @@ const OrbitUI=(()=>{
     }
    })
   }
-  click('orbitBox',()=>extract('box'));click('orbitAuto',()=>extract('auto'));
+  click('orbitPick',()=>extract('pick'));click('orbitBox',()=>extract('box'));click('orbitAuto',()=>extract('auto'));
   function preset(radiusY,power,wave){
    const next={...o,radiusY};
    if(q)next.orbit3D={...q,radii:Array(8).fill(1),power,wave,waves:2};

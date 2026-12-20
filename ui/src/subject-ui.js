@@ -12,7 +12,56 @@ const SubjectUI=(()=>{
  }
  function stop(){
   for(const cancel of cuts)cancel();
+  promptJob?.close();promptJob=null;
   stopModel()
+ }
+ let promptJob;
+ // Only use immutable code and weights embedded by the builder. One request
+ // at a time bounds memory and makes cancellation discard the whole session.
+ function session(){
+  let closed=false,worker,url,pending;
+  const loaded=new Set();
+  const cancelled=()=>new DOMException('已取消','AbortError');
+  function close(){
+   closed=true;worker?.terminate();
+   if(url)URL.revokeObjectURL(url);
+   pending?.(cancelled())
+  }
+  async function run(input,models=[],transfer=[]){
+   if(closed)throw cancelled();
+   if(pending)throw Error('正在分析上一帧');
+   const send={...input},files=models.filter(id=>!loaded.has(id));
+   if(!worker)files.push('videoWorker','subjectWasm');
+   if(files.some(id=>!$(id))||!globalThis.Worker||!globalThis.DecompressionStream)
+    throw Error('当前环境无法启动离线分割模型');
+   const bytes=await Promise.all(files.map(unpack));
+   if(closed)throw cancelled();
+   for(const [i,id] of files.entries()){
+    if(id==='videoWorker'){
+     url=URL.createObjectURL(new Blob([bytes[i]],{type:'text/javascript'}));
+     worker=new Worker(url,{name:'RIFT 交互式分割'})
+    }else{
+     send[id]=bytes[i];transfer.push(bytes[i].buffer);loaded.add(id)
+    }
+   }
+   let timer;
+   try{
+    return await new Promise((resolve,reject)=>{
+     pending=reject;
+     timer=setTimeout(()=>reject(Error('本机分割超时')),45000);
+     worker.onerror=e=>{e.preventDefault();reject(Error(e.message||'离线分割加载失败'))};
+     worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data);
+     worker.postMessage(send,transfer)
+    })
+   }catch(e){close();throw e}
+   finally{clearTimeout(timer);pending=null}
+  }
+  return {run,close}
+ }
+ async function prompt(pixels,w,h,points,prior,focus){
+  const job=promptJob??=session();
+  try{return (await job.run({kind:'click',pixels,w,h,points,prior,focus},['clickNet'])).region}
+  catch(e){if(promptJob===job)promptJob=null;throw e}
  }
  function stopModel(){
   const job=active;active=null;
@@ -78,5 +127,5 @@ const SubjectUI=(()=>{
    if(url)URL.revokeObjectURL(url)
   }
  }
- return {infer,segment,stop,available}
+ return {infer,segment,stop,available,prompt,session}
 })();

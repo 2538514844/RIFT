@@ -9,17 +9,20 @@ src=src.replace('</body>',()=> '<!--\n'+read('LUCIDE-LICENSE.txt')+'\n-->\n</bod
 const dir='vendor/subject/';
 const bytes=file=>fs.readFileSync('ui/'+dir+file);
 const pack=(id,blob)=>'<script id="'+id+'" type="application/octet-stream">'+gzipSync(blob,{level:9}).toString('base64')+'</script>';
-const runtime=read(dir+'ort.wasm.bundle.min.mjs');
+const runtime=read(dir+'ort.webgpu.bundle.min.mjs');
 const api=runtime.match(/export\{[^}]*?\b(\w+) as default[,}]/)?.[1];
 if(!api)throw Error('Missing bundled ONNX Runtime export');
 // Chromium blocks module Workers for a double-clicked file in offline mode.
 // Adapt just the module wrapper for a classic Worker. Supply WASM as bytes.
 const classic=runtime.replaceAll('import.meta.url','self.location.href').replace(/export\{[^}]+\};/,'');
 const worker=classic+'\n;('+read('subject-worker.mjs')+')('+api+')';
-const select=['src/geometry.js','src/mask-track.js','src/local-cut.js','src/motion-cut.js','select-worker.mjs'].map(read).join('\n');
-const notices=['ORT-LICENSE','ORT-ThirdPartyNotices.txt','U2NET-LICENSE'].map(f=>read(dir+f)).join('\n');
-const localModel=pack('selectWorker',select)+pack('subjectWorker',worker)+pack('subjectWasm',bytes('ort-wasm-simd-threaded.wasm'))+
+const select=['src/geometry.js','src/video-matte.js','src/mask-track.js','src/local-cut.js','src/motion-cut.js','select-worker.mjs'].map(read).join('\n');
+const videoWorker=classic+'\n;'+read('src/local-cut.js')+'\n;('+read('video-worker.mjs')+')('+api+')';
+const notices=['ORT-LICENSE','ORT-ThirdPartyNotices.txt','U2NET-LICENSE','RITM-LICENSE','CUTIE-LICENSE'].map(f=>read(dir+f)).join('\n');
+const localModel=pack('selectWorker',select)+pack('subjectWorker',worker)+pack('subjectWasm',bytes('ort-wasm-simd-threaded.asyncify.wasm'))+
  pack('subjectNet',bytes('u2netp.onnx'))+
+ pack('videoWorker',videoWorker)+pack('clickNet',bytes('ritm.onnx'))+
+ ['encode','segment','store'].map(k=>pack(k+'Net',bytes('cutie-'+k+'.onnx'))).join('')+
  '<script type="text/plain" id="subjectLicences">'+notices.replace(/<\/script/gi,'<\\/script')+'</script>';
 src=src.replace('</body>',()=>localModel+'\n</body>');
 fs.writeFileSync('RIFT.html',src)
