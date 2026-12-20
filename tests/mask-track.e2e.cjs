@@ -1,0 +1,65 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {editor}=require('./browser.cjs');
+const {write,name,w,h,transform}=require('./tracking-card.cjs');
+const {compare,shot}=require('./offline-check.cjs');
+const tr=require('../ui/src/mask-track.js');
+async function select(ui){
+ const {add,click,el,jump,page}=ui;
+ write();await add(name);await click('[data-asset="8"] .asset-info');await click('#startAsset');await jump(18);
+ await click('#maskBox');await page.waitForFunction(()=>$('penHint').textContent.includes('图割'));
+ const b=await el('#penCanvas').boundingBox();
+ const pt=(x,y)=>[b.x+b.width*x,b.y+b.height*y];
+ await page.mouse.move(...pt(.34,.04));await page.mouse.down();await page.mouse.move(...pt(.66,.97),{steps:8});
+ await page.mouse.up();await click('#penApply')
+}
+test('离线真实 60 fps 双向蒙版跟踪、取消、手工修正、裁剪倒放定格、重开与无损导出',async t=>{
+ const ui=await editor(t,1480,940);
+ const {page,el,evaluate,click,save,load,key,jump}=ui;
+ await select(ui);
+ const old=await evaluate(()=>doc);
+ await click('#maskTrack');await click('#trackCancel');assert.deepEqual(await evaluate(()=>doc),old);
+ await click('#maskTrack');await page.waitForFunction(()=>!$('trackApply').disabled||$('trackHint').textContent.includes('未修改'),null,{timeout:30000});
+ const report=await el('#trackHint').innerText();t.diagnostic(report);
+ assert.ok(report.includes('36 / 36'),report);
+ await shot(ui,'#dialog','a3-track');await click('#trackApply');
+ const motion=await evaluate(()=>doc.clips[0].mask.track);
+ assert.equal(motion.samples.length,36);
+ assert.deepEqual(motion.samples.map(a=>a[0]),Array.from({length:36},(_,i)=>i*2));
+ const errors=motion.samples.map(([n,x,y,s,r])=>{
+  const p=transform(n);return [Math.hypot(x*w-p.x,y*h-p.y),Math.abs(s-p.scale),Math.abs(r-p.rot)]
+ });
+ const maxima=errors[0].map((_,i)=>Math.max(...errors.map(e=>e[i])));
+ t.diagnostic('解码后中心、尺度、角度最大误差 '+maxima.map(x=>x.toFixed(4)).join(' / '));
+ assert.ok(maxima[0]<2&&maxima[1]<.04&&maxima[2]<1.7);
+ await key('Control+z');assert.deepEqual(await evaluate(()=>doc),old);await key('Control+Shift+z');
+ assert.deepEqual(await evaluate(()=>doc.clips[0].mask.track),motion);
+ const probes=await evaluate(()=>{
+  const c=doc.clips[0],a=pool[8],ref={lane:'v',id:c.id};
+  const get=(project,p,f)=>{
+   const m=MaskModel.sample(p.source.mask,f-p.start);
+   const b=maskBox(project,f,pool,p,m);
+   return [b.x,b.y,b.w,b.rot]
+  };
+  const reverse=EditModel.remap(doc,ref,pool,{v:1,spans:[TimeMap.segment(0,c.d,c.d,0)]});
+  const crop=EditModel.trim(doc,ref,7,-4,pool);
+  const freeze=EditModel.freeze(doc,ref,13,pool,LaneUI.layout(),mainBox(doc,13,pool),9);
+  return [get(doc,EditModel.item(doc,ref),7),get(crop.doc,crop.item,0),
+    get(reverse.doc,reverse.item,3),TimeMap.frame(reverse.item.source,3,a),get(freeze.doc,freeze.item,13),
+    get(freeze.doc,freeze.item,20),get(doc,EditModel.item(doc,ref),13)]
+ });
+ assert.deepEqual(probes[0],probes[1]);assert.equal(probes[3],65);
+ assert.ok(Math.abs(tr.at(motion,65)[1]*1920-probes[2][0])<.001);
+ assert.deepEqual(probes[4],probes[5]);assert.deepEqual(probes[5],probes[6]);
+ await click('#shapeKey');await jump(24);
+ await el('#maskValue-x').fill('2');await key('Enter');
+ assert.deepEqual(await evaluate(()=>[doc.clips[0].mask.frames.length,doc.clips[0].mask.track]),[2,motion]);
+ await click('#clearTrack');assert.equal(await evaluate(()=>doc.clips[0].mask.track),undefined);
+ await key('Control+z');
+ await click('#leaveMask');await jump(8);
+ const saved=await save(),expected=await evaluate(()=>doc);await page.reload();await load(saved);
+ assert.deepEqual(await evaluate(()=>doc),expected);
+ await compare(ui,8);await compare(ui,31);
+ await click('#editMask');await click('[data-lock="v"]');
+ assert.ok(await el('#maskTrack').isDisabled())
+});

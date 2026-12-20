@@ -129,6 +129,7 @@ const MaskUI=(()=>{
     '<button id="separateSubject" class="subbtn" title="原层改用反选蒙版">主体与背景分层</button></div>')+
    '<label class="row follow-mask">'+ico('Link2')+'跟随<select id="maskFollow"><option value="clip">所在画面</option><option value="screen">固定在画布</option>'+options+'</select></label>'+
    '<div class="param"><label>位置 %</label><div class="kv">'+number('x','水平位置')+number('y','垂直位置')+'</div></div>'+
+   (edit.flash?'':MaskTrackUI.block(p,mask))+
    slider('w','宽度','%')+slider('h','高度','%')+slider('rot','旋转','°')+slider('expand','扩缩','px')+slider('feather','羽化','px')+
    '<div class="row pose-actions"><button id="maskInvert">反选</button><button id="maskCenter">居中</button><button id="maskReset">重置</button>'+
    (edit.flash?'':'<button id="maskRemove">移除</button>')+'</div>'+
@@ -187,6 +188,7 @@ const MaskUI=(()=>{
   }
   if(!mask)return;
   if(!edit.flash){
+   MaskTrackUI.bind(edit);
    click('shapeKey',()=>{
     const local=f-p.start,keyed=mask.frames?.some(k=>k.t===local+(mask.phase||0));
     commit(edit,MaskModel.key(mask,local,keyed))
@@ -242,7 +244,7 @@ const MaskUI=(()=>{
   dialog('复用蒙版','<p>复制其他图层的轮廓、笔触、形状帧与跟随设置。两层可以独立修改。</p>'+
    sources.map((q,i)=>entry('reuseMask'+i,'Blend',esc(LaneUI.label(q.lane||'v')+' · '+pool[q.asset].name+' · '+EditModel.item(doc,{lane:q.lane||'v',id:q.id}).start+' 帧'))).join(''));
   sources.forEach((q,i)=>click('reuseMask'+i,()=>{
-   closeDlg();if(!choose(p))return;commit({...p,matte:null},structuredClone(q.mask))
+   closeDlg();if(!choose(p))return;commit({...p,matte:null},structuredClone(q.asset===p.source.asset?q.mask:MaskModel.withoutTrack(q.mask)))
   }))
  }
  return {choose,block,bind,active,editing,update,commit,open,close,reset,remove,sync,solo}

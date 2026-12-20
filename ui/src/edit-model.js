@@ -118,6 +118,7 @@ const EditModel=(()=>{
   if(c.time&&!time.valid(c,a,false))return error('替换素材无法覆盖当前时间映射');
   if(!c.time&&a.frames&&a.frames<c.d)return error('素材短于目标片段，请先缩短片段');
   const updated={...c,asset};
+  if(asset!==c.asset&&c.mask?.track)updated.mask=layers.masks.withoutTrack(c.mask);
   if(a.frames){if(!c.time)updated.sourceIn=0}else delete updated.sourceIn;
   if(!a.audio)delete updated.gain;
   return finish({...doc,clips:doc.clips.map(clip=>clip===c?updated:clip)},{lane:'v',id})

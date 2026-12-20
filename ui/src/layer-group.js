@@ -89,7 +89,7 @@ const LayerGroup=(()=>{
    !L.validPlacement(doc,{...data,lane,...(kind==='adjustment'?{adjustment:true}:{})}))fail('图层构图、文字、遮罩或特效不合法');
   if(mix(l)?.matte?.lane===role(i))fail('轨道不能遮罩自身');
   const m=data.mask;
-  if(m!==undefined&&(!m||Object.hasOwn(m,'maskId')||!masks.valid(m.kind==='image'?{...m,maskId:1}:m,{masks:[{id:1}]},new Set())))
+  if(m!==undefined&&(!m||Object.hasOwn(m,'maskId')||Object.hasOwn(m,'track')||!masks.valid(m.kind==='image'?{...m,maskId:1}:m,{masks:[{id:1}]},new Set())))
    fail('请使用独立的蒙版轮廓，不可携带工程引用')
  }
  // Only enumerated numeric, Boolean and colour fields can become controls.
@@ -215,6 +215,7 @@ const LayerGroup=(()=>{
    if(p.lane==='v'){data.pose??={};data.inheritMotion=true}
    if(data.mask){
     delete data.mask.maskId;
+    delete data.mask.track;
     if(typeof data.mask.follow==='number'){
      if(data.inheritMotion)data.mask=masks.follows(data.mask,'clip');
      else fail('请先将独立运镜蒙版改为跟随画面或固定屏幕')
@@ -230,7 +231,7 @@ const LayerGroup=(()=>{
  function bindings(t){
   return t.layers.map(l=>supportsMask(l)?{asset:null,frame:0,mask:null}:null)
  }
- function bindMask(doc,l,value){
+ function bindMask(doc,l,value,asset){
   const m=l.data.mask;
   if(value===null){
    if(m?.kind==='image')fail('请为灰度蒙版重新绑定来源');
@@ -248,7 +249,7 @@ const LayerGroup=(()=>{
    if(value.kind!=='shape'||value.lane!=='v'&&!T.isOverlay(value.lane))fail('蒙版来源无效');
    const c=value.lane==='v'?doc.clips.find(c=>c.id===value.id):T.find(doc,value)?.source;
    if(!c?.mask||doc.hide[value.lane]||doc.lock[value.lane])fail('请先显示并解锁蒙版来源');
-   l.data.mask=structuredClone(c.mask)
+   l.data.mask=structuredClone(c.asset===asset?c.mask:masks.withoutTrack(c.mask))
   }
  }
  function bindMedia(doc,assets,part,l,binding,main){
@@ -288,7 +289,7 @@ const LayerGroup=(()=>{
    if(start<0||start+l.d>total)fail('第 '+(i+1)+' 层超出时间轴，请移动锚点');
    if(supportsMask(l)){
     exact(links[i],['asset','frame','mask']);
-    bindMask(doc,l,links[i].mask)
+    bindMask(doc,l,links[i].mask,links[i].asset??main.c.asset)
    }else if(links[i]!==null)fail('此层不需要素材');
    const added=T.manage(next,T.layout(next,true,assets.some(a=>a.kind)),'add',l.kind==='title'?'text':'video');
    if(added.error)fail(added.error);

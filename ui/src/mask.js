@@ -2,6 +2,7 @@
 // Position and size are percentages of the reference rectangle, centred at (0, 0).
 const MaskModel=(()=>{
  const G=typeof module!=='undefined'?require('./geometry.js'):Geometry;
+ const tracking=typeof module!=='undefined'?require('./mask-track.js'):MaskTrack;
  const limits={x:[-300,300],y:[-300,300],w:[1,400],h:[1,400],rot:[-180,180],feather:[0,200],expand:[-160,160]};
  const shapes=['rect','ellipse','image','polygon'];
  const fields=['x','y','w','h','rot','feather','expand','points','strokes','region'];
@@ -78,14 +79,16 @@ const MaskModel=(()=>{
      validShape(q.shape,m.kind)&&Object.keys(q.shape).every(k=>fields.includes(k))&&
      Object.keys(q).every(k=>k==='t'||k==='shape'))))return false;
   if(m.phase!==undefined&&(!m.frames||!Number.isInteger(m.phase)||Math.abs(m.phase)>36000))return false;
+  if(m.track!==undefined&&!tracking.valid(m.track))return false;
   return !!validShape(m,m.kind)&&Object.keys(m).every(k=>fields.includes(k)||
-   ['kind','maskId','follow','offset','invert','frames','phase'].includes(k))
+   ['kind','maskId','follow','offset','invert','frames','phase','track'].includes(k))
  }
  function check(doc,canMask,isVisual){
   const ids=references(doc);
   for(const c of [...doc.clips,...(doc.parts||[]),...(doc.flashes||[])]){
    if(c.mask===undefined)continue;
-   if(doc.schema!=='rift-ui/0.6-edit'&&(c.mask?.kind==='polygon'||['expand','strokes','region','frames','phase'].some(k=>c.mask?.[k]!==undefined)))return false;
+   if(doc.schema!=='rift-ui/0.6-edit'&&(c.mask?.kind==='polygon'||['expand','strokes','region','frames','phase','track'].some(k=>c.mask?.[k]!==undefined)))return false;
+   if(c.mask?.track&&c.markId!==undefined)return false;
    if(!canMask||!valid(c.mask,doc,ids)||c.lane&&!isVisual(c.lane))return false;
    if(c.markId!==undefined&&(c.mask.kind!=='image'||c.mask.maskId!==c.maskId))return false
   }
@@ -94,6 +97,11 @@ const MaskModel=(()=>{
  function follows(mask,follow){
   const m={...mask,follow};delete m.offset;
   return m
+ }
+ function withoutTrack(mask){
+  if(!mask?.track)return mask;
+  const out={...mask};delete out.track;
+  return out
  }
  function offset(c,frames,own=false){
   if(!c.mask||!c.mask.frames&&(own||!Number.isInteger(c.mask.follow)))return c;
@@ -135,6 +143,6 @@ const MaskModel=(()=>{
   const k=G.clamp(ratio,[1/Math.min(m.w,m.h),400/Math.max(m.w,m.h)]);
   return {...m,w:G.round(m.w*k),h:G.round(m.h*k)}
  }
- return {limits,create,shape,sample,key,staticAt,validRegion,valid,check,references,follows,offset,relink,basis,box,translate,resize}
+ return {limits,create,shape,sample,key,staticAt,validRegion,valid,check,references,follows,withoutTrack,offset,relink,basis,box,translate,resize}
 })();
 if(typeof module!=='undefined')module.exports=MaskModel;

@@ -818,6 +818,16 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 #dialog:has(#penAuto) { width:min(1000px,95vw,calc((90vh - 214px)*16/9 + 42px)) }
 .shape-keys { justify-content:space-between }
 .shape-keys select { min-width:85px; max-width:110px }
+.track-mask { margin:8px 0; padding:3px 9px 8px; border:1px solid var(--line); border-radius:7px; color:var(--mid); font-size:11px }
+.track-mask label { display:flex; gap:5px; align-items:center }
+.track-mask .shape-keys { gap:8px }
+.track-mask #maskTrack { color:var(--a); background:#1b3934 }
+.track-mask p { margin:3px 0 0 }
+#dialog:has(#trackView) { width:min(92vw,550px) }
+#trackView { width:100%; max-height:50vh; object-fit:contain; margin:15px 0 }
+#trackProgress { width:100%; accent-color:var(--a); height:6px }
+.track-result button { padding:0 12px; height:30px }
+.track-result .row { justify-content:flex-end; gap:12px }
 
 .fx-block { font-size:12px; padding-top:11px; padding-bottom:11px }
 .fx-block summary { cursor:pointer; font-weight:600; color:var(--font); line-height:22px }
@@ -1298,10 +1308,175 @@ if(typeof module!=='undefined')module.exports=Geometry;
 
 </script>
 <script>
+// Source-space tracking. A similarity matrix [a,b,x,y] maps reference
+// pixels to another native frame, independently of camera/keyframe edits.
+const MaskTrack=(()=>{
+ const G=typeof module!=='undefined'?require('./geometry.js'):Geometry;
+ const identity=[1,0,0,0];
+ const sq=x=>x*x;
+ function valid(track){
+  return !!track&&track.v===1&&Object.keys(track).every(k=>k==='v'||k==='samples')&&
+   Array.isArray(track.samples)&&track.samples.length>0&&track.samples.length<=36000&&
+   track.samples.every((a,i)=>Array.isArray(a)&&a.length===5&&a.every(Number.isFinite)&&
+    Number.isInteger(a[0])&&a[0]>=0&&a[0]<36000&&(!i||a[0]>track.samples[i-1][0])&&
+    Math.abs(a[1])<=12&&Math.abs(a[2])<=12&&a[3]>=.05&&a[3]<=12&&Math.abs(a[4])<=180)
+ }
+ function at(track,frame){
+  if(!track)return [frame,0,0,1,0];
+  const s=track.samples;
+  if(frame<=s[0][0])return s[0];
+  if(frame>=s.at(-1)[0])return s.at(-1);
+  let i=0,j=s.length-1;
+  while(j-i>1){
+   const k=(i+j)>>1;
+   if(s[k][0]<=frame)i=k;else j=k
+  }
+  const a=s[i],b=s[j],u=(frame-a[0])/(b[0]-a[0]);
+  const pose=a.map((v,k)=>v+u*(k===4?(b[k]-v+540)%360-180:b[k]-v));
+  if(pose[4]>180)pose[4]-=360;
+  if(pose[4]<-180)pose[4]+=360;
+  return pose
+ }
+ function apply(rect,[,dx,dy,k,deg]){
+  const sign=!!rect.flipX===!!rect.flipY?1:-1;
+  return {...rect,...G.point(rect,dx*rect.w,dy*rect.h),w:rect.w*k,h:rect.h*k,rot:rect.rot+deg*sign}
+ }
+ // Compose the match with any existing motion at the user's starting frame.
+ function encode(frame,[a,b,x,y],w,h,[,dx,dy,s,r]=[0,0,0,1,0]){
+  const u=(dx+.5)*w,v=(dy+.5)*h;
+  const round=v=>Math.round(v*1e6)/1e6;
+  return [frame,round((a*u-b*v+x)/w-.5),round((b*u+a*v+y)/h-.5),round(s*Math.hypot(a,b)),
+   round((r+Math.atan2(b,a)*180/Math.PI+540)%360-180)]
+ }
+ function select(src,alpha,w,h){
+  // Rank corner responses inside the actual mask. Reserve spatially distinct
+  // anchors so that a single textured arm does not dominate the estimate.
+  const luma=new Uint8Array(w*h),points=[];
+  for(let i=0;i<luma.length;i++)luma[i]=(54*src[4*i]+183*src[4*i+1]+19*src[4*i+2])>>8;
+  for(let y=5;y<h-5;y++)for(let x=5;x<w-5;x++){
+   const k=y*w+x;
+   if(alpha[k]<128)continue;
+   let xx=0,yy=0,xy=0;
+   for(let v=-1;v<=1;v++)for(let u=-1;u<=1;u++){
+    const j=k+v*w+u,X=luma[j+1]-luma[j-1],Y=luma[j+w]-luma[j-w];
+    xx+=X*X;yy+=Y*Y;xy+=X*Y
+   }
+   const score=(xx*yy-xy*xy)/(xx+yy+1);
+   if(score>120)points.push({x,y,score})
+  }
+  points.sort((p,q)=>q.score-p.score);
+  const out=[],dist=Math.max(5,Math.min(w,h)/32);
+  for(const p of points){
+   if(out.some(q=>sq(q.x-p.x)+sq(q.y-p.y)<sq(dist)))continue;
+   out.push(p);if(out.length>=56)break
+  }
+  return out
+ }
+ function consensus(matches,motion,positionOnly){
+  if(matches.length<3)return null;
+  let best=-1,good;
+  const target=Math.hypot(motion[0],motion[1]);
+  function vote(a,b,tx,ty){
+   const size=Math.hypot(a,b)/target;
+   if(size<.8||size>1.25||(motion[0]*a+motion[1]*b)/(size*target*target)<.93)return;
+   let total=0;
+   for(const {x,y,u,v} of matches){
+    const d=sq(a*x-b*y+tx-u)+sq(b*x+a*y+ty-v);
+    if(d<9)total+=1-d/12
+   }
+   if(total<=best)return;
+   best=total;good=[a,b,tx,ty]
+  }
+  for(let i=0;i<matches.length;i++){
+   const p=matches[i];
+   vote(motion[0],motion[1],p.u-motion[0]*p.x+motion[1]*p.y,p.v-motion[1]*p.x-motion[0]*p.y);
+   if(positionOnly)continue;
+   for(let j=0;j<i;j++){
+    const q=matches[j],x=p.x-q.x,y=p.y-q.y,u=p.u-q.u,v=p.v-q.v;
+    const d=x*x+y*y;if(d<100)continue;
+    const a=(u*x+v*y)/d,b=(v*x-u*y)/d;
+    vote(a,b,p.u-a*p.x+b*p.y,p.v-b*p.x-a*p.y)
+   }
+  }
+  const [a,b,tx,ty]=good;
+  const group=matches.filter(p=>sq(a*p.x-b*p.y+tx-p.u)+sq(b*p.x+a*p.y+ty-p.v)<9);
+  if(group.length<3||group.length<matches.length*.38)return null;
+  const mean=k=>group.reduce((v,p)=>v+p[k],0)/group.length;
+  const x=mean('x'),y=mean('y'),u=mean('u'),v=mean('v');
+  let A=0,B=0,D=0;
+  for(const p of group){
+   const i=p.x-x,j=p.y-y;
+   A+=i*(p.u-u)+j*(p.v-v);B+=i*(p.v-v)-j*(p.u-u);D+=i*i+j*j
+  }
+  const f=positionOnly||D<64?1:A/D,g=positionOnly||D<64?0:B/D;
+  return {matrix:[f,g,u-f*x+g*y,v-g*x-f*y],inliers:group.length}
+ }
+ function tracker(src,alpha,w,h,positionOnly=false){
+  if(!Number.isInteger(w)||!Number.isInteger(h)||w<16||h<16||w*h>1024*1024||src.length!==4*w*h||alpha.length!==w*h)
+   throw Error('跟踪画面无效');
+  const anchors=select(src,alpha,w,h);
+  if(anchors.length<3)throw Error('蒙版内可跟踪的细节不足，请扩大选区或换一帧');
+  let last=identity,dx=0,dy=0;
+  function step(next){
+   if(next.length!==src.length)throw Error('跟踪画面尺寸不一致');
+   const [a,b,tx,ty]=last,coarse=[],fine=[];
+   for(let j=-4;j<=4;j+=2)for(let i=-4;i<=4;i+=2){
+    const shift=[(j*w+i)*4,(Math.round(i*b+j*a)*w+Math.round(i*a-j*b))*4];
+    fine.push(shift);if(i%4===0||j%4===0)coarse.push(shift)
+   }
+   const margin=1+Math.ceil((Math.abs(a)+Math.abs(b))*4),matches=[];
+   for(const {x,y} of anchors){
+    const center=(y*w+x)*4,px=Math.round(a*x-b*y+tx+dx),py=Math.round(b*x+a*y+ty+dy);
+    let best=Infinity,bx=px,by=py;
+    function cost(X,Y,offsets){
+     if(X<margin||Y<margin||X>=w-margin||Y>=h-margin)return Infinity;
+     const c=(Y*w+X)*4;
+     let e=0;
+     for(let i=0;i<offsets.length;i++){
+      const l=center+offsets[i][0],r=c+offsets[i][1];
+      e+=Math.abs(src[l]-next[r])+Math.abs(src[l+1]-next[r+1])+Math.abs(src[l+2]-next[r+2])
+     }
+     return e/(3*offsets.length)
+    }
+    function search(X,Y,radius,stride,offsets){
+     for(let v=Y-radius;v<=Y+radius;v+=stride)for(let u=X-radius;u<=X+radius;u+=stride){
+      const e=cost(u,v,offsets)+.012*(sq(u-px)+sq(v-py));
+      if(e<best){best=e;bx=u;by=v}
+     }
+    }
+    search(px,py,24,3,coarse);
+    best=Infinity;search(bx,by,3,1,fine);
+    const error=cost(bx,by,fine);
+    if(!(error<28))continue;
+    const sub=(i,j)=>{
+     const l=cost(bx-i,by-j,fine),r=cost(bx+i,by+j,fine);
+     return Number.isFinite(l+r)?Math.max(-.5,Math.min(.5,(l-r)/(2*Math.max(.01,l+r-2*error)))):0
+    };
+    matches.push({x,y,u:bx+sub(1,0),v:by+sub(0,1)})
+   }
+   const fit=consensus(matches,last,positionOnly);
+   if(!fit||fit.inliers<anchors.length*.23)return null;
+   const [c,d,X,Y]=fit.matrix;
+   const scale=Math.hypot(c,d);
+   if(scale<.15||scale>6)return null;
+   dx=G.clamp(X-tx+(c-a)*w/2-(d-b)*h/2,[-18,18]);
+   dy=G.clamp(Y-ty+(d-b)*w/2+(c-a)*h/2,[-18,18]);
+   last=fit.matrix;
+   return {...fit,confidence:fit.inliers/anchors.length}
+  }
+  return {step,count:anchors.length}
+ }
+ return {valid,at,apply,encode,tracker}
+})();
+if(typeof module!=='undefined')module.exports=MaskTrack;
+
+</script>
+<script>
 // One instance per clip or flash. Reusable image IDs point to the read-only mask library.
 // Position and size are percentages of the reference rectangle, centred at (0, 0).
 const MaskModel=(()=>{
  const G=typeof module!=='undefined'?require('./geometry.js'):Geometry;
+ const tracking=typeof module!=='undefined'?require('./mask-track.js'):MaskTrack;
  const limits={x:[-300,300],y:[-300,300],w:[1,400],h:[1,400],rot:[-180,180],feather:[0,200],expand:[-160,160]};
  const shapes=['rect','ellipse','image','polygon'];
  const fields=['x','y','w','h','rot','feather','expand','points','strokes','region'];
@@ -1378,14 +1553,16 @@ const MaskModel=(()=>{
      validShape(q.shape,m.kind)&&Object.keys(q.shape).every(k=>fields.includes(k))&&
      Object.keys(q).every(k=>k==='t'||k==='shape'))))return false;
   if(m.phase!==undefined&&(!m.frames||!Number.isInteger(m.phase)||Math.abs(m.phase)>36000))return false;
+  if(m.track!==undefined&&!tracking.valid(m.track))return false;
   return !!validShape(m,m.kind)&&Object.keys(m).every(k=>fields.includes(k)||
-   ['kind','maskId','follow','offset','invert','frames','phase'].includes(k))
+   ['kind','maskId','follow','offset','invert','frames','phase','track'].includes(k))
  }
  function check(doc,canMask,isVisual){
   const ids=references(doc);
   for(const c of [...doc.clips,...(doc.parts||[]),...(doc.flashes||[])]){
    if(c.mask===undefined)continue;
-   if(doc.schema!=='rift-ui/0.6-edit'&&(c.mask?.kind==='polygon'||['expand','strokes','region','frames','phase'].some(k=>c.mask?.[k]!==undefined)))return false;
+   if(doc.schema!=='rift-ui/0.6-edit'&&(c.mask?.kind==='polygon'||['expand','strokes','region','frames','phase','track'].some(k=>c.mask?.[k]!==undefined)))return false;
+   if(c.mask?.track&&c.markId!==undefined)return false;
    if(!canMask||!valid(c.mask,doc,ids)||c.lane&&!isVisual(c.lane))return false;
    if(c.markId!==undefined&&(c.mask.kind!=='image'||c.mask.maskId!==c.maskId))return false
   }
@@ -1394,6 +1571,11 @@ const MaskModel=(()=>{
  function follows(mask,follow){
   const m={...mask,follow};delete m.offset;
   return m
+ }
+ function withoutTrack(mask){
+  if(!mask?.track)return mask;
+  const out={...mask};delete out.track;
+  return out
  }
  function offset(c,frames,own=false){
   if(!c.mask||!c.mask.frames&&(own||!Number.isInteger(c.mask.follow)))return c;
@@ -1435,7 +1617,7 @@ const MaskModel=(()=>{
   const k=G.clamp(ratio,[1/Math.min(m.w,m.h),400/Math.max(m.w,m.h)]);
   return {...m,w:G.round(m.w*k),h:G.round(m.h*k)}
  }
- return {limits,create,shape,sample,key,staticAt,validRegion,valid,check,references,follows,offset,relink,basis,box,translate,resize}
+ return {limits,create,shape,sample,key,staticAt,validRegion,valid,check,references,follows,withoutTrack,offset,relink,basis,box,translate,resize}
 })();
 if(typeof module!=='undefined')module.exports=MaskModel;
 
@@ -2401,6 +2583,8 @@ function validate(doc,assets){
   if(c.adjustment)return true;
   if(!Number.isInteger(c.asset)||c.asset<0||c.asset>=8+assets.length)return false;
   const source=assets[c.asset-8];
+  if(c.mask?.track&&(source?.kind!=='video'||!Array.isArray(c.mask.track.samples)||
+     !(c.mask.track.samples.at(-1)?.[0]<SourceTime.count(source))))return false;
   if(c.gain!==undefined&&(!modern||!Number.isInteger(c.gain)||c.gain<0||c.gain>200))return false;
   if(Tracks.isAudio(c.lane)?!source?.kind:source?.kind==='audio')return false;
   if(c.time!==undefined)return LayerModel.supports(doc,4)&&SourceTime.valid(c,source,Tracks.isOverlay(c.lane));
@@ -2804,7 +2988,7 @@ const LayerGroup=(()=>{
    !L.validPlacement(doc,{...data,lane,...(kind==='adjustment'?{adjustment:true}:{})}))fail('图层构图、文字、遮罩或特效不合法');
   if(mix(l)?.matte?.lane===role(i))fail('轨道不能遮罩自身');
   const m=data.mask;
-  if(m!==undefined&&(!m||Object.hasOwn(m,'maskId')||!masks.valid(m.kind==='image'?{...m,maskId:1}:m,{masks:[{id:1}]},new Set())))
+  if(m!==undefined&&(!m||Object.hasOwn(m,'maskId')||Object.hasOwn(m,'track')||!masks.valid(m.kind==='image'?{...m,maskId:1}:m,{masks:[{id:1}]},new Set())))
    fail('请使用独立的蒙版轮廓，不可携带工程引用')
  }
  // Only enumerated numeric, Boolean and colour fields can become controls.
@@ -2930,6 +3114,7 @@ const LayerGroup=(()=>{
    if(p.lane==='v'){data.pose??={};data.inheritMotion=true}
    if(data.mask){
     delete data.mask.maskId;
+    delete data.mask.track;
     if(typeof data.mask.follow==='number'){
      if(data.inheritMotion)data.mask=masks.follows(data.mask,'clip');
      else fail('请先将独立运镜蒙版改为跟随画面或固定屏幕')
@@ -2945,7 +3130,7 @@ const LayerGroup=(()=>{
  function bindings(t){
   return t.layers.map(l=>supportsMask(l)?{asset:null,frame:0,mask:null}:null)
  }
- function bindMask(doc,l,value){
+ function bindMask(doc,l,value,asset){
   const m=l.data.mask;
   if(value===null){
    if(m?.kind==='image')fail('请为灰度蒙版重新绑定来源');
@@ -2963,7 +3148,7 @@ const LayerGroup=(()=>{
    if(value.kind!=='shape'||value.lane!=='v'&&!T.isOverlay(value.lane))fail('蒙版来源无效');
    const c=value.lane==='v'?doc.clips.find(c=>c.id===value.id):T.find(doc,value)?.source;
    if(!c?.mask||doc.hide[value.lane]||doc.lock[value.lane])fail('请先显示并解锁蒙版来源');
-   l.data.mask=structuredClone(c.mask)
+   l.data.mask=structuredClone(c.asset===asset?c.mask:masks.withoutTrack(c.mask))
   }
  }
  function bindMedia(doc,assets,part,l,binding,main){
@@ -3003,7 +3188,7 @@ const LayerGroup=(()=>{
    if(start<0||start+l.d>total)fail('第 '+(i+1)+' 层超出时间轴，请移动锚点');
    if(supportsMask(l)){
     exact(links[i],['asset','frame','mask']);
-    bindMask(doc,l,links[i].mask)
+    bindMask(doc,l,links[i].mask,links[i].asset??main.c.asset)
    }else if(links[i]!==null)fail('此层不需要素材');
    const added=T.manage(next,T.layout(next,true,assets.some(a=>a.kind)),'add',l.kind==='title'?'text':'video');
    if(added.error)fail(added.error);
@@ -6092,7 +6277,10 @@ function maskBox(project,frame,assets,p,mask,override){
    movement=motionValues(override?.id===motion.id?override:motion,t)
   }
  }
- return MaskModel.box(mask,MaskModel.basis(mask,rect,base,movement))
+ let parent=MaskModel.basis(mask,rect,base,movement);
+ if(mask.track&&mask.follow==='clip'&&a.kind==='video')
+  parent=MaskTrack.apply(parent,MaskTrack.at(mask.track,TimeMap.frame(p.source,frame-p.start,a)));
+ return MaskModel.box(mask,parent)
 }
 function paintLayer(ctx,project,frame,assets,override,p,img,rect,plain=false){
  const effects=[];
@@ -6903,6 +7091,7 @@ const EditModel=(()=>{
   if(c.time&&!time.valid(c,a,false))return error('替换素材无法覆盖当前时间映射');
   if(!c.time&&a.frames&&a.frames<c.d)return error('素材短于目标片段，请先缩短片段');
   const updated={...c,asset};
+  if(asset!==c.asset&&c.mask?.track)updated.mask=layers.masks.withoutTrack(c.mask);
   if(a.frames){if(!c.time)updated.sourceIn=0}else delete updated.sourceIn;
   if(!a.audio)delete updated.gain;
   return finish({...doc,clips:doc.clips.map(clip=>clip===c?updated:clip)},{lane:'v',id})
@@ -8494,6 +8683,120 @@ const PenUI=(()=>{
 
 </script>
 <script>
+// Analyse source frames in a private reader. Do not mutate the project
+// or share decoder canvases with playback while the user reviews a track.
+const MaskTrackUI=(()=>{
+ let active=null;
+ const cancel=()=>{active=null};
+ function block(p,mask){
+  if(pool[p.source.asset].kind!=='video'||TimeMap.frozen(p.source))return '';
+  return '<div class="track-mask"><div class="row shape-keys">'+
+   '<button class="subbtn" id="maskTrack">自动跟踪</button>'+
+   '<select id="trackDirection" aria-label="跟踪范围"><option value="both">整段双向</option><option value="later">到片尾</option><option value="earlier">到片头</option></select></div>'+
+   '<div class="row shape-keys"><label><input id="trackPosition" type="checkbox"> 只跟位置</label>'+
+   (mask.track?'<button id="clearTrack" class="subbtn">清除跟踪</button>':'')+'</div><p>'+
+   (mask.follow!=='clip'?'使用「所在画面」启用主体跟踪。':mask.track?'已跟踪 '+mask.track.samples.length+' 个源帧 · 可加形状帧修正':'从当前帧追踪位置、大小与旋转。先选中主体再开始。')+'</p></div>'
+ }
+ function bind(p){
+  if(!$('maskTrack'))return;
+  click('maskTrack',()=>start(p,$('trackDirection').value,$('trackPosition').checked));
+  if($('clearTrack'))click('clearTrack',()=>MaskUI.commit(p,MaskModel.withoutTrack(p.matte)))
+ }
+ function target(mask,w,h,sample,assets,project){
+  const c=new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true});
+  c.translate(w/2,h/2);
+  const b=MaskModel.box(mask,MaskTrack.apply({x:0,y:0,w,h,rot:0},sample));
+  Composite.stencil(c,{...mask,feather:0,expand:0},b,assets,project);
+  return c
+ }
+ async function start(p,dir,positionOnly){
+  if(active||blocked(p.lane)||toolPanel.pending||!MaskUI.active())return;
+  if(doc.hide[p.lane])return tell('请先显示所选画面');
+  if(p.matte.follow!=='clip')return tell('请先将蒙版跟随设为「所在画面」');
+  const owner=doc,stamp=f,a=pool[p.source.asset],mask=p.matte,assets=pool;
+  const frame=i=>TimeMap.frame(p.source,i,a),local=f-p.start,origin=frame(local);
+  const unique=new Set();
+  for(let i=dir==='later'?local:0;i<=(dir==='earlier'?local:p.d-1);i++)unique.add(frame(i));
+  if(unique.size<2)return tell('所选范围内没有其他源帧');
+  const earlier=[...unique].filter(n=>n<origin).sort((a,b)=>b-a);
+  const later=[...unique].filter(n=>n>origin).sort((a,b)=>a-b);
+  const k=448/Math.max(a.width,a.height),w=Math.max(16,Math.round(a.width*k)),h=Math.max(16,Math.round(a.height*k));
+  const reader=createVideoReader(true),input=new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true});
+  const token=active={},live=()=>token===active&&owner===doc&&stamp===f&&!!$('trackProgress');
+  const base=MaskTrack.at(mask.track,origin),samples=new Map([[origin,[origin,...base.slice(1)]]]);
+  const stopped=[];
+  dialog('跟踪蒙版内的主体','<div class="track-result"><canvas id="trackView" width="'+w+'" height="'+h+'"></canvas>'+
+   '<progress id="trackProgress" max="'+unique.size+'" value="0"></progress>'+
+   '<p id="trackHint">正在分析源帧…</p><div class="row"><button id="trackCancel" class="subbtn">取消</button>'+
+   '<button class="accent" disabled id="trackApply">应用跟踪</button></div></div>');
+  click('trackCancel',closeDlg);
+  const view=$('trackView').getContext('2d');
+  async function read(n){
+   const image=await reader.read(a,n);
+   input.drawImage(image,0,0,w,h);return input.getImageData(0,0,w,h)
+  }
+  function show(src,sample){
+   view.putImageData(src,0,0);
+   const c=target(mask,w,h,sample,assets,owner);
+   c.resetTransform();c.globalCompositeOperation='source-in';c.fillStyle='#52ffcf';c.fillRect(0,0,w,h);
+   view.globalAlpha=.42;view.drawImage(c.canvas,0,0);view.globalAlpha=1;
+   $('trackProgress').value=samples.size;
+   set('trackHint','源帧 '+sample[0]+' · 已跟踪 '+samples.size+' / '+unique.size)
+  }
+  try{
+   const first=await read(origin);
+   if(!live())return;
+   show(first,base);
+   const rgba=target(mask,w,h,base,assets,owner).getImageData(0,0,w,h).data;
+   const alpha=new Uint8Array(w*h);
+   for(let i=0;i<alpha.length;i++)alpha[i]=rgba[4*i+3];
+   for(const indexes of [later,earlier]){
+    if(!indexes.length)continue;
+    const tracker=MaskTrack.tracker(first.data,alpha,w,h,positionOnly);
+    let shown=performance.now();
+    // Decode small reversed batches in ascending native order. The reader
+    // remains sequential inside the batch, including for reverse playback.
+    const size=indexes[0]<origin?12:1;
+    direction:for(let j=0;j<indexes.length;j+=size){
+     const chunk=indexes.slice(j,j+size),buffer=new Map();
+     for(const n of [...chunk].sort((a,b)=>a-b)){
+      buffer.set(n,await read(n));if(!live())return
+     }
+     for(const n of chunk){
+      const src=buffer.get(n),fit=tracker.step(src.data);
+      if(!fit){stopped.push(n);break direction}
+      const sample=MaskTrack.encode(n,fit.matrix,w,h,base);
+      if(!MaskTrack.valid({v:1,samples:[sample]})){stopped.push(n);break direction}
+      samples.set(n,sample);
+      if(performance.now()-shown>65||n===indexes.at(-1)){
+       show(src,sample);shown=performance.now();
+       await new Promise(resolve=>setTimeout(resolve,0));if(!live())return
+      }
+     }
+    }
+   }
+   if(!live())return;
+   if(samples.size<2)throw Error('目标丢失。请选择更清晰的主体或换一个起始帧');
+   const count=samples.size;
+   const from=earlier.at(-1)??origin,to=later.at(-1)??origin;
+   for(const sample of mask.track?.samples||[])if(sample[0]<from||sample[0]>to)samples.set(sample[0],sample);
+   const track={v:1,samples:[...samples.values()].sort((a,b)=>a[0]-b[0])};
+   const report=stopped.length?'源帧 '+stopped.join('、')+' 失去目标，已停。仅保留可靠区段，超出范围保持边界位置。':'跟踪完成。位置按源帧保存，原形状帧仍可调整。';
+   set('trackHint',report+' 本次 '+count+' / '+unique.size+' 帧。');
+   $('trackApply').disabled=false;
+   click('trackApply',()=>{
+    if(!live()||blocked(p.lane)||toolPanel.pending)return;
+    closeDlg();
+    if(MaskUI.commit(p,{...mask,track}))tell('已应用 '+count+' 帧跟踪，可一次撤销')
+   })
+  }catch(e){if(live())set('trackHint',e.message+'。未修改蒙版。')}
+  finally{try{await reader.close()}catch{}}
+ }
+ return {block,bind,cancel}
+})();
+
+</script>
+<script>
 // The mask editor owns only an ID. Each change resolves the current picture again.
 const MaskUI=(()=>{
  let target=null,inspectAlpha=false;
@@ -8625,6 +8928,7 @@ const MaskUI=(()=>{
     '<button id="separateSubject" class="subbtn" title="原层改用反选蒙版">主体与背景分层</button></div>')+
    '<label class="row follow-mask">'+ico('Link2')+'跟随<select id="maskFollow"><option value="clip">所在画面</option><option value="screen">固定在画布</option>'+options+'</select></label>'+
    '<div class="param"><label>位置 %</label><div class="kv">'+number('x','水平位置')+number('y','垂直位置')+'</div></div>'+
+   (edit.flash?'':MaskTrackUI.block(p,mask))+
    slider('w','宽度','%')+slider('h','高度','%')+slider('rot','旋转','°')+slider('expand','扩缩','px')+slider('feather','羽化','px')+
    '<div class="row pose-actions"><button id="maskInvert">反选</button><button id="maskCenter">居中</button><button id="maskReset">重置</button>'+
    (edit.flash?'':'<button id="maskRemove">移除</button>')+'</div>'+
@@ -8683,6 +8987,7 @@ const MaskUI=(()=>{
   }
   if(!mask)return;
   if(!edit.flash){
+   MaskTrackUI.bind(edit);
    click('shapeKey',()=>{
     const local=f-p.start,keyed=mask.frames?.some(k=>k.t===local+(mask.phase||0));
     commit(edit,MaskModel.key(mask,local,keyed))
@@ -8738,7 +9043,7 @@ const MaskUI=(()=>{
   dialog('复用蒙版','<p>复制其他图层的轮廓、笔触、形状帧与跟随设置。两层可以独立修改。</p>'+
    sources.map((q,i)=>entry('reuseMask'+i,'Blend',esc(LaneUI.label(q.lane||'v')+' · '+pool[q.asset].name+' · '+EditModel.item(doc,{lane:q.lane||'v',id:q.id}).start+' 帧'))).join(''));
   sources.forEach((q,i)=>click('reuseMask'+i,()=>{
-   closeDlg();if(!choose(p))return;commit({...p,matte:null},structuredClone(q.mask))
+   closeDlg();if(!choose(p))return;commit({...p,matte:null},structuredClone(q.asset===p.source.asset?q.mask:MaskModel.withoutTrack(q.mask)))
   }))
  }
  return {choose,block,bind,active,editing,update,commit,open,close,reset,remove,sync,solo}
@@ -9824,6 +10129,7 @@ function closeDlg(){
  closeMediaPreview();
  if(movieJob){movieJob.abort();return}
  if($('penView')){SubjectUI.stop();$('dialog').replaceChildren()}
+ if($('trackProgress')){MaskTrackUI.cancel();$('dialog').replaceChildren()}
  toggle('shade',false);
  main.inert=false;canvasUI.refresh()
 }

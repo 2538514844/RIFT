@@ -811,6 +811,16 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 #dialog:has(#penAuto) { width:min(1000px,95vw,calc((90vh - 214px)*16/9 + 42px)) }
 .shape-keys { justify-content:space-between }
 .shape-keys select { min-width:85px; max-width:110px }
+.track-mask { margin:8px 0; padding:3px 9px 8px; border:1px solid var(--line); border-radius:7px; color:var(--mid); font-size:11px }
+.track-mask label { display:flex; gap:5px; align-items:center }
+.track-mask .shape-keys { gap:8px }
+.track-mask #maskTrack { color:var(--a); background:#1b3934 }
+.track-mask p { margin:3px 0 0 }
+#dialog:has(#trackView) { width:min(92vw,550px) }
+#trackView { width:100%; max-height:50vh; object-fit:contain; margin:15px 0 }
+#trackProgress { width:100%; accent-color:var(--a); height:6px }
+.track-result button { padding:0 12px; height:30px }
+.track-result .row { justify-content:flex-end; gap:12px }
 
 .fx-block { font-size:12px; padding-top:11px; padding-bottom:11px }
 .fx-block summary { cursor:pointer; font-weight:600; color:var(--font); line-height:22px }

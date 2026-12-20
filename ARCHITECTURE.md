@@ -91,3 +91,7 @@ Composite.stencil 在羽化前完成笔触、扩缩、反选与素材有效范�
 ## 离线主体识别
 
 subject-ui 与 subject-worker 负责在用户点击后解压并运行随 HTML 分发的固定 U²-Netp 单线程模型。由可信构建脚本生成的 Worker 只接受像素与内置字节。CSP 限制 Worker 使用本机 blob，不放开 JS eval 或网络。关闭编辑窗释放 Worker，预测失效不提交工程。local-cut.suggest 接收像素和可选的概率图，框仅用于选定范围和采样背景，输出继续使用已有 region 行程编码。手工点、拖划、擦除与钢笔无需推理运行库。
+
+## 蒙版主体跟踪
+
+mask-track.js 仅处理像素数组、特征点和源空间相似变换。mask-track-ui.js 使用独立读取器按 TimeMap.frame 确定双向分析范围，原生帧重复时复用采样，逆序分批读取，跟踪预览与工程隔离。render.maskBox 先求构图和运镜，再由素材时间求跟踪变换，最后叠加手工蒙版几何。形状帧和笔触只保存一次。

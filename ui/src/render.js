@@ -50,7 +50,10 @@ function maskBox(project,frame,assets,p,mask,override){
    movement=motionValues(override?.id===motion.id?override:motion,t)
   }
  }
- return MaskModel.box(mask,MaskModel.basis(mask,rect,base,movement))
+ let parent=MaskModel.basis(mask,rect,base,movement);
+ if(mask.track&&mask.follow==='clip'&&a.kind==='video')
+  parent=MaskTrack.apply(parent,MaskTrack.at(mask.track,TimeMap.frame(p.source,frame-p.start,a)));
+ return MaskModel.box(mask,parent)
 }
 function paintLayer(ctx,project,frame,assets,override,p,img,rect,plain=false){
  const effects=[];
