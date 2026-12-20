@@ -10,6 +10,7 @@ import torch
 
 from box_prompt import box_views, choose_box
 from propagate import load_cutie, propagate, smooth_path
+from reframe import accepts, frame_box as inner_box, locate, measure, probe, reframe
 from source_frames import model_rgb8, native_crop
 
 
@@ -139,32 +140,51 @@ def load_reference(models, device):
     return load_cutie(Path(models) / 'cutie-base-mega.pth', cfg, device=device, size='base')
 
 
-def inner_box(mask, margin=.04):
-    """Reframe an imprecise drag, ignoring specks only for estimating bounds."""
-    _, ids, stats, _ = cv2.connectedComponentsWithStats(mask.view(np.uint8), 8)
-    sizes = stats[:, -1]
-    sizes[0] = 0
-    main = sizes[ids] >= max(5, .025 * sizes.max())
-    x, y, w, h = rect(main)
-    d = round(margin * max(w, h))
-    return [max(0, x-d), max(0, y-d), min(mask.shape[1], x+w+d), min(mask.shape[0], y+h+d)]
-
-
 @torch.inference_mode()
 def start_box(model, frame, box, models, device, large=True, progress=lambda s: None, split=False):
     from sam2.sam2_image_predictor import SAM2ImagePredictor
-    masks, info = [], []
-    def collect(net, prompt):
-        proposals, scores = box_views(SAM2ImagePredictor(net), frame, prompt)
-        masks.extend(proposals)
-        info.extend(scores)
+    other = None
+    def collect(prompt):
+        nonlocal other
+        masks, info = box_views(SAM2ImagePredictor(model), frame, prompt)
+        if large:
+            if other is None:
+                progress('正在核对原图与局部轮廓')
+                other = load_sam(models, device, large=True)
+            additional, scores = box_views(SAM2ImagePredictor(other), frame, prompt)
+            masks.extend(additional)
+            info.extend(scores)
+        try:
+            seed = choose_box(masks, info, prompt)
+        except ValueError:
+            seed = None
+        return seed, masks, info
+
     progress('正在分离选框内的主体')
-    collect(model, box)
-    if large:
-        progress('正在核对原图与局部轮廓')
-        other = load_sam(models, device, large=True)
-        collect(other, box)
-    seed = choose_box(masks, info, box)
+    seed, masks, info = collect(box)
+    evidence = measure(seed, masks, info, box)
+    def search():
+        progress('正在检查框内不同位置，寻找完整主体')
+        return locate(frame.shape[:2], box, probe(SAM2ImagePredictor(model), frame, box))
+    def click(point):
+        try:
+            return start_point(model, frame, point)
+        except ValueError:
+            return None
+    proposal = reframe(frame, box, seed, evidence, search, click)
+    verified = False
+    if proposal is not None:
+        reference, prompt = proposal
+        progress('正在确认框内主体的完整范围')
+        candidate, trials, metadata = collect(prompt)
+        proof = measure(candidate, trials, metadata, prompt)
+        if accepts(seed, evidence, reference, candidate, proof):
+            seed, masks, info, box = candidate, trials, metadata, prompt
+            verified = True
+        del trials, metadata, reference, candidate, proposal
+    if seed is None:
+        raise ValueError('未能在框内分离出主体，请换一帧或收紧选框')
+
     def finish(chosen):
         if not split:
             return chosen
@@ -174,21 +194,18 @@ def start_box(model, frame, box, models, device, large=True, progress=lambda s: 
     refined = inner_box(seed)
     x, y, r, b = refined
     if (min(r-x, b-y) < 8 or max(r-x, b-y) >= min(w, h)*.52 or
-            max(abs(a-c) for a, c in zip(box, refined)) < max(3, max(r-x, b-y)*.06)):
+            max(abs(a-c) for a, c in zip(box, refined)) < max(3, max(r-x, b-y)*(.02 if verified else .06))):
         return finish(seed)
     progress('正在按主体大小校准宽松选框')
-    masks.clear()
-    info.clear()
-    collect(model, refined)
-    if large:
-        collect(other, refined)
-    candidate = choose_box(masks, info, refined)
+    candidate, trials, metadata = collect(refined)
     # Never switch identity or throw away a large body part because a second
     # view preferred a nested object.
-    overlap = np.count_nonzero(seed & candidate)
-    if overlap >= .88 * seed.sum() and overlap >= .86 * candidate.sum():
-        return finish(candidate)
-    return (seed, None) if split else seed
+    if candidate is not None:
+        overlap = np.count_nonzero(seed & candidate)
+        if overlap >= .88*np.count_nonzero(seed) and overlap >= .86*np.count_nonzero(candidate):
+            masks, info = trials, metadata
+            return finish(candidate)
+    return finish(seed)
 
 
 @torch.inference_mode()
@@ -211,6 +228,29 @@ def start_point(model, frame, point):
     from proposals import generate
     masks, info = generate(SAM2ImagePredictor(model), frame, point)
     return masks[info['index']]
+
+
+@torch.inference_mode()
+def point_subject(model, frame, point, models, device, progress):
+    """Recover a missing limb around a clicked core without switching objects."""
+    seed = start_point(model, frame, point)
+    x, y, w, h = rect(seed)
+    if min(w, h) < 8 or max(w, h) >= .43*min(frame.shape[:2]):
+        return seed, None
+    prompt = inner_box(seed, .055, .72)
+    if min(prompt[2]-prompt[0], prompt[3]-prompt[1]) < 8:
+        return seed, None
+    try:
+        candidate, attachment = start_box(model, frame, prompt, models, device, progress=progress, split=True)
+    except ValueError:
+        return seed, None
+    overlap = np.count_nonzero(seed & candidate)
+    if (candidate[point[1], point[0]] and overlap >= .85*np.count_nonzero(seed)
+            and overlap >= .65*np.count_nonzero(candidate)):
+        if attachment is not None and attachment[0][point[1], point[0]]:
+            attachment = None
+        return candidate, attachment
+    return seed, None
 
 
 def directions(n, first, last):
@@ -310,16 +350,15 @@ def backcheck(models, source, layers, ranges, output, windows, side, tick):
 
 
 @torch.inference_mode()
-def challenge_object(model, image, roi, prob):
-    """Ask SAM about competing foreground objects around an occlusion."""
+def competition_view(model, image, roi, prob, scale, threshold):
+    """Query the area around a possible occluder, preserving exterior mass."""
     from sam2.sam2_image_predictor import SAM2ImagePredictor
-    from resolve import competitor_votes
     x, y, w, h = rect(prob > .5)
     span = max(w, h)
     if span < 20 or min(w, h) < 8:
         return None
     left, top, right, bottom = roi
-    tile, (l, t) = native_crop(image, (x+left+w//2, y+top+h//2), min(1280, span*4))
+    tile, (l, t) = native_crop(image, (x+left+w//2, y+top+h//2), min(1280, round(span*scale)))
     if tile.shape[0] < h or tile.shape[1] < w:
         return None
     predictor = SAM2ImagePredictor(model)
@@ -330,22 +369,46 @@ def challenge_object(model, image, roi, prob):
     sy, sx = max(0, top-t), max(0, left-l)
     dy, dx = max(0, t-top), max(0, l-left)
     height, width = min(tile.shape[0]-sy, prob.shape[0]-dy), min(tile.shape[1]-sx, prob.shape[1]-dx)
+    @torch.inference_mode()
     def proposals():
         for i in range(0, len(grid), 8):
             points = grid[i:i+8, None, :].astype(np.float32)
             masks, conf, _ = predictor.predict(point_coords=points, point_labels=np.ones((len(points), 1), np.int32),
                                                 multimask_output=True)
             for m, score in zip(masks.reshape(-1, *tile.shape[:2]), conf.ravel()):
-                if score > .54:
-                    # Count the exterior mass in the full tile as well.
+                if score > threshold:
                     yield m > 0, float(score)
-    expanded = np.zeros(tile.shape[:2], np.float32)
     a = np.s_[sy:sy+height, sx:sx+width]
     b = np.s_[dy:dy+height, dx:dx+width]
+    return proposals(), a, b, tile.shape[:2]
+
+
+def challenge_object(model, image, roi, prob):
+    """Ask SAM about competing foreground objects around an occlusion."""
+    from resolve import competitor_votes
+    view = competition_view(model, image, roi, prob, 4., .54)
+    if view is None:
+        return None
+    proposals, a, b, shape = view
+    expanded = np.zeros(shape, np.float32)
     expanded[a] = prob[b]
-    other = competitor_votes(proposals(), expanded)
+    other = competitor_votes(proposals, expanded)
     if other is None:
         return None
     exclude = np.zeros(prob.shape, bool)
     exclude[b] = other[a]
     return exclude
+
+
+def crossing_objects(model, image, roi, prob, scale):
+    view = competition_view(model, image, roi, prob, scale, .42)
+    if view is None:
+        return
+    proposals, a, b, _ = view
+    minimum = 1.35*np.count_nonzero(prob > .5)
+    for candidate, quality in proposals:
+        size = np.count_nonzero(candidate)
+        if size >= minimum:
+            mask = np.zeros(prob.shape, bool)
+            mask[b] = candidate[a]
+            yield mask, quality, size

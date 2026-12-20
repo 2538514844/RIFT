@@ -42,6 +42,25 @@ class AttachmentTest(unittest.TestCase):
         pool = np.stack([body, body, body & ~middle])
         self.assertIsNone(select(body, pool, middle, [(middle, middle.sum(), .9, i) for i in range(6)]))
 
+    def test_extend_a_partial_attachment_only_with_color_and_view_support(self):
+        half = self.part.copy()
+        half[136:] = False
+        image = np.zeros((*self.seed.shape, 3), np.uint8)
+        image[self.body] = [200, 190, 193]
+        image[self.part] = [60, 10, 10]
+        pool = np.stack([self.seed, self.seed, self.seed & ~half, self.body])
+        guesses = [(half, half.sum(), .9, i % 2) for i in range(4)]
+        more = [(self.part, self.part.sum(), .82, i % 3) for i in range(9)]
+        # A separate alternative covering the core can corroborate an item.
+        # The larger mask is only an approximate match to that alternative.
+        larger = self.seed.copy()
+        larger[144:160, 119:145] = False
+        pool[-1] = larger & ~self.part
+        self.assertTrue(np.array_equal(select(self.seed, pool, half, guesses+more[:6], image), half))
+        self.assertTrue(np.array_equal(select(self.seed, pool, half, guesses+more, image), self.part))
+        image[self.part & ~half] = image[self.body][0]
+        self.assertTrue(np.array_equal(select(self.seed, pool, half, guesses+more, image), half))
+
     def test_part_tracker_drift_protection_and_16_bit_colors(self):
         im = np.zeros((*self.seed.shape, 3), np.uint8)
         im[self.part] = [190, 80, 20]

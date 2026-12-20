@@ -26,8 +26,11 @@ def validate_request(req):
     w, h = req['w'], req['h']
     if not (16 <= w <= 8192 and 16 <= h <= 8192 and w*h <= 4096*2160):
         raise ValueError('仅支持不超过 4K 的原片')
+    # A CLI range can start well into a long recording. Limit the amount
+    # processed in a job, not the position or total duration of that file.
     if req['fps'] not in (30, 60) or not (
-            0 <= req['first'] <= req['origin'] <= req['last'] < req['nativeFrames'] <= req['fps'] * 600):
+            0 <= req['first'] <= req['origin'] <= req['last'] < req['nativeFrames']
+            and req['last'] - req['first'] < req['fps'] * 600):
         raise ValueError('请选择有效的 30 或 60 fps 原片区间')
     if 'box' in req:
         if not isinstance(req['box'], list):
@@ -49,7 +52,7 @@ def process(src, req, models, root, emit=dispatch):
     import torch
 
     from alpha_codec import pack_alpha, unpack_alpha
-    from inference import (NativeSequence, Maps, load_sam, load_reference, start_box, start_point,
+    from inference import (NativeSequence, Maps, load_sam, load_reference, start_box, point_subject,
                            sam_pass, context_pass, detail_windows, backcheck, challenge_object, track_attachment,
                            inspect_shape)
     from attachments import filter_prediction
@@ -90,7 +93,8 @@ def process(src, req, models, root, emit=dispatch):
                                      progress=lambda text: status(text, .04))
     else:
         status('正在从指定点寻找主体', .04)
-        seed = start_point(model, raw, req['point'])
+        seed, attachment = point_subject(model, raw, req['point'], models, device,
+                                         lambda text: status(text, .04))
     if seed.shape != shape or not seed.any():
         raise ValueError('没有找到可见主体，请换一帧指定')
     def encode(image, q, left=0, top=0):
@@ -176,6 +180,18 @@ def process(src, req, models, root, emit=dispatch):
         return filtered
     def challenge(frame, roi, q):
         return challenge_object(model, frame, roi, q)
+    crossings = []
+    def crossing(i, roi, q):
+        from inference import crossing_objects, rect
+        from occlusion import temporal_support, resolve_crossing
+        # A capped window must not be counted twice as independent support.
+        if round(2.4*max(rect(q > .5)[2:])) >= min(1280, max(shape)):
+            return q
+        support = temporal_support(source, layers, i, roi)
+        result = resolve_crossing(q, support, lambda scale: crossing_objects(model, source[i], roi, q, scale))
+        if result is not q:
+            crossings.append(req['first']+i)
+        return result
     stats = {'anchor': 1, 'lost': 0, 'review': 0, 'found': 0, 'auto': 0}
     total = len(manual)
     tick = stage('复查分歧部位并精修边缘' if review else '按原图精修边缘', .93, .999, source.count-1)
@@ -190,7 +206,8 @@ def process(src, req, models, root, emit=dispatch):
         inclusive = None
         if bounds[0] <= i <= bounds[1]:
             result = observation(source, layers, returned, checks, i, n, challenge, background,
-                                 separate if parts else None, review, rivals)
+                                 separate if parts else None, review, rivals,
+                                 crossing if windows is not None else None)
         if result is None:
             state, score, code = 'lost', 0, ''
         else:
@@ -214,7 +231,7 @@ def process(src, req, models, root, emit=dispatch):
     report = dict(seconds=round(time.perf_counter()-start, 3), device=label,
                   peakMiB=torch.cuda.max_memory_allocated()//2**20 if gpu else 0,
                   count=source.count, window=side, states=stats, corrections=0, separated=split_count,
-                  rivalChecks=len(rivals),
+                  rivalChecks=len(rivals), crossings=crossings,
                   cuts=[req['first']+i for i in sorted(cuts)], backchecks=len(ranges))
     if review:
         report.update(shapeProbes=review.probes, shapeChanges=review.changes)

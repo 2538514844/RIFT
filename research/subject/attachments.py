@@ -87,7 +87,7 @@ def proposals(predictor, frame, seed, region, points):
                     yield r[region].copy(), mass, float(quality), window
 
 
-def select(body, pool, part, guesses):
+def select(body, pool, part, guesses, image=None):
     """A retained part must explain an actual full-object alternative."""
     size = area(body)
     eligible = []
@@ -99,6 +99,7 @@ def select(body, pool, part, guesses):
         eligible.append((inside, quality, count/size, count/mass, window))
     best = None
     top = -1.
+    enclosing = []
     for mask, quality, ratio, coverage, _ in eligible:
         if quality < .61 or not .03 <= ratio <= .16 or coverage < .84:
             continue
@@ -108,7 +109,7 @@ def select(body, pool, part, guesses):
             continue
         # Explain both the missing pixels and the shape of the proposed object.
         match = max(area(mask & ~v)/max(area(mask), area(body & ~v)) for v in pool)
-        if match < .66:
+        if match < .50:
             continue
         similar = [(conf, window) for other, conf, _, _, window in eligible
                    if area(mask & other) >= .7*area(mask | other)]
@@ -120,8 +121,25 @@ def select(body, pool, part, guesses):
             continue
         score = (.43*match + .14*quality + .25*hit + .12*coverage
                  + .08*max(c for c, _ in similar) + .20*min(ratio/.09, 1.))
-        if score > top:
+        if (image is not None and quality > .72 and coverage > .89 and hit > .84
+                and len(similar) >= 8 and len({v for _, v in similar}) >= 3):
+            enclosing.append((quality, mask))
+        if match >= .66 and score > top:
             top, best = score, mask
+    if best is not None and enclosing:
+        # A partial proposal (e.g. just a blade) can match the disputed
+        # area perfectly. A larger object must also explain those pixels,
+        # and the extension must resemble the item more than the subject.
+        fg = histogram(image, best)
+        for quality, mask in sorted(enclosing, key=lambda a: -a[0]):
+            extra = mask & ~best
+            if (area(mask & best) < .88*area(best)
+                    or not .28*area(best) < area(extra) < .92*area(best)):
+                continue
+            bg = histogram(image, body & ~mask)
+            match = lookup(fg/(fg+bg+.001), image[extra])
+            if match.mean() > .70 and (match > .5).mean() > .76:
+                return mask
     return best
 
 
@@ -145,13 +163,13 @@ def find(predictor, frame, seed, masks, info):
     for attempt, (region, pool, part, points) in enumerate(candidates(seed, masks, info)):
         if attempt >= 2:
             break
-        found = select(seed[region], pool, part, proposals(predictor, frame, seed, region, points))
-        if found is None:
-            continue
-        body = seed[region] & ~found
         tile = frame[region]
         if tile.dtype == np.uint16:
             tile = np.rint(tile/257.).astype(np.uint8)
+        found = select(seed[region], pool, part, proposals(predictor, frame, seed, region, points), tile)
+        if found is None:
+            continue
+        body = seed[region] & ~found
         fg, bg = histogram(tile, found), histogram(tile, body)
         colors = fg/(fg+bg+.001)
         if lookup(colors, tile[found]).mean() < .74 or lookup(colors, tile[body]).mean() > .20:

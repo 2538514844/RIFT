@@ -76,6 +76,14 @@ class TrackingTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_request({**req, **patch})
 
+    def test_short_section_in_a_long_original(self):
+        req = dict(w=1920, h=1080, fps=60, nativeFrames=120057,
+                   first=35610, last=35849, origin=35718, box=[935, 385, 1180, 625])
+        self.assertEqual(validate_request(req), req)
+        validate_request({**req, 'last': req['first']+35999})
+        with self.assertRaises(ValueError):
+            validate_request({**req, 'last': req['first']+36000})
+
     def test_return_never_crosses_prompt_or_absence(self):
         ok = Check(200, 1, 1, 8, 1)
         risk = Check(120, .5, .4, 1, .6)

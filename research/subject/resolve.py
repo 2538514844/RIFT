@@ -296,7 +296,7 @@ def usable_range(cuts, n, length):
 
 
 def observation(source, layers, returned, checks, i, n, challenge=None, background=None, separate=None,
-                review=None, rivals=None):
+                review=None, rivals=None, crossing=None):
     """Resolve one frame. Missing means transparent, never hold the previous pose."""
     c = checks[i]
     if i != n and (not c.area or c.logit <= 0 and c.agree < .2):
@@ -330,6 +330,10 @@ def observation(source, layers, returned, checks, i, n, challenge=None, backgrou
             other = challenge(source[i], roi, q)
             if other is not None:
                 q = np.where(other, 0., q)
+        elif crossing and c.risk and c.agree < .80 and c.stable < .85:
+            before = q
+            q = crossing(i, roi, q)
+            checked = checked or q is not before
     if background is not None:
         q = background.correct(source[i], i, roi, q)
     im = source[i][y:b, x:r]
