@@ -24,7 +24,9 @@ const PrecisionBridge=(()=>{
     }else{
      try{
       if(!report)throw Error('分析器未能完成，请检查本机运行库');
-      resolve({track:draft.finish(),report})
+      const track=draft.finish();
+      const inclusive=draft.inclusive.size?draft.finish(true):null;
+      resolve({track,inclusive,report})
      }catch(e){reject(e)}
     }
    }
@@ -47,7 +49,7 @@ const PrecisionBridge=(()=>{
      }else if(m.type==='event'){
       const e=JSON.parse(m.data);
       if(e.error)throw Error(e.error);
-      if(e.sample)draft.add(e.sample);
+      if(e.sample)draft.add(e.sample,e.inclusive);
       if(e.report)report=e.report;
       notify(e)
      }else if(m.type==='exit')done()
@@ -72,7 +74,8 @@ const PrecisionBridge=(()=>{
   const start=performance.now(),{origin,first,last}=cfg;
   const scale=Math.min(1,768/Math.max(cfg.w,cfg.h),Math.sqrt(262144/(cfg.w*cfg.h)));
   const w=Math.max(16,Math.floor(cfg.w*scale)),h=Math.max(16,Math.floor(cfg.h*scale));
-  const reader=createVideoReader(false),session=SubjectUI.session();
+  const reader=createVideoReader(false);
+  let session=SubjectUI.session(),cpu=false;
   const close=()=>session.close();
   signal.addEventListener('abort',close,{once:true});
   const ctx=new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true});
@@ -94,12 +97,20 @@ const PrecisionBridge=(()=>{
    notify({message:'正在分离选框内的主体',progress:.01});
    const base=LocalCut.suggest(source,w,h,box);
    add([origin,'anchor',100,VM.pack(base.runs)]);
-   const infer=(pixels,anchor)=>session.run({kind:'video',w,h,pixels,anchor},['encodeNet','segmentNet','storeNet']);
+   const infer=(pixels,anchor)=>session.run({kind:'video',w,h,pixels,anchor,cpu},['encodeNet','segmentNet','storeNet']);
    let device='CPU';
    for(const direction of [1,-1]){
     const target=direction===1?last:first;
     if(target===origin)continue;
-    const init=await infer(source,base.runs);
+    let init;
+    try{init=await infer(source,base.runs)}
+    catch(e){
+     signal.throwIfAborted();
+     if(cpu||!/webgpu|OrtRun|backend|device|GPU|shader|超时/i.test(e.message))throw e;
+     notify({message:'显卡初始化失败，正在改用 CPU'});
+     close();session=SubjectUI.session();cpu=true;
+     init=await infer(source,base.runs)
+    }
     device=init.gpu?'WebGPU':'CPU';
     const batch=direction===1?1:12;
     for(let i=origin+direction;(target-i)*direction>=0;i+=direction*batch){

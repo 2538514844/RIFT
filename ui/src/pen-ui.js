@@ -28,7 +28,10 @@ const PenUI=(()=>{
   const guided=initial==='pick'||initial==='fore'&&prior?.region?.w*prior?.region?.h>262144||
    correcting&&['fore','auto','box'].includes(initial);
   const smart=guided||['auto','box','fore'].includes(initial);
-  const keep=prior&&(initial==='paint'||prior.kind==='polygon'&&(!smart||prior.region&&(initial==='fore'||guided)));
+  // A static native alpha can still be painted. A new small-model selection
+  // starts independently, since that model can only consume binary runs.
+  const keep=prior&&(!smart||prior.region?.alpha===undefined)&&
+   (initial==='paint'||prior.kind==='polygon'&&(!smart||prior.region&&(initial==='fore'||guided)));
   let mask=structuredClone(correcting?MaskModel.withoutTrack(pictureMask(p,frame,assets)):keep?prior:MaskModel.create('polygon'));
   if(correcting){delete mask.frames;delete mask.phase;mask.invert=false}
   // The held shape can reference the stored first/last key. Detach it from

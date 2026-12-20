@@ -18,6 +18,10 @@ RUNTIME = HERE/'runtime'
 CACHE = HERE/'.build'/'packages'
 SAM = '2b90b9f5ceec907a1c18123530e92e794ad901a4'
 CUTIE = 'ec5cdd4cf16f75c73ad785a2f96fb97dbad4125a'
+ARCHIVES = {
+    'sam2': 'fe93082a71a885a427894b1eab76341768781b6b58a298a0717e03862097d137',
+    'cutie': '02cf1f40793fd8f2ee6b955c9c1053914277c0ff35a9a1939a0ab42b1b4d9077'
+}
 SAM_URL = 'https://dl.fbaipublicfiles.com/segment_anything_2/092824/'
 MODELS = {
     'sam2.1_hiera_base_plus.pt': (SAM_URL+'sam2.1_hiera_base_plus.pt',
@@ -63,7 +67,7 @@ def fetch(name, url, offline, digest=None):
 
 
 def project(root, repo, commit, package, offline):
-    archive = fetch(package+'.zip', f'https://codeload.github.com/{repo}/zip/{commit}', offline)
+    archive = fetch(package+'.zip', f'https://codeload.github.com/{repo}/zip/{commit}', offline, ARCHIVES[package])
     prefix = repo.split('/')[-1]+'-'+commit+'/'
     with zipfile.ZipFile(archive) as z:
         if z.comment.decode('ascii') != commit:

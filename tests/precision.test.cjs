@@ -135,3 +135,34 @@ test('一框跟踪 · 原层蒙版和音量保留、独立图层与锁轨',()=>{
  assert.ok(P.layer(before,p,track,7,T.layout(before)).error);
  doc.lock.v=true;assert.ok(P.layer(doc,p,track,7,T.layout(doc)).error)
 });
+
+test('补框纠正 · 保留原来可信的手脚，隔离新一轮向背景漂移的预测',()=>{
+ const pixels=arr=>VM.packAlpha(Uint8Array.from(arr.map(x=>255*x)));
+ const a=[10,'auto',92,pixels([1,1,1,1,1,0,0,0,0,0])];
+ const t={v:3,w:5,h:2,samples:[a]};
+ const b=[10,'auto',98,pixels([0,0,0,0,1,1,1,1,1,1])];
+ assert.equal(P.agreement(t,a,b),.1);
+ assert.deepEqual(P.revise(t,b),[10,'review',65,a[3]]);
+ assert.equal(P.revise(t,[10,'lost',0,'']),a);
+ assert.equal(P.revise(t,[10,'review',50,b[3]]),a);
+ const manual=[10,'anchor',100,b[3]];
+ assert.equal(P.revise(t,manual),manual);
+ const same=[10,'auto',98,pixels([1,1,1,1,1,1,0,0,0,0])];
+ assert.equal(P.revise(t,same),same);
+ assert.equal(P.agreement(t,same,a),5/6);
+ assert.equal(P.agreement(t,a,same),5/6);
+ assert.equal(P.revise({ ...t,samples:[manual]},a),manual)
+});
+
+test('精细跟踪 · 可选独立物件、复核中心定位及空帧',()=>{
+ const cfg={w:5,h:2,first:7,last:8,origin:7};
+ const draft=P.draft(cfg);
+ const other=VM.packAlpha(Uint8Array.from([0,255,255,0,0,0,0,0,0,0]));
+ assert.throws(()=>draft.add(anchor,'x'));
+ draft.add(anchor,other);draft.add([8,'lost',0,'']);
+ assert.equal(VM.at(draft.finish(),7)[3],code);
+ assert.equal(VM.at(draft.finish(true),7)[3],other);
+ assert.deepEqual(P.focus(draft.finish(true),7),[.4,.25]);
+ assert.equal(P.focus(draft.finish(),8),null);
+ assert.deepEqual(P.focus({v:2,w:20,h:20,samples:[[0,'anchor',100,VM.pack([18,7])]]},0),[.5,.05])
+});

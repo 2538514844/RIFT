@@ -2,6 +2,16 @@
 
 自定义工具的制作、示例验收、离线检查命令与变更规则见 [工具开发规范](./TOOL-DEVELOPMENT.md)。
 
+## edit.18 编辑器内部的精细主体接口
+
+仅由编辑器调用。自定义工具仍沿用原有动作白名单，不能读取本机路径、选择模型或调用工作进程。本次没有增加自定义工具能力。
+
+- `Precision.range(clip,asset,origin,seconds,track)` 返回 `{w,h,fps,nativeFrames,first,last,origin}`，帧号为从 0 开始的绝对源帧，first 和 last 都包括在内。秒数 0 表示整个片段。手动隐藏和人工帧限定续算区间。再附加 `box:[x0,y0,x1,y1]`、`point:[x,y]` 或 `alpha` 中的一项，坐标用源像素，矩形右端和下端不包含在内。原始视频只读。
+- `PrecisionBridge.analyze(asset,config,old,notify,signal)` 异步返回 `{track,report,inclusive?}`。本机消息用任务 id 关联。begin 带文件引用或分块字节，more 请求下一块，running、event、exit 为反馈，error 或 cancel 终止本次任务。event 为单条 JSON，含进度、preview、sample 或 report。首帧预览不能代替完整结果。独立物件备选仅在复核阶段可用。失败、取消、缺帧和晚到消息不提交。
+- `Precision.draft(config,old)` 接收 `add(row,alternate?)`，完成后 `finish(withItems=false)` 校验覆盖范围和指定帧。新旧自动预测大幅冲突时保护原来稳定的结果，人工指定优先。确认后 `Precision.layer(doc,ref,track,origin,layout,replace=false)` 返回新 doc 和 item 或 error。默认新建跟随原片的静音层，replace 只用于已有 v3。
+- `VideoMatte` 的 `{v:3,w,h,samples:[[n,state,score,code],…]}` 按原生帧升序，最多 36000 帧。state 为 anchor、auto、review、lost、found 或 hidden。score 在 0～100，表示模型间一致程度，不等于真实精度。lost、hidden 的 code 为空。其他项为稀疏透明度的标准 Base64。静态区域为 `{w,h,alpha:code}`。用 `alphaInto(region,zeroedBuffer,stride,channel)` 写入已清零缓冲区。原片尺寸和数据量须通过 v3 校验。
+- 二进制流重复写入无符号 LEB128 的起点差和 `2*长度+类型`。差值相对上一段结束位置，以行优先像素计。类型 0 为实心 255，类型 1 后接逐像素 1～254。跳过的像素透明。RIFT06 由魔数和换行、4 字节小端头长度、UTF-8 JSON、按 `alphaV1` 中的 `[字节数,CRC32]` 顺序拼接的二进制附件及原媒体构成。头内用索引去重。工程透明度附件合计最多 96 MiB。普通工程仍使用 RIFT05。
+
 ## 0.6.4 工具隔离与版本兼容
 
 | 对象 | 当前格式 | 兼容约定 |

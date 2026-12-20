@@ -10,10 +10,12 @@ const PrecisionUI=(()=>{
   return '<button id="precisionOpen" title="在原画面上框住主体，松手自动向前后跟踪，生成独立透明层">'+
    ico('Scan')+'框选并跟踪<span>'+(local?'原片精细':'快速')+'</span></button>'
  }
+ const timing=c=>JSON.stringify([c.asset,c.sourceIn,c.d,c.time]);
  function valid(job){
   const p=EditModel.item(doc,job.ref);
-  return p?.source===job.ref.source&&p.start===job.ref.start&&p.d===job.ref.d&&
-   pool[p.source.asset]===job.asset&&!doc.hide[p.lane]&&!doc.lock[p.lane]
+  return p?.source===job.ref.source&&p.lane===job.ref.lane&&p.start===job.ref.start&&p.d===job.ref.d&&
+   timing(p.source)===job.timing&&pool[p.source.asset]===job.asset&&job.file===job.asset.file&&
+   (!job.old||p.source.mask?.track===job.old&&p.source.mask.follow==='clip')&&!doc.hide[p.lane]&&!doc.lock[p.lane]
  }
  function open(ref,replace=false,again=false){
   if(blocked(ref.lane)||toolPanel.pending)return;
@@ -27,18 +29,23 @@ const PrecisionUI=(()=>{
   if(replace&&(!local||old?.v!==3||ref.source.mask.follow!=='clip'))return tell('原片续算需使用本机版，跟随设为「所在画面」');
   const alpha=again?VM.at(old,origin)?.[3]:null;
   if(again&&!alpha)return tell('此帧透明，请先重新框选或涂抹纠正');
-  const job=current={ref,asset:a,old,origin,n:origin,seconds:0,progress:0,running:false,alpha,
+  const job=current={ref:{...ref},timing:timing(ref.source),asset:a,file:a.file,old,origin,n:origin,seconds:0,progress:0,running:false,alpha,
    limits:Precision.range(ref.source,a,origin),view:'tint',message:'',stage:'ready'};
   show(job)
  }
  function close(){
   const job=current,v=pane;
   pane=null;
+  if(v)clearTimeout(v.timer);
   if(v)v.pending.finally(()=>v.reader.close()).catch(()=>{});
   if(!job)return;
   if(job.minimized){dock(job);return}
   current=null;job.control?.abort();
   $('precisionDock')?.remove()
+ }
+ function reset(){
+  if(current)current.minimized=false;
+  close()
  }
  function dock(job){
   let btn=$('precisionDock');
@@ -79,14 +86,24 @@ const PrecisionUI=(()=>{
   rangePaint($('precisionSeek'));
   toggle('precisionBack',busy||ready);
   toggle('precisionGo',ready);
+  toggle('precisionPlay',ready&&job.track.samples.length>1);
+  toggle('precisionItems',ready&&!!job.options);
+  $('precisionInclude').checked=!!job.options&&job.track===job.options.inclusive;
   toggle('precisionRetry',ready);
   toggle('precisionAdd',ready&&local);
-  toggle('precisionReturn',!!job.prior&&!busy&&!ready);
+  toggle('precisionReturn',!!(ready?job.undo:job.prior)&&!busy);
+  set('precisionReturn',ready?'撤回补框':'返回结果');
   toggle('precisionIssues',ready&&job.groups.length>0);
   toggle('precisionMeter',busy);
   $('precisionMeter').value=job.progress;
   $('precisionView').classList.toggle('locked',busy||ready);
   set('precisionCancel',ready?'放弃':'取消')
+ }
+ function center(j,v){
+  const canvas=v.ctx.canvas,view=canvas.parentElement;
+  const [x,y]=(j.track&&Precision.focus(j.track,j.n))||[.5,.5];
+  view.scrollLeft=x*canvas.offsetWidth-view.clientWidth/2;
+  view.scrollTop=y*canvas.offsetHeight-view.clientHeight/2
  }
  function draw(j,v){
   if(!v||v!==pane||v.at!==j.n)return;
@@ -138,6 +155,7 @@ const PrecisionUI=(()=>{
    if(token!==v.token||pane!==v)return;
    v.raw.drawImage(src,0,0,v.w,v.h);v.at=n;v.ctx.canvas.dataset.frame=n;
    draw(j,v);
+   if(v.zoom>1&&j.track)center(j,v);
    if(j.alpha&&!j.running&&!j.track){
     const alpha=j.alpha;j.alpha=null;
     run(j,{alpha})
@@ -153,11 +171,12 @@ const PrecisionUI=(()=>{
   dialog(j.old?'原片轮廓 · 更新跟踪':local?'框选并跟踪 · 原片精细':'框选并跟踪 · 浏览器快速',
    '<div class="precision-tools row"><select id="precisionRange" aria-label="分析长度"><option value="0">整个片段</option>'+
    [2,4,10].map(s=>'<option value="'+s+'">附近 '+s+' 秒</option>').join('')+'</select>'+
-   '<span id="precisionSpan"></span><select id="precisionMode" aria-label="显示方式">'+
+   '<span id="precisionSpan"></span><label id="precisionItems" title="同时保留独立识别到的手持物，无需重新分析" hidden>'+
+   '<input type="checkbox" id="precisionInclude">包含手持物</label><select id="precisionMode" aria-label="显示方式">'+
    '<option value="tint">叠加轮廓</option><option value="cut">透明主体</option><option value="alpha">黑白检查</option><option value="image">原画面</option></select>'+
    '<button id="precisionZoom" title="放大后滚动查看细节">1×</button></div>'+
    '<div id="precisionView"><canvas id="precisionCanvas" aria-label="拖框选中主体"></canvas></div>'+
-   '<div class="precision-scrub row"><span id="precisionAt"></span><input id="precisionSeek" type="range" aria-label="源帧" step="1">'+
+   '<div class="precision-scrub row"><button id="precisionPlay" hidden>播放</button><span id="precisionAt"></span><input id="precisionSeek" type="range" aria-label="源帧" step="1">'+
    '<div id="precisionIssues" hidden><button id="precisionPrev">上一处</button><button id="precisionNext">下一处复核</button></div></div>'+
    '<progress id="precisionMeter" max="1" value="0" hidden></progress>'+
    '<p id="precisionStatus" role="status"></p>'+
@@ -178,7 +197,30 @@ const PrecisionUI=(()=>{
    slider.max=track?.samples.at(-1)[0]??j.limits.last
   }
   constrain(j.track||j.prior);
-  slider.oninput=()=>{if(!j.running)seek(j,+slider.value)};
+  function pause(){
+   clearTimeout(v.timer);v.playing=false;set('precisionPlay','播放')
+  }
+  function play(){
+   if(!v.playing||v!==pane||!j.track)return;
+   const at=performance.now();
+   seek(j,j.n>=+slider.max?+slider.min:j.n+1);
+   v.pending.then(()=>{
+    if(v!==pane||!v.playing)return;
+    if(j.stage==='error'||j.n>=+slider.max)return pause();
+    v.timer=setTimeout(play,Math.max(0,1000/j.asset.fps-(performance.now()-at)))
+   })
+  }
+  click('precisionPlay',()=>{
+   if(v.playing)return pause();
+   v.playing=true;set('precisionPlay','暂停');play()
+  });
+  slider.oninput=()=>{if(!j.running){pause();seek(j,+slider.value)}};
+  $('precisionInclude').onchange=e=>{
+   if(!j.options||!j.track)return;
+   j.track=e.target.checked?j.options.inclusive:j.options.base;
+   j.groups=Precision.checks(j.track);
+   update(j);draw(j,v)
+  };
   $('precisionRange').value=j.seconds;
   $('precisionRange').onchange=e=>{j.seconds=+e.target.value;update(j)};
   $('precisionMode').value=j.view;
@@ -186,14 +228,15 @@ const PrecisionUI=(()=>{
   click('precisionZoom',()=>{
    v.zoom=v.zoom===1?2:v.zoom===2?4:1;set('precisionZoom',v.zoom+'×');
    canvas.style.setProperty('--magnify',v.zoom);
-   canvas.parentElement.scrollLeft=(canvas.offsetWidth-canvas.parentElement.clientWidth)/2;
-   canvas.parentElement.scrollTop=(canvas.offsetHeight-canvas.parentElement.clientHeight)/2
+   center(j,v)
   });
   click('precisionCancel',closeDlg);
   click('precisionBack',()=>{j.minimized=true;closeDlg()});
   click('precisionGo',()=>commit(j));
   function retry(keep){
+   pause();
    const prior=keep?j.track:null;
+   if(!keep)j.undo=j.undoOptions=j.options=null;
    Object.assign(j,{track:null,prior,config:null,preview:null,progress:0,stage:'ready',origin:j.n,message:''});
    constrain(prior);
    update(j);draw(j,v)
@@ -201,11 +244,15 @@ const PrecisionUI=(()=>{
   click('precisionRetry',()=>retry(false));
   click('precisionAdd',()=>retry(true));
   click('precisionReturn',()=>{
-   j.track=j.prior;j.prior=null;j.stage='done';j.progress=1;
+   pause();
+   if(j.track){j.track=j.undo;j.undo=null;j.options=j.undoOptions;j.undoOptions=null}else j.track=j.prior;
+   j.prior=null;j.stage='done';j.progress=1;j.groups=Precision.checks(j.track);
    j.origin=j.track.samples.find(s=>s[1]==='anchor')[0];
+   constrain(j.track);
    j.message='已返回上次跟踪结果。';update(j);draw(j,v)
   });
   const jump=dir=>{
+   pause();
    const list=j.groups;
    if(!list.length)return;
    const group=dir>0?list.find(q=>q.start>j.n)||list[0]:list.findLast(q=>q.end<j.n)||list.at(-1);
@@ -254,8 +301,10 @@ const PrecisionUI=(()=>{
     if(!e.sample||e.message)update(j)
    },control.signal);
    if(!live())return;
-   const {report,track}=result;
-   j.track=track;j.prior=null;j.stage='done';j.groups=Precision.checks(track);j.progress=1;
+   const {report,track,inclusive}=result;
+   j.undoOptions=j.prior?j.options:null;
+   j.options=inclusive?{base:track,inclusive}:null;
+   j.undo=j.prior;j.track=track;j.prior=null;j.stage='done';j.groups=Precision.checks(track);j.progress=1;
    const count=track.samples.filter(s=>s[1]==='anchor').length;
    j.message=report.device+' · 本次 '+Math.ceil(report.seconds)+' 秒 · '+count+' 处指定 · '+
     (j.groups.length?j.groups.length+' 处建议复核，可跳转检查。':'跟踪完成。')+'未分析或丢失的帧透明。';
@@ -288,5 +337,5 @@ const PrecisionUI=(()=>{
    tell(j.old?'已更新跟踪，保留其他手工帧':'已创建独立主体层，可加描边、发光或用于文字遮挡')
   }
  }
- return {button,open,close}
+ return {button,open,close,reset}
 })();

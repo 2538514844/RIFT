@@ -200,3 +200,42 @@ node --test --test-concurrency=3 tests/*.e2e.cjs
 构建后离线运行 `node --test --test-concurrency=2 tests/subject.e2e.cjs tests/mask-track.e2e.cjs tests/interactive.e2e.cjs`。从标题面板和蒙版面板分别调用旧的一键识别，确认独立 Worker 能初始化、选择、提取并撤销。运行 `node --test tests/video-matte.test.cjs` 检查 v2 数据与手动边界，再运行全套单元和浏览器回归。
 
 在本地授权的 BedFight 录像 595 秒起截取 2 秒恒定 60 fps 素材，以 30 fps 工程的第 9 帧为起点，打开小目标，点人物、右键排除背景后双向分割。将 2、9、15、20、25、30、35、43、50 帧与事先手绘的可见人物轮廓逐帧对照。分别记录自动、纠正 25 和 35 帧、从 35 帧向后续算的交并比和误选。保存重开，对比 25 和 43 帧无损 RGB。另取 593.5 秒起的 2 秒，从第 8 帧选人，逐帧检查离场、剑尖误选和重返。记录实际耗时、设备和联网请求。原片、标注和工程只留本地。
+
+### edit.18 本机版与原片工程
+
+先按照 [本机准备](desktop/README.md) 核对运行库。在根目录设置上文的浏览器、Playwright 与 FFmpeg 环境。纯单元和 CLI 复测分别见下方和 [主体研究](research/subject/README.md)。按浏览器依次运行，测试会生成同名测试卡。
+
+```powershell
+node build.mjs
+node --test tests/*.test.cjs
+node tests/check-tool.cjs
+& ./desktop/runtime/python/python.exe -B -X utf8 desktop/prepare.py --check
+& ./desktop/runtime/python/python.exe -B -X utf8 -m unittest discover -s research/subject -p 'test_*.py'
+node tests/fixtures.cjs
+node --test --test-concurrency=1 tests/*.e2e.cjs
+node --test --test-concurrency=1 tests/precision-quick.cjs tests/video-matte-workflow.cjs tests/long-export.cjs
+```
+
+短卡在 `tests/precision-quick.cjs` 中生成。运行 Windows 测试宿主前为 `RIFT_HOST_TEST_MEDIA` 指定该卡或另一段本人有权使用的素材。这个测试版本读取原始字节，向编辑器发送真实导入、框选、取消、补框和保存指令，输出按任务分开。测试版不随正式程序启动。以下示例为短卡。
+
+```powershell
+& ./desktop/build.ps1 -Test
+$env:RIFT_HOST_TEST_MEDIA = (Resolve-Path node_modules/verify/cards/motion-subject.mp4).Path
+$env:RIFT_HOST_TEST_CONFIG = '{"d":7,"sourceIn":15,"frame":3,"cancel":true,"extra":{"n":38,"box":[130,9,253,208]}}'
+Start-Process -FilePath (Resolve-Path ./RIFT-HostCheck.exe) -WorkingDirectory (Get-Location).Path -WindowStyle Hidden -Wait
+$id = Get-Content desktop/.build/latest-test.txt
+Get-Content -Encoding utf8 "desktop/.build/host-$id.json"
+```
+
+核对 `pass=true`、`errors=[]`、源帧 30～43、`anchors=[36,38]`。短卡的补框仅分析 37～43 帧。测试宿主还会比较原层、历史、锁定和工程回读。仅在可分离物件的单提示样本添加 `checkItem`。启动正式版时使用 `& ./desktop/build.ps1`。
+
+PVP 原录像约 33 分钟，超过编辑器导入限制。用无重编码的 416 帧恒定 60 fps 封装片段，第 174～413 帧与原片对应 240 帧逐帧哈希全相同。把上述环境变量改为该片段的路径和 `{"d":120,"sourceIn":87,"frame":54,"box":[935,385,1180,625],"checkItem":true}`，单独复跑固定框时为 `{"d":120,"sourceIn":87,"frame":54,"box":[962,397,1154,608]}`。对照相对第 108 帧实际框坐标、45～74 帧透明与 75 帧重返。独立检查 36、44、99、112、128、140、152、154～159、165、173 帧的浮块、武器遮挡、误删肢体和残留。额外用 (840,340) 至 (1220,690) 的大框、(918,318) 至 (1177,690) 的偏框、(1020,422) 至 (1120,571) 的局部框检查稳定性。标注不交给分析进程。
+
+```powershell
+$env:RIFT_SUBJECT_PROJECT = (Resolve-Path "desktop/.build/test-$id.rift").Path
+node --test tests/precision-reopen.cjs
+```
+
+此项针对 PVP 工程。用浏览器离线重开 RIFT06，核验 8 位透明度、蒙版单帧纠正和隐藏、撤销、静音独立层、描边、发光、环绕文字、无损 MOV 与预览。可选设置 `RIFT_EFFECTS_PROJECT` 为仓库外另一工程路径。再分别使用不同的 `RIFT_BROWSER` 重跑。浏览器测试不能代替实际 GPU 传播。
+
+DAVIS 每段在第 0 帧框选一次，breakdance、parkour、blackswan、dog、dog-agility、bike-packing 的原图坐标依次为 (202,0,463,462)、(493,38,609,234)、(119,52,540,418)、(115,0,550,340)、(305,166,837,440)、(231,141,509,480)。三段 AnimeRun 原始 PNG 序列 sprite_080_0010_A、agent_indoor2_fighting、cami_07_01_A_part2 使用 (370,15,638,429)、(455,65,880,429)、(208,46,744,540)。保持分组，逐帧索引、人工提示、复查数与原帧分辨率单列。

@@ -50,7 +50,9 @@ def process(src, req, models, root, emit=dispatch):
 
     from alpha_codec import pack_alpha, unpack_alpha
     from inference import (NativeSequence, Maps, load_sam, load_reference, start_box, start_point,
-                           sam_pass, context_pass, detail_windows, backcheck, challenge_object)
+                           sam_pass, context_pass, detail_windows, backcheck, challenge_object, track_attachment,
+                           inspect_shape)
+    from attachments import filter_prediction
     from resolve import (survey, cut_points, usable_range, reverse_intervals, observation, trim_alpha)
     req = validate_request(req)
     start = time.perf_counter()
@@ -80,19 +82,26 @@ def process(src, req, models, root, emit=dispatch):
     model = load_sam(models, device)
     raw = source[n]
     manual = req.get('alpha')
+    attachment = None
     if manual:
         seed = unpack_alpha(manual, shape) >= 128
     elif 'box' in req:
-        seed = start_box(model, raw, req['box'], models, device, large=True,
-                         progress=lambda text: status(text, .04))
+        seed, attachment = start_box(model, raw, req['box'], models, device, large=True, split=True,
+                                     progress=lambda text: status(text, .04))
     else:
         status('正在从指定点寻找主体', .04)
         seed = start_point(model, raw, req['point'])
     if seed.shape != shape or not seed.any():
         raise ValueError('没有找到可见主体，请换一帧指定')
+    def encode(image, q, left=0, top=0):
+        l, t, alpha = trim_alpha(image, q)
+        return pack_alpha(alpha, (left+l, top+t), shape)
+    inclusive = None
     if not manual:
-        l, t, alpha = trim_alpha(raw, seed.astype(np.float32))
-        manual = pack_alpha(alpha, (l, t), shape)
+        manual = encode(raw, seed.astype(np.float32))
+        if attachment is not None:
+            inclusive = manual
+            manual = encode(raw, (seed & ~attachment[0]).astype(np.float32))
     emit(preview=[req['origin'], 'anchor', 100, manual], progress=.07, message='已选中主体，正在检查镜头边界')
     cuts = cut_points(source)
     bounds = usable_range(cuts, n, source.count)
@@ -106,6 +115,9 @@ def process(src, req, models, root, emit=dispatch):
     checks = {}
     ranges = []
     background = None
+    review = None
+    parts = []
+    rivals = {}
     if length > 1:
         cutie = load_reference(models, device)
         context_pass(cutie, source, n, seed, bounds, reference, stage('定位主体', .08, .17, length-1))
@@ -115,14 +127,30 @@ def process(src, req, models, root, emit=dispatch):
             detail = maps('detail')
             sam_pass(model, source, n, seed, bounds, detail, stage('跟踪原图局部', .50, .79, length-1), windows, side)
             layers.append(detail)
-        checks = survey(layers, n, stage('检查轮廓变化', .79, .80, length))
+        elif length >= 5:
+            from recheck import ShapeReview
+            review = ShapeReview(source, layers, lambda image, mask: inspect_shape(model, image, mask))
+        checks = survey(layers, n, stage('检查轮廓变化', .79, .80, length), review)
         if windows is not None:
             ranges = reverse_intervals(checks, n, src.fps)
             if ranges:
                 returned = [maps('return-'+str(i)) for i in range(len(layers))]
                 size = sum(abs(a-b) for a, b in ranges)*len(layers)
                 backcheck((model, cutie), source, layers, ranges, returned, windows, side,
-                          stage('回查遮挡与漂移', .80, .93, size))
+                          stage('回查遮挡与漂移', .80, .88, size))
+                from exclusion import inspect
+                rivals = inspect(cutie, source, layers, returned, checks, n, side, root,
+                                 lambda j: status(f'核对相邻物体 · 第 {j} 处', .88))
+            if attachment is not None:
+                # Only split if both windows include the complete attachment.
+                x, y, w, h = cv2.boundingRect(attachment[0].view(np.uint8))
+                small = max(192, round(.68*side/16)*16)
+                from source_frames import native_crop
+                tile, (l, t) = native_crop(raw, windows[n][:2], small)
+                if l <= x and t <= y and x+w <= l+tile.shape[1] and y+h <= t+tile.shape[0]:
+                    parts = [maps('part-wide'), maps('part-close')]
+                    track_attachment(cutie, source, n, attachment[0], bounds, parts, windows, side,
+                                     stage('核对手持物与主体', .88, .93, 2*(length-1)))
         del cutie
         if length >= 12 and windows is None:
             from background import Background
@@ -131,16 +159,26 @@ def process(src, req, models, root, emit=dispatch):
             if 'alpha' not in req:
                 # The draft can improve a model-generated anchor but must
                 # preserve a user's explicit paint or erase strokes verbatim.
-                result = observation(source, layers, [], checks, n, n, background=background)
+                result = observation(source, layers, [], checks, n, n, background=background, review=review)
                 if result is not None:
                     x, y, alpha, _, _ = result
                     manual = pack_alpha(alpha, (x, y), shape)
-    emit(sample=[req['origin'], 'anchor', 100, manual])
+    if inclusive and length > 1 and not parts:
+        manual, inclusive = inclusive, None
+    emit(sample=[req['origin'], 'anchor', 100, manual], **({'inclusive': inclusive} if inclusive else {}))
+    split_count = int(bool(inclusive))
+    def separate(image, i, roi, q):
+        nonlocal inclusive
+        a, b = [v.read(i, roi) for v in parts]
+        filtered = filter_prediction(image, attachment[1], q, a, b)
+        if filtered is not q:
+            inclusive = encode(image, q, roi[0], roi[1])
+        return filtered
     def challenge(frame, roi, q):
         return challenge_object(model, frame, roi, q)
     stats = {'anchor': 1, 'lost': 0, 'review': 0, 'found': 0, 'auto': 0}
     total = len(manual)
-    tick = stage('按原图精修边缘', .93, .999, source.count-1)
+    tick = stage('复查分歧部位并精修边缘' if review else '按原图精修边缘', .93, .999, source.count-1)
     # Stream in chronological order so lost -> found has the same meaning on
     # either side of the prompt. No interpolation over missing observations.
     lost = False
@@ -149,8 +187,10 @@ def process(src, req, models, root, emit=dispatch):
             lost = False
             continue
         result = None
+        inclusive = None
         if bounds[0] <= i <= bounds[1]:
-            result = observation(source, layers, returned, checks, i, n, challenge, background)
+            result = observation(source, layers, returned, checks, i, n, challenge, background,
+                                 separate if parts else None, review, rivals)
         if result is None:
             state, score, code = 'lost', 0, ''
         else:
@@ -165,12 +205,19 @@ def process(src, req, models, root, emit=dispatch):
         if total > 128*1024**2:
             raise ValueError('轮廓数据量过大，请缩短范围后重试')
         stats[state] += 1
-        emit(sample=[req['first']+i, state, int(score), code])
+        extra = {}
+        if code and inclusive and code != inclusive:
+            split_count += 1
+            extra['inclusive'] = inclusive
+        emit(sample=[req['first']+i, state, int(score), code], **extra)
         tick()
     report = dict(seconds=round(time.perf_counter()-start, 3), device=label,
                   peakMiB=torch.cuda.max_memory_allocated()//2**20 if gpu else 0,
-                  count=source.count, window=side, states=stats, corrections=0,
+                  count=source.count, window=side, states=stats, corrections=0, separated=split_count,
+                  rivalChecks=len(rivals),
                   cuts=[req['first']+i for i in sorted(cuts)], backchecks=len(ranges))
+    if review:
+        report.update(shapeProbes=review.probes, shapeChanges=review.changes)
     emit(report=report, message='原片跟踪完成', progress=1)
     return report
 

@@ -66,7 +66,9 @@ const VideoMatteUI=(()=>{
   if(edit&&!code)return tell('轮廓为空，请重新指定或使用「此帧隐藏」');
   const sample=edit?[n,'anchor',100,code]:[n,'hidden',0,''];
   if($('penView'))closeDlg();
-  if(MaskUI.choose(p)&&MaskUI.commit({...p,matte:base},{...base,track:VM.replace(track,[sample])}))
+  const next=VM.replace(track,[sample]);
+  const region=edit&&track.v===3?VM.region(next,n):base.region;
+  if(MaskUI.choose(p)&&MaskUI.commit({...p,matte:base},{...base,region,track:next}))
    tell(edit?'已锁定此帧轮廓。点「从此帧继续」更新邻帧':'已将此源帧设为透明')
  }
  function stage(p,dir,range){

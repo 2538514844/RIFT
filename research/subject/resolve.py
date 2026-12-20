@@ -43,7 +43,7 @@ class Check:
         return bool(self.area and (self.agree < .78 or self.stable < .72 or self.logit < 2 or self.change < .58))
 
 
-def survey(layers, n, tick=lambda: None):
+def survey(layers, n, tick=lambda: None, review=None):
     result = {}
     def inspect(i, prev):
         region = bounds(layers, i)
@@ -51,6 +51,8 @@ def survey(layers, n, tick=lambda: None):
         q = mix(probs)
         fg = q > .5
         area = int(np.count_nonzero(fg))
+        if review is not None:
+            review.record(i, region, fg)
         votes = [a > .5 for a in probs]
         agree = min(iou(a, b) for a, b in combinations(votes, 2))
         stable = np.count_nonzero(q > .83) / max(1, area)
@@ -177,6 +179,39 @@ def trim_alpha(image, q):
     return l, t, edge_alpha(image[sl], q[sl])
 
 
+def subtract(q, exclude):
+    """Trim thin residual islands directly touching a verified exclusion.
+
+    Never apply a global minimum component size. A separate fingertip,
+    a strap or a visible patch across an occluder can be a valid component.
+    """
+    inside = q > .5
+    removed = inside & exclude
+    if not removed.any():
+        return q
+    keep = inside & ~exclude
+    result = np.where(exclude, 0., q)
+    if not keep.any():
+        return result
+    _, ids, stats, _ = cv2.connectedComponentsWithStats(keep.view(np.uint8), 8)
+    limit = min(112, max(5, .0035*np.count_nonzero(keep)))
+    small = np.flatnonzero(stats[1:, 4] <= limit)+1
+    if not len(small):
+        return result
+    near = cv2.dilate(removed.view(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    band = cv2.dilate(removed.view(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    for j in small:
+        x, y, w, h, count = stats[j]
+        sl = np.s_[y:y+h, x:x+w]
+        part = ids[sl] == j
+        if not (part & near[sl]).any() or np.count_nonzero(part & band[sl]) < count*.95:
+            continue
+        if count <= 5 or cv2.erode(part.view(np.uint8), np.ones((3, 3), np.uint8),
+                                   borderType=cv2.BORDER_CONSTANT, borderValue=0).max() == 0:
+            result[sl][part] = 0.
+    return result
+
+
 def cut_points(source):
     """Flag sustained hard cuts. A flash returning to the same image is exempt."""
     history = []
@@ -260,13 +295,14 @@ def usable_range(cuts, n, length):
     return first, last
 
 
-def observation(source, layers, returned, checks, i, n, challenge=None, background=None):
+def observation(source, layers, returned, checks, i, n, challenge=None, background=None, separate=None,
+                review=None, rivals=None):
     """Resolve one frame. Missing means transparent, never hold the previous pose."""
     c = checks[i]
     if i != n and (not c.area or c.logit <= 0 and c.agree < .2):
         return None
     rev = returned if returned and all(i in v.info for v in returned) else []
-    roi = bounds(layers+rev, i)
+    roi = bounds(layers+rev, i, 26 if review else 12)
     x, y, r, b = roi
     forward = [layer.read(i, roi) for layer in layers]
     back = [layer.read(i, roi) for layer in rev]
@@ -274,12 +310,22 @@ def observation(source, layers, returned, checks, i, n, challenge=None, backgrou
     mask = q > .5
     if not mask.any():
         return None
+    checked = False
+    if review is not None:
+        before = q
+        q = review.correct(i, roi, q, forward, c)
+        checked = q is not before
     if i != n:
         # The local window has no view of the rest of the scene. Require
         # independent full-image evidence before declaring a reappearance.
         context = np.maximum(forward[0], forward[1])
         if np.count_nonzero(mask & (context > .4)) < max(4, .18*mask.sum()):
             return None
+        if rivals and i in rivals and len(back) == 3:
+            from exclusion import refine
+            before = q
+            q = refine(q, forward, back, *[v.read(i, roi) for v in rivals[i]])
+            checked = checked or q is not before
         if challenge and c.risk and (c.change < .74 or c.stable < .54) and c.agree < .85:
             other = challenge(source[i], roi, q)
             if other is not None:
@@ -287,11 +333,13 @@ def observation(source, layers, returned, checks, i, n, challenge=None, backgrou
     if background is not None:
         q = background.correct(source[i], i, roi, q)
     im = source[i][y:b, x:r]
+    if separate is not None:
+        q = separate(im, i, roi, q)
     l, t, alpha = trim_alpha(im, q)
     if not alpha.size:
         return None
     score = round(100 * min(1., .48*c.agree+.36*c.stable+.16*np.clip(c.logit/6, 0, 1)))
-    status = 'review' if c.risk else 'auto'
+    status = 'review' if c.risk or checked else 'auto'
     if i == n:
         score, status = 100, 'anchor'
     return x+l, y+t, alpha, status, score

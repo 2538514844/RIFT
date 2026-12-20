@@ -20,7 +20,7 @@
  };
  window.testStart=async raw=>{
   const started=Date.now();
-  let report;
+  let report,dragged,previewSeconds;
   try{
    const cfg=JSON.parse(raw);
    const asset=new File(parts.splice(0),'Subject.mp4',{type:'video/mp4'});
@@ -38,6 +38,7 @@
     const m=e.data;
     if(m.type==='event'){
      const event=JSON.parse(m.data);
+     if(event.preview){previewSeconds=(Date.now()-dragged)/1000;qa('previewSeconds',previewSeconds)}
      if(event.report)report=event.report;
      if(event.error)errors.push(event.error);
      if(event.message&&events.at(-1)!==event.message){
@@ -46,15 +47,20 @@
      }
     }else if(m.type!=='more')qa('bridge',m.type)
    });
-   async function draw(){
-    $('precisionOpen').click();
-    await wait(()=>$('precisionCanvas')?.dataset.frame===String(target));
+   async function draw(extra){
+    if(extra){
+     $('precisionSeek').value=extra.n;
+     $('precisionSeek').oninput();
+     $('precisionAdd').click()
+    }else $('precisionOpen').click();
+    await wait(()=>$('precisionCanvas')?.dataset.frame===String(extra?.n??target));
     const canvas=$('precisionCanvas'),r=canvas.getBoundingClientRect();
-    const [x,y,u,v]=cfg.box||[.34*a.width,.04*a.height,.66*a.width,.97*a.height];
+    const [x,y,u,v]=extra?.box||cfg.box||[.34*a.width,.04*a.height,.66*a.width,.97*a.height];
     // Synthetic events do not own an OS pointer capture.
     canvas.setPointerCapture=()=>{};
     const pt=(type,x,y)=>canvas.dispatchEvent(new PointerEvent(type,{pointerId:1,button:0,
      clientX:r.x+r.width*x/a.width,clientY:r.y+r.height*y/a.height,cancelable:true}));
+    dragged=Date.now();
     pt('pointerdown',x,y);pt('pointermove',u,v);pt('pointerup',u,v);
     check(!$('precisionMeter').hidden,'未启动跟踪 · '+$('precisionStatus').innerText)
    }
@@ -70,6 +76,24 @@
    await wait(()=>$('precisionDock')&&!$('precisionDock').textContent.includes('%'),1500000);
    $('precisionDock').click();
    check(!$('precisionGo').hidden,$('precisionStatus').textContent);
+   if(cfg.extra){
+    await draw(cfg.extra);
+    await wait(()=>!$('precisionGo').hidden||$('precisionStatus').classList.contains('warn'),1500000);
+    check(!$('precisionReturn').hidden&&$('precisionReturn').innerText==='撤回补框',$('precisionStatus').textContent);
+    check($('precisionStatus').innerText.includes('2 处指定'),'额外指定未保留');
+    qa('correction',$('precisionStatus').innerText)
+   }
+   if(cfg.checkItem||report?.separated){
+    await wait(()=>$('precisionCanvas').dataset.frame===String(target));
+    check(!$('precisionItems').hidden,'未提供完整轮廓');
+    const signature=()=>$('precisionCanvas').toDataURL();
+    const before=signature();
+    $('precisionInclude').click();
+    check(signature()!==before,'切换手持物未生效');
+    $('precisionInclude').click();
+    check(signature()===before,'切回人物轮廓不一致');
+    qa('toggle',report.separated)
+   }
    check(JSON.stringify(doc)===original,'草稿影响工程');
    const lock=doc.lock;doc.lock={...lock,v:true};$('precisionGo').click();doc.lock=lock;
    check($('precisionView')&&JSON.stringify(doc)===original,'锁轨检查失败');
@@ -91,7 +115,8 @@
    const anchors=track.samples.filter(s=>s[1]==='anchor').map(s=>s[0]);
    const states=track.samples.map(s=>s[1]);
    qa('reopen',blob.size);
-   window.testResult={pass:!errors.length,report,errors,anchors,states,frames:track.samples.length,
+   check(previewSeconds>0,'未收到首帧轮廓');
+   window.testResult={pass:!errors.length,report,errors,anchors,states,previewSeconds,frames:track.samples.length,
     first:track.samples[0][0],last:track.samples.at(-1)[0],bytes:blob.size,elapsed:(Date.now()-started)/1000}
   }catch(e){
    window.testResult={pass:false,errors,message:e.message,stack:e.stack,report,events:events.slice(-5)}

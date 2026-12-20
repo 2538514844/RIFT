@@ -1,6 +1,22 @@
-# 单击选整人和局部精修 · 第一批实验
+# 主体分析与复测
 
-**结论**　单击手臂时三款模型的最高分结果都只有一小块。多尺度和自动补点能在这个例子中找回整个人。遮挡时连最好的候选也可能没有选全，单靠修边无法解决。当前为离线研究程序，尚未接入 RIFT 的预览、跟踪或导出。
+edit.18 的桌面入口见 [desktop/README.md](../../desktop/README.md)。`engine.py` 是编辑器实际调用的分析器，`track_cli.py` 复用同一过程，允许从原视频或公开数据集原始序列复测。`score_alpha.py` 只接受已完成的预测，另读标注。模型和个人素材均不入库。
+
+在根目录用已准备的嵌入解释器运行以下 PowerShell 命令。示例用环境变量指向本机数据。新结果需要一个尚不存在的目录。提示帧按选段起点为 0，框为原生像素左闭右开。不给 `--count` 会处理源序列余下全部帧。
+
+```powershell
+$python = './desktop/runtime/python/python.exe'
+& $python -B -X utf8 research/subject/track_cli.py $env:RIFT_ORIGINAL node_modules/verify/wide-run --first 35610 --count 240 --origin 108 --box 935 385 1180 625
+& $python -B -X utf8 research/subject/score_alpha.py node_modules/verify/wide-run $env:RIFT_REFERENCE --csv node_modules/verify/wide-scores.csv
+& $python -B -X utf8 research/subject/track_cli.py $env:DAVIS_DOG node_modules/verify/dog-run --images .jpg --box 115 0 550 340
+& $python -B -X utf8 research/subject/score_alpha.py node_modules/verify/dog-run $env:DAVIS_DOG --label 1
+```
+
+切换首帧提示只需将 `--box` 和四坐标换成 `--point X Y`。视频直接读取原文件。DAVIS 的 JPG 是数据集发布的原始帧，可与同文件夹 PNG 标注分开读取。动画原序列默认读 PNG，请将参考放在另一目录。二值参考按相对帧号命名，如 `0094.png`。调色板图使用 `--label` 指定目标索引。缺帧、重复或没有报告会拒绝评分。输出 `mean` 依次为平均 IoU、精确率、召回率，`held` 排除提示帧。两个选区均为空记一，仅一边为空记零。参考网格不同会按面积缩放原片透明度，再以大于 0.5 为前景。真实边缘质量需另看原图。
+
+## 第一批单击选整人和局部精修实验
+
+**当时结论**　单击手臂时三款模型的最高分结果都只有一小块。多尺度和自动补点能在这个例子中找回整个人。遮挡时连最好的候选也可能没有选全，单靠修边无法解决。下方保留首轮离线研究对照。
 
 ## 用户给的论文能解决哪一步
 

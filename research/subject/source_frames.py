@@ -16,14 +16,18 @@ class Source:
     screenshot from the interactive viewer.
     """
 
-    def __init__(self, path, *, rate=None, cache_bytes=96 << 20):
+    def __init__(self, path, *, rate=None, cache_bytes=96 << 20, image_ext='.png'):
         self.path = Path(path).resolve()
         self.cap = None
         self.cache = OrderedDict()
         self._position = 0
         self.files = None
         if self.path.is_dir():
-            self.files = sorted(f for f in self.path.iterdir() if f.suffix.lower() == '.png')
+            # Some benchmarks ship original JPEGs alongside PNG labels. Only
+            # read the extension explicitly requested for that dataset.
+            if image_ext not in ('.png', '.jpg'):
+                raise ValueError('序列只支持 PNG 或数据集原始 JPG')
+            self.files = sorted(f for f in self.path.iterdir() if f.suffix.lower() == image_ext)
             self.fps = float(rate or 30)
             self.count = len(self.files)
         else:

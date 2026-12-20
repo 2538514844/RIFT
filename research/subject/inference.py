@@ -151,7 +151,7 @@ def inner_box(mask, margin=.04):
 
 
 @torch.inference_mode()
-def start_box(model, frame, box, models, device, large=True, progress=lambda s: None):
+def start_box(model, frame, box, models, device, large=True, progress=lambda s: None, split=False):
     from sam2.sam2_image_predictor import SAM2ImagePredictor
     masks, info = [], []
     def collect(net, prompt):
@@ -165,15 +165,20 @@ def start_box(model, frame, box, models, device, large=True, progress=lambda s: 
         other = load_sam(models, device, large=True)
         collect(other, box)
     seed = choose_box(masks, info, box)
-    masks.clear()
-    info.clear()
+    def finish(chosen):
+        if not split:
+            return chosen
+        from attachments import find
+        return chosen, find(SAM2ImagePredictor(model), frame, chosen, masks, info)
     h, w = seed.shape
     refined = inner_box(seed)
     x, y, r, b = refined
     if (min(r-x, b-y) < 8 or max(r-x, b-y) >= min(w, h)*.52 or
             max(abs(a-c) for a, c in zip(box, refined)) < max(3, max(r-x, b-y)*.06)):
-        return seed
+        return finish(seed)
     progress('正在按主体大小校准宽松选框')
+    masks.clear()
+    info.clear()
     collect(model, refined)
     if large:
         collect(other, refined)
@@ -182,8 +187,22 @@ def start_box(model, frame, box, models, device, large=True, progress=lambda s: 
     # view preferred a nested object.
     overlap = np.count_nonzero(seed & candidate)
     if overlap >= .88 * seed.sum() and overlap >= .86 * candidate.sum():
-        return candidate
-    return seed
+        return finish(candidate)
+    return (seed, None) if split else seed
+
+
+@torch.inference_mode()
+def inspect_shape(model, frame, seed):
+    """Re-estimate an uncertain silhouette from the current image alone."""
+    from sam2.sam2_image_predictor import SAM2ImagePredictor
+    box = inner_box(seed, .05)
+    if min(box[2]-box[0], box[3]-box[1]) < 8:
+        return None
+    masks, info = box_views(SAM2ImagePredictor(model), frame, box)
+    try:
+        return choose_box(masks, info, box)
+    except ValueError:
+        return None
 
 
 @torch.inference_mode()
@@ -237,6 +256,16 @@ def context_pass(model, source, n, seed, bounds, dest, tick):
             if i != n:
                 dest.add(i, x, y, p)
                 tick(i)
+
+
+def track_attachment(model, source, n, item, limits, dest, windows, side, tick):
+    """Keep the original whole-object memories separate from both part passes."""
+    for maps, edge in zip(dest, (side, max(192, round(.68*side/16)*16)), strict=True):
+        for ids in directions(n, *limits):
+            for i, x, y, p in propagate(model, source, ids, item, windows=windows, side=edge):
+                if i != n:
+                    maps.add(i, x, y, p)
+                    tick(i)
 
 
 def detail_windows(full, reference, w, h, seed):
