@@ -208,7 +208,10 @@ node --test --test-concurrency=3 tests/*.e2e.cjs
 ```powershell
 node build.mjs
 node --test tests/*.test.cjs
-node tests/check-tool.cjs
+foreach ($sample in Get-ChildItem examples -Filter *.rift-tool.json) {
+  node tests/check-tool.cjs $sample.FullName
+  if ([bool]$LASTEXITCODE -ne ($sample.Name -eq 'invalid.rift-tool.json')) { throw $sample.Name }
+}
 & ./desktop/runtime/python/python.exe -B -X utf8 desktop/prepare.py --check
 & ./desktop/runtime/python/python.exe -B -X utf8 -m unittest discover -s research/subject -p 'test_*.py'
 node tests/fixtures.cjs
@@ -284,3 +287,59 @@ DAVIS 每段在第 0 帧框选一次，breakdance、parkour、blackswan、dog、
 3. 精修验收对同一次识别保存初始蒙版、独立附属物及精修结果，按原尺寸比较区域、边缘与时间稳定性；单列空帧、已确认帧、切镜和故障回退。检查硬边、孔洞、长线、毛发、半透明与前景颜色。除人工检查，还需有可复现的确定性测试，禁止从目标文件名、具体颜色、标注或分数决定特定样本处理。
 4. 实际操作切换附属物和局部画笔，检查强度和背景改变不重复推理，传播不越界。放大看透明、黑、白、自定底和原图。验证取消、撤销、重做、重置、原层不变、锁、重开和旧工程。用强描边、发光、替换背景连续播放并实际导出，检查预览与无损帧。原片和实验图保存在本机仓库外或忽略目录。
 5. 把第 99 帧附近的同一个方块作为两种归属对照。原片中与人分离的方块应被排除；复制同一块外观到手部并跟随手移动时应被保留。分别报告两条序列的方块覆盖、身体变化和误选。注明合成对照，另测真实手持素材。仅用位置与运动改变关系，不利用文件名、固定颜色、坐标或参考蒙版推理。
+
+### edit.19 智能精修和附属物
+
+[验收步骤](docs/REFINE-CHECKS.md)包含冻结清单、原片、同方块对照、实拍和插画的复测命令。实测与未通过的样例见[结果](docs/REFINE-RESULTS.md)。在 edit.18 的环境中增加以下测试。嵌入解释器运行全体 `test_*.py`，Node 全测包含 `tests/refine.test.cjs`。双浏览器全测包含 `tests/precision.e2e.cjs` 的画笔、取消、框选、传播和物件定位。新旧 v3 都必须支持。
+
+用 `& ./desktop/build.ps1 -Test` 编译核验宿主。以下几组各自独立打开，前两个使用 edit.18 原字节封装片段。最后一组需要把 `RIFT_HOST_TEST_MEDIA` 指向 A50 原图。每次启动前配置对应的 `RIFT_HOST_TEST_CONFIG`。
+
+| 测项 | 配置 |
+|---|---|
+| 单框自动 4 秒 | `{"d":120,"sourceIn":87,"frame":54,"box":[935,385,1180,625],"checkItem":true}` |
+| 30 帧交互 | `{"d":15,"sourceIn":131,"frame":10,"box":[935,385,1180,625],"checkItem":true,"refine":{"edge":[[1010,444],[1003,538]],"patch":[[1058,463]],"colors":true}}` |
+| A50 静图补画 | `{"still":true,"frame":0,"box":[0,0,480,628],"refine":{"edge":[[154,104],[162,212]],"missing":[[47,118],[101,205],[154,254],[112,300]],"diameter":45}}` |
+
+每次运行后保留任务编号。使用 `desktop/.build/host-编号.json` 核对耗时、额外提示、独立层、原片读取和双向传播。静图的额外重识别计一次人工修正。30 帧交互故意擦除五官以便断言，不能作为展示自动质量的成片。使用全段单框自动工程复测以下命令，需指定前文的 Playwright 和本机 FFmpeg。输出目录需保留约 1 GiB 空间。
+
+```powershell
+$env:RIFT_REFINED_PROJECT = (Resolve-Path "desktop/.build/test-$id.rift").Path
+$env:RIFT_REFINED_RESULTS = (Join-Path $env:RIFT_REFINE_OUTPUT 'reopen')
+$env:RIFT_REFINED_FULL = '1'
+node --test tests/refine-reopen.cjs
+$env:RIFT_SUBJECT_PROJECT = $env:RIFT_REFINED_PROJECT
+node --test tests/precision-reopen.cjs
+```
+
+强描边和发光的全段导出会较慢。全段测试打印进度并等待至多 15 分钟。未设置 `RIFT_REFINED_FULL` 时默认取起框附近 12 帧。对所有导出的工程帧，比较编辑器完整预览与 FFmpeg 还原的 1920 × 1080 RGB 摘要，同时检查 3 种黑底效果的单帧。静图、新素材及修正工程分别使用新目录。
+
+- `tests/refine-consumer.cjs` 的 `RIFT_REFINED_INPUT` 接受 JSON，包含 `media`（等帧媒体路径）、`prediction`（已封存的预测目录）、`first`（封装中的首帧）和 `output`（新工程名）。使用编辑器的同一套草稿校验和分层接口导入，按原片帧率建层，验证重开与无损导出。该测试不执行模型。
+- `tests/refine-correction.cjs` 使用相同的 `RIFT_REFINED_PROJECT` 和新的 `RIFT_REFINED_RESULTS`。在 `RIFT_REFINED_STROKES` 传入 JSON，包含相对于选段的源帧号 `offset`、笔迹列表 `strokes`。每笔指定 `layer`、`tool`、`diameter`、`points`。不传播时检查其他帧和笔迹外不变，分别验证精修历史和工程历史。保存为独立的 manual.rift。
+- `tests/refine-color.cjs` 使用 `RIFT_REFINED_COLOR` 指向带局部去杂色的静图工程，自动寻找真实改色点，吸管取样，保护后比较原色、预览、强度、撤回重做、重开与无损结果。用 U05 和独立人像 r03 分别验证。
+- `tests/precision.e2e.cjs` 另检查精修窗「段内帧」按分析范围首帧为 0 计数。60 fps 源帧可定位到奇数帧，按钮、左右键和滑杆同步。越界夹取、空值与小数退回，Esc 取消输入，计算中禁用。常规和高级界面的 Ctrl+Z / Ctrl+Y 都只操作草稿。
+- 30 fps 序列的本机复测使用逐帧对齐的无损 RGB 封装。冰球使用 `{"d":75,"sourceIn":0,"frame":0,"box":[255,37,537,351]}`，动画使用 `{"d":48,"sourceIn":0,"frame":0,"box":[376,42,657,429]}`。不额外补框。用原始序列执行 `track_cli.py` 的结果逐帧核对二进制附件解包后的冻结样本、状态、分数、分层和颜色修正。
+
+### 已保存工程的手工验证
+
+以下配置只存在于测试宿主，坐标不参与自动识别。每行单独执行。令 `RIFT_HOST_TEST_MEDIA` 指向对应的完整工程，`RIFT_HOST_TEST_CONFIG` 设置为表中 JSON，运行 `RIFT-HostCheck.exe` 后核对 `pass`、`operations`、`changed`，并检查另存的新工程。原始工程只读。
+
+| 工程与测试 | 配置 |
+|---|---|
+| edit.18 的 Wide-04，原始 v3 无精修记录。在确认区外重算整段 | `{"project":true,"polish":true,"offset":108,"diameter":40,"points":[[1010,444],[1003,538]]}` |
+| 独立组 held-block 自动工程。在第 36 帧点一次重新识别，自动传播 | `{"project":true,"offset":36,"diameter":16,"points":[[976,493]],"span":45}` |
+
+旧工程重算逐个比较 240 个原始蒙版和最终输出，确认区内必须存在模型本会修改的像素，且实际合成不改这些像素。重识别测试逐帧核验原图层、传播上限、原片缓存、确认帧、隐藏新物件、撤销、重做、保存和重开。继续用 `tests/refine-reopen.cjs` 验证新工程。
+
+标准工程第 140 帧的另存补笔使用 `tests/refine-correction.cjs`，`RIFT_REFINED_STROKES` 取下值。该例不传播，保留原始识别。两次补笔都不参与自动评分。
+
+```json
+{"offset":140,"strokes":[{"layer":0,"tool":"keep","diameter":15,"points":[[1002,488],[1010,493],[1013,505]]},{"layer":1,"tool":"erase","diameter":16,"points":[[969,621],[978,641],[990,665],[997,681]]}]}
+```
+
+### 实片修正遇到切镜
+
+`tests/subject-propagation-case.py` 使用上一项真实手持方块的单笔工程，读取二进制附件并验证校验值。传入的是完整原录像和手工另存后的项目。脚本只在内存组合不同片段，不写回原片。用同一个经过本机重识别的笔迹，先对连续原片双向传播，再把相对第 30～42 帧之外换成录像开头或另一工具段。要求内部 12 个邻帧与连续原片逐像素相同，两个接缝外没有任何修改。
+
+```powershell
+& ./desktop/runtime/python/python.exe -B -X utf8 tests/subject-propagation-case.py $env:RIFT_ORIGINAL $env:RIFT_BLOCK_MANUAL
+```

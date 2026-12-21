@@ -2,13 +2,16 @@
 
 自定义工具的制作、示例验收、离线检查命令与变更规则见 [工具开发规范](./TOOL-DEVELOPMENT.md)。
 
-## edit.18 编辑器内部的精细主体接口
+## edit.19 编辑器内部的精细主体接口
 
 仅由编辑器调用。自定义工具仍沿用原有动作白名单，不能读取本机路径、选择模型或调用工作进程。本次没有增加自定义工具能力。
 
 - `Precision.range(clip,asset,origin,seconds,track)` 返回 `{w,h,fps,nativeFrames,first,last,origin}`，帧号为从 0 开始的绝对源帧，first 和 last 都包括在内。秒数 0 表示整个片段。手动隐藏和人工帧限定续算区间。再附加 `box:[x0,y0,x1,y1]`、`point:[x,y]` 或 `alpha` 中的一项，坐标用源像素，矩形右端和下端不包含在内。原始视频只读。
-- `PrecisionBridge.analyze(asset,config,old,notify,signal)` 异步返回 `{track,report,inclusive?}`。本机消息用任务 id 关联。begin 带文件引用或分块字节，more 请求下一块，running、event、exit 为反馈，error 或 cancel 终止本次任务。event 为单条 JSON，含进度、preview、sample 或 report。首帧预览不能代替完整结果。独立物件备选仅在复核阶段可用。失败、取消、缺帧和晚到消息不提交。
-- `Precision.draft(config,old)` 接收 `add(row,alternate?)`，完成后 `finish(withItems=false)` 校验覆盖范围和指定帧。新旧自动预测大幅冲突时保护原来稳定的结果，人工指定优先。确认后 `Precision.layer(doc,ref,track,origin,layout,replace=false)` 返回新 doc 和 item 或 error。默认新建跟随原片的静音层，replace 只用于已有 v3。
+- `PrecisionBridge.analyze(asset,config,old,notify,signal)` 异步返回 `{track,report,inclusive?}`。begin 带任务 id、文件引用或分块字节，同一 Blob 用 cache 编号复用，关闭时 release。more 请求下一块，running、event、exit 为反馈，error 或 cancel 终止本次任务。event 为单条 JSON，含进度、preview、sample 与 detail 或 report。首帧预览不能代替完整结果。旧引擎可提供 inclusive 备选。失败、取消、缺帧和晚到消息不提交。
+- `Precision.draft(config,old)` 接收 `add(row,alternate?,detail?)`，完成后 `finish(withItems=false)` 校验覆盖范围和指定帧。新旧自动预测大幅冲突时保护原来稳定的结果，人工指定优先。确认后 `Precision.layer(doc,ref,track,origin,layout,replace=false)` 返回新 doc 和 item 或 error。默认新建跟随原片的静音层，replace 只用于已有 v3。
+- 静图另带 `still:true`，fps 为 30，nativeFrames 为 1，起止和提示帧均为 0。定格使用原视频的实际源帧。原片局部操作由 `PrecisionBridge.revise(asset,config,notify,signal)` 发给同一进程入口。替换提示字段为 `edit:{mode,mask,value,source,subject}`，四份透明度依次是涂抹范围、笔触目标值、当前图层与合成。mode 可选 recompute、infer、propagate。返回 `patch:[n,mask,value]`。整段精修用 `polish:[[n,base,...],...]`，每批不超过 512 帧，首尾重叠供相邻帧对齐，返回 `polished:[n,detail]`。两者都须收到计数一致的 report 才可应用。
+- v3 可含 `refine:{v:1,enabled,strength,visible,frames,palette?}`。强度 0～100，visible 对应主体与最多 8 个附属物，palette 最多 16 个 RGB 三元组。每帧 `{n,state,score,layers,tint?,mute?}` 与 samples 一一对应，前三项保留识别时的源帧、状态和分数。可选 `mute:true` 只允许用于已隐藏的输出帧，保留隐藏前的图层和手工修改。
+- 每层 `{base,auto?,mask?,value?,guard?,excluded?,originalRGB?}` 依次为分层后的初始透明度、自动精修、人工或传播范围、覆盖透明度、已确认区、原始排除备份和原色保护范围。只允许主体层带 excluded，供「恢复原始」局部找回。tint 为三个 RGB 修正通道，透明表示零变化，有值则减去 128 得到有符号变化量。「颜色保护」和「恢复原始」会在可见图层的 originalRGB 区域保留原色。「擦除修正」同时清除当地的原色保护。全都复用 v3 编码和 CRC 附件。先按强度混合，再覆盖手工修改，最后对可见图层取最大值。播放与导出读取已提交样本和稀疏颜色修正。补框时按共同源帧上的物件轮廓匹配旧层，不确定的新物件另建一层，超出容量则保留旧稿。
 - `VideoMatte` 的 `{v:3,w,h,samples:[[n,state,score,code],…]}` 按原生帧升序，最多 36000 帧。state 为 anchor、auto、review、lost、found 或 hidden。score 在 0～100，表示模型间一致程度，不等于真实精度。lost、hidden 的 code 为空。其他项为稀疏透明度的标准 Base64。静态区域为 `{w,h,alpha:code}`。用 `alphaInto(region,zeroedBuffer,stride,channel)` 写入已清零缓冲区。原片尺寸和数据量须通过 v3 校验。
 - 二进制流重复写入无符号 LEB128 的起点差和 `2*长度+类型`。差值相对上一段结束位置，以行优先像素计。类型 0 为实心 255，类型 1 后接逐像素 1～254。跳过的像素透明。RIFT06 由魔数和换行、4 字节小端头长度、UTF-8 JSON、按 `alphaV1` 中的 `[字节数,CRC32]` 顺序拼接的二进制附件及原媒体构成。头内用索引去重。工程透明度附件合计最多 96 MiB。普通工程仍使用 RIFT05。
 

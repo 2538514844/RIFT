@@ -125,8 +125,13 @@ function validate(doc,assets){
   if(c.adjustment)return true;
   if(!Number.isInteger(c.asset)||c.asset<0||c.asset>=8+assets.length)return false;
   const source=assets[c.asset-8];
-  if(c.mask?.track&&(source?.kind!=='video'||!Array.isArray(c.mask.track.samples)||
-     !(c.mask.track.samples.at(-1)?.[0]<SourceTime.count(source))))return false;
+  if(c.mask?.track){
+   const t=c.mask.track;
+   if(!Array.isArray(t.samples))return false;
+   if(source?.kind==='video'){
+    if(!(t.samples.at(-1)?.[0]<SourceTime.count(source)))return false
+   }else if(!source?.src||t.v!==3||!t.refine||t.samples.length!==1||t.samples[0]?.[0]!==0)return false
+  }
   if(c.gain!==undefined&&(!modern||!Number.isInteger(c.gain)||c.gain<0||c.gain>200))return false;
   if(Tracks.isAudio(c.lane)?!source?.kind:source?.kind==='audio')return false;
   if(c.time!==undefined)return LayerModel.supports(doc,4)&&SourceTime.valid(c,source,Tracks.isOverlay(c.lane));

@@ -1,0 +1,18 @@
+# Isolated precision pack installed alongside the pinned base runtime.
+transformers==4.53.3
+huggingface-hub==0.34.4
+tokenizers==0.21.4
+regex==2025.7.34
+requests==2.32.5
+urllib3==2.5.0
+idna==3.10
+charset-normalizer==3.4.3
+certifi==2025.8.3
+safetensors==0.6.2
+sentencepiece==0.2.1
+onnxruntime==1.22.1
+coloredlogs==15.0.1
+humanfriendly==10.0
+pyreadline3==3.5.4
+flatbuffers==26.12.11
+protobuf==5.29.5

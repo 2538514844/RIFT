@@ -58,6 +58,11 @@ internal sealed partial class EditorWindow : Form {
     readonly JavaScriptSerializer json = new JavaScriptSerializer {MaxJsonLength=48*1024*1024, RecursionLimit=20};
     readonly Uri entry = new Uri(Path.Combine(Rift.Root, "RIFT.html"));
     Job job;
+    // At most one Blob from the open precision dialog. This name is
+    // generated here, never supplied by a project or by a web message.
+    string buffer;
+    int bufferKey;
+    bool complete;
     bool closed;
 
     public EditorWindow() {
@@ -76,7 +81,7 @@ internal sealed partial class EditorWindow : Form {
 #else
         WindowState = FormWindowState.Maximized;
 #endif
-        FormClosing += delegate { closed = true; Stop(); };
+        FormClosing += delegate { closed = true; Stop(); DropBuffer(); };
         Load += async delegate {
             try { await OpenEditor(); }
             catch (Exception ex) { Rift.Fail(ex); Close(); }
@@ -99,7 +104,7 @@ internal sealed partial class EditorWindow : Form {
         core.Settings.IsStatusBarEnabled = false;
         core.NavigationStarting += delegate(object sender, CoreWebView2NavigationStartingEventArgs e) {
             if (e.Uri != entry.AbsoluteUri) e.Cancel = true;
-            else Stop();
+            else { Stop(); DropBuffer(); }
         };
         core.NewWindowRequested += delegate(object sender, CoreWebView2NewWindowRequestedEventArgs e) { e.Handled = true; };
         core.PermissionRequested += delegate(object sender, CoreWebView2PermissionRequestedEventArgs e) {
@@ -126,6 +131,16 @@ internal sealed partial class EditorWindow : Form {
         var old = job;
         job = null;
         if (old != null) old.Dispose();
+        if (!complete || bufferKey==0) DropBuffer();
+    }
+
+    void DropBuffer() {
+        if (buffer!=null) {
+            try { File.Delete(buffer); } catch (IOException) {} catch (UnauthorizedAccessException) {}
+        }
+        buffer = null;
+        bufferKey = 0;
+        complete = false;
     }
 
     void Reply(int id, string type, string data) {
@@ -140,6 +155,7 @@ internal sealed partial class EditorWindow : Form {
             if (m == null || !m.ContainsKey("id") || !(m["id"] is int) || !m.ContainsKey("op")) return;
             id = (int)m["id"];
             string op = m["op"] as string;
+            if (op=="release" && job==null && id==bufferKey) { DropBuffer(); return; }
             if (op == "begin") {
                 if (job != null) { Reply(id, "error", "已有分析任务正在进行"); return; }
                 int size = (int)m["size"];
@@ -155,8 +171,22 @@ internal sealed partial class EditorWindow : Form {
                         path = info.FullName;
                     }
                 }
-                job = new Job(id, size, path, config);
-                if (path == null) Reply(id, "more", null);
+                int key = m.ContainsKey("cache") && m["cache"] is int ? (int)m["cache"] : 0;
+                bool import = path==null;
+                if (import && complete && key>0 && key==bufferKey && buffer!=null &&
+                    File.Exists(buffer) && new FileInfo(buffer).Length==size) {
+                    import = false;
+                    path = buffer;
+                } else {
+                    DropBuffer();
+                    if (import) {
+                        bufferKey = key;
+                        buffer = Path.Combine(Rift.Work,"jobs",Guid.NewGuid().ToString("N")+".media");
+                        path = buffer;
+                    }
+                }
+                job = new Job(id, size, path, config, import);
+                if (import) Reply(id, "more", null);
                 else Launch(job);
                 return;
             }
@@ -164,11 +194,12 @@ internal sealed partial class EditorWindow : Form {
             if (op == "cancel") { Stop(); return; }
             if (op == "chunk" && job.Import != null) {
                 job.Write(m["data"] as string);
-                if (job.Import == null) Launch(job);
+                if (job.Import == null) { complete = true; Launch(job); }
                 else Reply(id, "more", null);
             }
         } catch (Exception) {
             if (job != null && job.Id == id) Stop();
+            if (job == null) DropBuffer();
             Reply(id, "error", "未能读取原片，请检查可用空间、素材和本机组件");
         }
     }
@@ -177,7 +208,8 @@ internal sealed partial class EditorWindow : Form {
         int id = current.Id;
         try {
             Reply(id, "running", null);
-            var app = current.Start();
+            var app = await current.Start();
+            if (closed || job != current) return;
             // The producer writes a line at a time. Awaiting the UI dispatch
             // before the next read bounds queued native-size alpha payloads.
             string line;
@@ -201,14 +233,14 @@ internal sealed partial class EditorWindow : Form {
         readonly string dir, source, config;
         readonly int length;
         Process process;
-        public Job(int id, int size, string path, string request) {
+        public Job(int id, int size, string path, string request, bool import) {
             Id = id;
             length = size;
             config = request;
             dir = Path.Combine(Rift.Work, "jobs", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
-            source = path ?? Path.Combine(dir, "source.media");
-            if (path == null) Import = new FileStream(source, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            source = path;
+            if (import) Import = new FileStream(source, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         }
         public void Write(string text) {
             if (String.IsNullOrEmpty(text) || text.Length > 2*1024*1024) throw new InvalidDataException();
@@ -217,7 +249,7 @@ internal sealed partial class EditorWindow : Form {
             Import.Write(data, 0, data.Length);
             if (Import.Length == length) { Import.Dispose(); Import = null; }
         }
-        public Process Start() {
+        public async Task<Process> Start() {
             var info = new ProcessStartInfo {
                 FileName=Path.Combine(Rift.Runtime, "python", "python.exe"),
                 Arguments="-B -u -X utf8 \"" + Path.Combine(Rift.Root, "research", "subject", "engine.py") + "\"",
@@ -239,7 +271,7 @@ internal sealed partial class EditorWindow : Form {
             var json = new JavaScriptSerializer {MaxJsonLength=96*1024*1024};
             string msg = json.Serialize(new {source=source, request=config});
             var input = Encoding.UTF8.GetBytes(msg+"\n");
-            process.StandardInput.BaseStream.Write(input,0,input.Length);
+            await process.StandardInput.BaseStream.WriteAsync(input,0,input.Length);
             process.StandardInput.Close();
             return process;
         }

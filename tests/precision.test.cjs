@@ -75,6 +75,41 @@ test('原片蒙版 · 附件去重、原媒体对齐、校验、旧工程兼容'
  assert.deepEqual((await api.load(old)).doc,doc);
 });
 
+test('原片工程 · 分层、排除备份、颜色保护、去杂色与整帧静音共用校验附件',async()=>{
+ const api=new Function('VideoMatte','MediaFiles','validate',fs.readFileSync(join(__dirname,'../ui/src/project-file.js'),'utf8')+';return ProjectFile')(
+  VM,{maxBytes:1024**3,async open(file){return {kind:'video',file,fps:30,frames:180,nativeFrames:180}}},validate);
+ const pool=Array(8).fill(null).concat({name:'source',kind:'video',file:new Blob(['video']),fps:30,frames:180});
+ const doc=seed();doc.schema=Layers.version;
+ const patch=VM.packAlpha(Uint8Array.from([0,0,0,255,255,0,0,0,0,0]));
+ const other=VM.packAlpha(Uint8Array.from([255,0,0,0,0,0,0,0,0,0]));
+ const delta=VM.packAlpha(Uint8Array.from([0,0,0,110,0,0,0,0,0,0]));
+ const rows=[7,9].map(n=>({n,state:'anchor',score:100,...(n===9?{mute:true}:{}),
+  layers:[{base:code,auto:code,mask:patch,value:patch,guard:patch,originalRGB:patch,excluded:other},{base:other}],
+  tint:[delta,'',delta]}));
+ const refine={v:1,enabled:true,strength:65,visible:[true,false],palette:[[40,50,60]],frames:rows};
+ const t={...track,samples:[anchor,[9,'hidden',0,'']],refine};
+ Object.assign(doc.clips[0],{asset:8,sourceIn:0,mask:{...mask,track:t}});
+ const before=structuredClone(doc),{blob}=api.save(doc,pool,7);
+ assert.deepEqual(before,doc);
+ assert.deepEqual((await api.load(blob)).doc,doc);
+ const data=new Uint8Array(await blob.arrayBuffer());
+ const size=new DataView(data.buffer).getUint32(7,true);
+ const h=JSON.parse(await blob.slice(11,11+size).text());
+ assert.equal(h.alphaV1.length,5);
+ const [a,b]=h.doc.clips[0].mask.track.refine.frames;
+ assert.equal(a.layers[0].originalRGB,b.layers[0].mask);
+ assert.equal(a.layers[0].excluded,b.layers[1].base);
+ assert.equal(a.tint[0],b.tint[2]);
+ let offset=11+size;
+ for(const [bytes] of h.alphaV1){
+  if(bytes){
+   const bad=data.slice();bad[offset]^=1;
+   await assert.rejects(api.load(new Blob([bad])),/校验/);
+  }
+  offset+=bytes
+ }
+});
+
 const P=require('../ui/src/precision.js');
 const E=require('../ui/src/edit-model.js');
 const T=require('../ui/src/tracks.js');

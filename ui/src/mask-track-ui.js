@@ -4,10 +4,10 @@ const MaskTrackUI=(()=>{
  let active=null;
  const cancel=()=>{active=null;VideoMatteUI.cancel()};
  function block(p,mask){
-  if(pool[p.source.asset].kind!=='video'||TimeMap.frozen(p.source))return '';
-  const contour=VideoMatte.isTrack(mask.track);
   if(mask.track?.v===3)return '<div class="track-mask">'+VideoMatteUI.controls(p,mask)+
    '<div class="row shape-keys"><button id="clearTrack" class="subbtn">清除跟踪</button></div></div>';
+  if(pool[p.source.asset].kind!=='video'||TimeMap.frozen(p.source))return '';
+  const contour=VideoMatte.isTrack(mask.track);
   return '<div class="track-mask"><div class="row shape-keys">'+
    '<select id="trackDirection" aria-label="跟踪范围"><option value="both">双向</option><option value="later">向片尾</option><option value="earlier">向片头</option></select>'+
    (mask.track?'<button id="clearTrack" class="subbtn">清除跟踪</button>':'跟踪方向')+'</div>'+

@@ -3,7 +3,7 @@
 const VideoMatteUI=(()=>{
  const VM=VideoMatte;
  const names={anchor:'已指定',auto:'已分割',review:'待复核',lost:'丢失 · 透明',found:'重新找到',hidden:'手动隐藏'};
- const frameOf=(p,i)=>TimeMap.frame(p.source,i,pool[p.source.asset]);
+ const frameOf=(p,i)=>pool[p.source.asset].kind==='image'?0:TimeMap.frame(p.source,i,pool[p.source.asset]);
  const current=p=>frameOf(p,f-p.start);
  let job;
  function cancel(){
@@ -14,6 +14,7 @@ const VideoMatteUI=(()=>{
   const interval='<select id="videoRange" aria-label="逐帧跟踪长度"><option value="0">所选方向全段</option>'+
    [15,30,90,150].map(n=>'<option value="'+n+'" '+(n===30&&p.d>180?'selected':'')+'>每侧 '+n+' 帧</option>').join('')+'</select>';
   const main=high?'<p>原片透明层 · '+mask.track.w+' × '+mask.track.h+'</p>'+
+   '<div class="row shape-keys"><button id="precisionEdit" class="subbtn">智能精修与附属物</button></div>'+
    (PrecisionBridge.local?'<div class="row shape-keys"><button class="subbtn" id="precisionFix">重新框选</button><button class="subbtn" id="precisionContinue">从此帧继续</button></div>':
    '<p>可涂抹纠正此帧。重新框选或续算请打开 RIFT-Local.exe。</p>'):
    '<div class="row shape-keys"><button class="subbtn" id="videoTrack">'+(tracked?'从此帧继续':'逐帧跟踪')+'</button>'+interval+'</div>';
@@ -40,6 +41,7 @@ const VideoMatteUI=(()=>{
   tell('当前片段没有待复核帧')
  }
  function bind(p){
+  if($('precisionEdit'))click('precisionEdit',()=>PrecisionUI.open(p,true,false,true));
   if($('videoTrack'))click('videoTrack',()=>start(p,$('trackDirection').value,+$('videoRange').value));
   if($('precisionFix')){
    click('precisionFix',()=>PrecisionUI.open(p,true));
@@ -66,7 +68,16 @@ const VideoMatteUI=(()=>{
   if(edit&&!code)return tell('轮廓为空，请重新指定或使用「此帧隐藏」');
   const sample=edit?[n,'anchor',100,code]:[n,'hidden',0,''];
   if($('penView'))closeDlg();
-  const next=VM.replace(track,[sample]);
+  let next=VM.replace(track,[sample]);
+  if(track.refine&&VM.at(track,n)){
+   const r=track.refine,frame=MatteRecipe.frame(r,n);
+   let updated;
+   try{updated=MatteRecipe.correct(track,r,frame,edit?code:null)}
+   catch(e){return tell(e.message)}
+   if(updated===frame)return tell('此帧轮廓未变化');
+   next.samples=next.samples.map(s=>s[0]===n?MatteRecipe.output(track,r,updated):s);
+   next.refine=MatteRecipe.change(r,new Map([[n,updated]]))
+  }
   const region=edit&&track.v===3?VM.region(next,n):base.region;
   if(MaskUI.choose(p)&&MaskUI.commit({...p,matte:base},{...base,region,track:next}))
    tell(edit?'已锁定此帧轮廓。点「从此帧继续」更新邻帧':'已将此源帧设为透明')

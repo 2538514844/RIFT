@@ -20,8 +20,10 @@ def validate_request(req):
     keys = {'w', 'h', 'fps', 'nativeFrames', 'origin', 'first', 'last'}
     if not isinstance(req, dict) or any(type(req.get(k)) is not int for k in keys):
         raise ValueError('分析参数不完整')
-    extra = set(req) - keys
-    if len(extra) != 1 or not extra <= {'box', 'point', 'alpha'}:
+    extra = set(req) - keys - {'still'}
+    if 'still' in req and (req['still'] is not True or req['nativeFrames'] != 1 or req['fps'] != 30):
+        raise ValueError('静图参数无效')
+    if len(extra) != 1 or not extra <= {'box', 'point', 'alpha', 'edit', 'polish'}:
         raise ValueError('请框选一个主体或指定起始轮廓')
     w, h = req['w'], req['h']
     if not (16 <= w <= 8192 and 16 <= h <= 8192 and w*h <= 4096*2160):
@@ -43,10 +45,30 @@ def validate_request(req):
             raise ValueError('请在主体内部指定一点')
     if 'alpha' in req and (not isinstance(req['alpha'], str) or not req['alpha']):
         raise ValueError('起始轮廓为空')
+    if 'edit' in req:
+        from corrections import validate_edit
+        validate_edit(req)
+    if 'polish' in req:
+        from corrections import validate_polish
+        validate_polish(req)
     return req
 
 
-def process(src, req, models, root, emit=dispatch):
+def process(src, req, models, root, emit=dispatch, *, observe=None):
+    """Run the unchanged tracking pass, then resolve ownership and matte."""
+    from finish import Finish
+    req = validate_request(req)
+    if 'edit' in req or 'polish' in req:
+        raise ValueError('局部修正请使用独立入口')
+    job = Finish(req, root, emit)
+    report = track(src, req, models, root, job)
+    if observe:
+        for i in sorted(job.records):
+            observe(job.first+i, *job.records[i])
+    return job.apply(report)
+
+
+def track(src, req, models, root, job):
     import cv2
     import numpy as np
     import torch
@@ -62,6 +84,12 @@ def process(src, req, models, root, emit=dispatch):
     if (src.w, src.h, src.count) != (req['w'], req['h'], req['nativeFrames']) or abs(src.fps-req['fps']) > .02:
         raise ValueError('原片尺寸、帧率或帧数与工程不符，请重新导入')
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    from object_appearance import local_pack, ObjectReader
+    pack = local_pack(models)
+    if pack:
+        from matte_prior import MattePrior
+        job.reader = ObjectReader(pack, device)
+        job.estimator = MattePrior(pack, device)
     gpu = device == 'cuda'
     label = torch.cuda.get_device_name(0) if gpu else 'CPU'
     torch.set_num_threads(min(4, max(1, (os.cpu_count() or 2)//2)))
@@ -72,7 +100,7 @@ def process(src, req, models, root, emit=dispatch):
     pin = n = req['origin'] - req['first']
     shape = src.h, src.w
     def status(message, progress):
-        emit(message=message, progress=round(progress, 5))
+        job.status(message, progress*.72)
     def stage(title, begin, end, size):
         status(title, begin)
         count = 0
@@ -91,11 +119,27 @@ def process(src, req, models, root, emit=dispatch):
         seed = unpack_alpha(manual, shape) >= 128
     elif 'box' in req:
         seed, attachment = start_box(model, raw, req['box'], models, device, large=True, split=True,
-                                     progress=lambda text: status(text, .04))
+                                     progress=lambda text: status(text, .04), inspect_items=job.inspect_items)
     else:
         status('正在从指定点寻找主体', .04)
         seed, attachment = point_subject(model, raw, req['point'], models, device,
                                          lambda text: status(text, .04))
+        if attachment is None and seed is not None and seed.any():
+            from sam2.sam2_image_predictor import SAM2ImagePredictor
+            with torch.inference_mode():
+                job.inspect_items(SAM2ImagePredictor(model), raw, seed, [seed], [{'quality': 1.}])
+    revised_still = False
+    if source.count == 1 and pack and 'box' in req and attachment is None:
+        from whole_object import check, suspect
+        if suspect(seed, req['box']):
+            status('正在复查宽框选中的主体是否完整', .07)
+            correction = check(raw, seed, req['box'], pack)
+            if correction is not seed:
+                seed = correction
+                revised_still = True
+                from sam2.sam2_image_predictor import SAM2ImagePredictor
+                with torch.inference_mode():
+                    job.inspect_items(SAM2ImagePredictor(model), raw, seed, [seed], [{'quality':1.}])
     if seed.shape != shape or not seed.any():
         raise ValueError('没有找到可见主体，请换一帧指定')
     def encode(image, q, left=0, top=0):
@@ -107,7 +151,7 @@ def process(src, req, models, root, emit=dispatch):
         if attachment is not None:
             inclusive = manual
             manual = encode(raw, (seed & ~attachment[0]).astype(np.float32))
-    emit(preview=[req['origin'], 'anchor', 100, manual], progress=.07, message='已选中主体，正在检查镜头边界')
+    job.preview(inclusive or manual, .07, '已选中主体，正在检查镜头边界')
     cuts = cut_points(source)
     bounds = usable_range(cuts, n, source.count)
     length = bounds[1]-bounds[0]+1
@@ -147,8 +191,7 @@ def process(src, req, models, root, emit=dispatch):
                     seed = corrected
                 revised = True
                 manual = encode(raw, corrected.astype(np.float32))
-                emit(preview=[req['origin'], 'anchor', 100, manual], progress=.145,
-                     message='已根据前后帧分离相邻物体')
+                job.preview(manual, .145, '已根据前后帧分离相邻物体')
                 # Replace every locator result, including empty frames.
                 context_pass(cutie, source, n, seed, bounds, reference,
                              stage('重新定位主体', .145, .17, length-1))
@@ -182,6 +225,7 @@ def process(src, req, models, root, emit=dispatch):
                     parts = [maps('part-wide'), maps('part-close')]
                     track_attachment(cutie, source, n, attachment[0], bounds, parts, windows, side,
                                      stage('核对手持物与主体', .88, .93, 2*(length-1)))
+        job.cutie = cutie
         del cutie
         if length >= 12 and windows is None:
             from background import Background
@@ -253,7 +297,7 @@ def process(src, req, models, root, emit=dispatch):
             if (common >= .48*np.count_nonzero(memory.support)
                     and common >= .36*np.count_nonzero(mask)):
                 manual = pack_alpha(alpha, (x, y), shape)
-    emit(sample=[req['origin'], 'anchor', 100, manual], **({'inclusive': inclusive} if inclusive else {}))
+    job.record(pin, 'anchor', 100, manual, inclusive)
     stats = {'anchor': 1, 'lost': 0, 'review': 0, 'found': 0, 'auto': 0}
     total = len(manual)
     tick = stage('复查分歧部位并精修边缘' if review else '按原图精修边缘', .93, .999, source.count-1)
@@ -284,22 +328,21 @@ def process(src, req, models, root, emit=dispatch):
         if total > 128*1024**2:
             raise ValueError('轮廓数据量过大，请缩短范围后重试')
         stats[state] += 1
-        extra = {}
         if code and inclusive and code != inclusive:
             split_count += 1
-            extra['inclusive'] = inclusive
-        emit(sample=[req['first']+i, state, int(score), code], **extra)
+        job.record(i, state, int(score), code, inclusive if code else None)
         tick()
     report = dict(seconds=round(time.perf_counter()-start, 3), device=label,
                   peakMiB=torch.cuda.max_memory_allocated()//2**20 if gpu else 0,
                   count=source.count, window=side, states=stats, corrections=0, separated=split_count,
                   rivalChecks=len(rivals), crossings=crossings, recovered=recovered, anchorRevised=revised,
-                  cuts=[req['first']+i for i in sorted(cuts)], backchecks=len(ranges))
+                  cuts=[req['first']+i for i in sorted(cuts)], backchecks=len(ranges),
+                  wholeRecovered=revised_still)
     if review:
         report.update(shapeProbes=review.probes, shapeChanges=review.changes)
     if memory is not None:
         report['memoryFrame'] = req['first']+n
-    emit(report=report, message='原片跟踪完成', progress=1)
+    job.configure(model, source, n, seed, attachment, parts, windows, side, bounds, layers, revised)
     return report
 
 
@@ -314,8 +357,15 @@ def main():
             raise ValueError('原片已移动或不可用')
         from source_frames import Source
         models = Path(__file__).resolve().parents[2]/'desktop/runtime/models'
-        with Source(source, cache_bytes=192 << 20) as src, tempfile.TemporaryDirectory() as work:
-            process(src, req, models, work)
+        with Source(source, cache_bytes=192 << 20, still=req.get('still', False)) as src, tempfile.TemporaryDirectory() as work:
+            if 'polish' in req:
+                from corrections import polish
+                polish(src, req, dispatch, models=models)
+            elif 'edit' in req:
+                from corrections import process_edit
+                process_edit(src, req, models, dispatch)
+            else:
+                process(src, req, models, work)
     except Exception as exc:
         import traceback
         traceback.print_exc(file=sys.stderr)

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {randomUUID} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
 const read=file=>fs.readFileSync('ui/'+file,'utf8');
 let src=read('index.html').replace('<link rel="stylesheet" href="src/editor.css">',()=>'<style>'+read('src/editor.css')+'</style>');
@@ -17,12 +18,20 @@ if(!api)throw Error('Missing bundled ONNX Runtime export');
 const classic=runtime.replaceAll('import.meta.url','self.location.href').replace(/export\{[^}]+\};/,'');
 const worker=classic+'\n;('+read('subject-worker.mjs')+')('+api+')';
 const select=['src/geometry.js','src/video-matte.js','src/mask-track.js','src/local-cut.js','src/motion-cut.js','select-worker.mjs'].map(read).join('\n');
+const refine=['src/video-matte.js','src/refine.js','src/refine-brush.js','refine-worker.js'].map(read).join('\n');
 const videoWorker=classic+'\n;'+read('src/local-cut.js')+'\n;('+read('video-worker.mjs')+')('+api+')';
 const notices=['ORT-LICENSE','ORT-ThirdPartyNotices.txt','U2NET-LICENSE','RITM-LICENSE','CUTIE-LICENSE'].map(f=>read(dir+f)).join('\n');
-const localModel=pack('selectWorker',select)+pack('subjectWorker',worker)+pack('subjectWasm',bytes('ort-wasm-simd-threaded.asyncify.wasm'))+
+const localModel=pack('refineWorker',refine)+pack('selectWorker',select)+pack('subjectWorker',worker)+pack('subjectWasm',bytes('ort-wasm-simd-threaded.asyncify.wasm'))+
  pack('subjectNet',bytes('u2netp.onnx'))+
  pack('videoWorker',videoWorker)+pack('clickNet',bytes('ritm.onnx'))+
  ['encode','segment','store'].map(k=>pack(k+'Net',bytes('cutie-'+k+'.onnx'))).join('')+
  '<script type="text/plain" id="subjectLicences">'+notices.replace(/<\/script/gi,'<\\/script')+'</script>';
 src=src.replace('</body>',()=>localModel+'\n</body>');
-fs.writeFileSync('RIFT.html',src)
+// A simultaneous offline open must see one complete build.
+const next='RIFT.html.'+randomUUID()+'.tmp';
+try {
+ fs.writeFileSync(next,src,{flag:'wx'});
+ fs.renameSync(next,'RIFT.html');
+} finally {
+ fs.rmSync(next,{force:true});
+}

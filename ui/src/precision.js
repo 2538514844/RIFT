@@ -1,10 +1,12 @@
 // Pure native-frame planning and validation. No access to files or model code.
 const Precision=(()=>{
  const VM=typeof module==='undefined'?VideoMatte:require('./video-matte.js');
+ const R=typeof module==='undefined'?MatteRecipe:require('./refine.js');
  const TM=typeof module==='undefined'?TimeMap:require('./time-map.js');
  const M=typeof module==='undefined'?MaskModel:require('./mask.js');
  const E=typeof module==='undefined'?EditModel:require('./edit-model.js');
  function range(c,a,origin,seconds=0,existing){
+  if(a.kind==='image')return {w:a.width,h:a.height,fps:30,nativeFrames:1,first:0,last:0,origin:0,still:true};
   const count=TM.count(a),rate=TM.ratio(a);
   if(!Number.isInteger(origin)||origin<0||origin>=count)throw Error('当前源帧不可用');
   let first=origin,last=origin;
@@ -37,9 +39,9 @@ const Precision=(()=>{
  }
  // Compare support as sparse segments, not fully expanded 4K images. A new
  // automatic pass may drift onto the background while scoring itself highly.
- function agreement(track,a,b){
+ function compareMasks(track,left,right){
   const runs=alpha=>VM.visibleRuns({w:track.w,h:track.h,alpha});
-  const x=runs(a[3]),y=runs(b[3]);
+  const x=runs(left),y=runs(right);
   const area=r=>r.reduce((n,value,i)=>i%2?n+value:n,0);
   let overlap=0;
   for(let i=0,j=0;i<x.length&&j<y.length;){
@@ -48,7 +50,53 @@ const Precision=(()=>{
    if(r<=s)i+=2;
    if(s<=r)j+=2
   }
-  return overlap/Math.max(1,area(x)+area(y)-overlap)
+  return {overlap,left:area(x),right:area(y)}
+ }
+ function agreement(track,a,b){
+  const {overlap,left,right}=compareMasks(track,a[3],b[3]);
+  return overlap/Math.max(1,left+right-overlap)
+ }
+ function alignLayers(track,details,count){
+  // A second drag can change the order in which two objects are found.
+  // Pair identities by their masks at common native frames. Never attach a
+  // new object to a hidden layer or a manually created one by ordinal alone.
+  const old=track.refine;
+  if(!old||count<2||old.visible.length<2)return count;
+  const pairs=[],lookup=[0],taken=new Set([0]);
+  const code=p=>p?.base||p?.auto;
+  for(let i=1;i<count;i++){
+   const candidates=[];
+   for(const f of details.values()){
+    const now=code(f.layers[i]);
+    if(!now)continue;
+    const previous=R.frame(old,f.n);
+    if(previous)candidates.push([now,previous])
+   }
+   for(let j=1;j<old.visible.length;j++){
+    const shared=candidates.filter(([,f])=>code(f.layers[j]));
+    let score=0,probes=0;
+    for(let k=0;k<shared.length;k+=Math.ceil(shared.length/12)){
+     const [a,f]=shared[k],b=code(f.layers[j]);
+     const {overlap,left,right}=compareMasks(track,a,b);
+     score+=2*overlap/Math.max(1,left+right);probes++
+    }
+    if(probes&&score/probes>=.42)pairs.push({i,j,score:score/probes+.01*Math.min(probes,5)})
+   }
+  }
+  for(const {i,j} of pairs.sort((a,b)=>b.score-a.score)){
+   if(lookup[i]||taken.has(j))continue;
+   lookup[i]=j;taken.add(j)
+  }
+  let total=old.visible.length;
+  for(let i=1;i<count;i++)if(!lookup[i])lookup[i]=total++;
+  if(total>9)throw Error('补框后附属物超过 8 层，请先重置不需要的手工物件');
+  if(lookup.every((v,i)=>v===i))return total;
+  for(const [n,f] of details){
+   let next={...f,layers:[f.layers[0]]};
+   for(let i=1;i<f.layers.length;i++)next=R.put(next,lookup[i],f.layers[i]);
+   details.set(n,next)
+  }
+  return total
  }
  function revise(track,row){
   const before=VM.at(track,row[0]);
@@ -66,9 +114,9 @@ const Precision=(()=>{
   const {w,h,first,last,origin}=config;
   const track=existing||{v:3,w,h,samples:[]};
   if(track.w!==w||track.h!==h||track.v!==3)throw Error('原片尺寸与跟踪数据不符');
-  const records=new Map(),inclusive=new Map();
-  let total=0,extra=0;
-  function add(row,alternate){
+  const records=new Map(),inclusive=new Map(),details=new Map();
+  let total=0,extra=0,layerCount=1;
+  function add(row,alternate,detail){
    if(!Array.isArray(row)||row[0]<first||row[0]>last||records.has(row[0])||
      (row[0]===origin)!==(row[1]==='anchor')||row[1]==='hidden'||
      !VM.valid({v:3,w,h,samples:[row]}))throw Error('分析器返回的源帧无效');
@@ -81,14 +129,54 @@ const Precision=(()=>{
     if(extra>128*1024**2)throw Error('原片透明度数据过大，请缩短范围');
     inclusive.set(row[0],alt)
    }
+   if(detail!==undefined){
+    if(!VM.validDetail(detail,w,h))throw Error('精修分层数据无效');
+    const [n,state,score]=row;
+    for(const l of detail.layers)for(const code of Object.values(l))extra+=code.length;
+    for(const code of detail.tint||[])extra+=code.length;
+    if(extra>256*1024**2)throw Error('精修轮廓数据过大，请缩短范围');
+    layerCount=Math.max(layerCount,detail.layers.length);
+    details.set(n,{n,state,score,...detail})
+   }
    records.set(row[0],row)
   }
   function finish(withItems=false){
    if(records.size!==last-first+1)throw Error('尚有源帧未完成分析');
+   const fresh=new Set();
    const result=VM.replace(track,[...records.values()].map(s=>{
     const row=withItems?inclusive.get(s[0])||s:s;
-    return existing?revise(track,row):row
+    const chosen=existing?revise(track,row):row;
+    if(chosen===row)fresh.add(row[0]);
+    return chosen
    }));
+   if(details.size){
+    if(details.size!==records.size)throw Error('精修数据缺帧');
+    const previous=track.refine,aligned=new Map(details);
+    const count=alignLayers(track,aligned,layerCount);
+    const visible=Array.from({length:Math.max(count,previous?.visible.length||0)},(_,i)=>previous?.visible[i]??true);
+    const r={...previous,v:1,enabled:previous?.enabled??true,strength:previous?.strength??100,visible};
+    r.frames=result.samples.map(s=>{
+     const [n,state,score]=s,before=previous&&R.frame(previous,n);
+     if(!fresh.has(n)){
+      if(!before)return VM.plainFrame(s);
+      if(VM.at(track,n)?.[3]===s[3])return state==='review'&&before.state!==state?{...before,state,score}:before;
+      return VM.plainFrame(s)
+     }
+     // Continuing from a rendered frame must not bake the user's edits
+     // into the new base or discard a previously separated item.
+     if(config.alpha&&n===origin&&before)return R.preserveOrigin(aligned.get(n),before);
+     return R.rebase(aligned.get(n),before)
+    });
+    result.refine=r;
+    if(previous){
+     const custom=!r.enabled||r.strength!==100||r.visible.includes(false);
+     result.samples=result.samples.map((s,i)=>{
+      const f=r.frames[i];
+      return fresh.has(s[0])&&(custom||f.layers.some(l=>l.mask)||config.alpha&&s[0]===origin)?
+       R.output(result,r,f):s
+     })
+    }
+   }
    if(!VM.valid(result))throw Error('无法保存全部原片轮廓，请缩短分析范围');
    return result
   }

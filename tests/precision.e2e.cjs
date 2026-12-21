@@ -23,6 +23,12 @@ async function fixture(t){
    const {w,h,first,last,origin}=job.cfg;
    const send=(type,data)=>target.dispatchEvent(new MessageEvent('message',{data:{id,type,data}}));
    const event=msg=>send('event',JSON.stringify(msg));
+   if(job.cfg.edit){
+    const {mask,value}=job.cfg.edit;
+    let count=0;
+    for(let n=first;n<=last;n++)if(n!==origin){event({patch:[n,mask,value]});count++}
+    event({report:{count,seconds:.03}});send('exit',null);return
+   }
    if(reason==='failure'){send('error','分析器加载失败');return}
    const data=new Uint8Array(w*h);data.fill(255,66*w,152*w);data[0]=111;
    const code=VideoMatte.packAlpha(data);
@@ -30,6 +36,15 @@ async function fixture(t){
    const inclusive=VideoMatte.packAlpha(data);
    event({preview:[origin,'anchor',100,code],progress:.1});
    for(let i=first;i<=last;i++)if(i!==origin||reason!=='missing'){
+    if(reason==='refine'||reason==='sparse'){
+     const hand=new Uint8Array(w*h);hand.fill(255,24*w,66*w);
+     const edge=new Uint8Array(w*h);edge.fill(255,66*w,151*w);edge[0]=111;
+     const detail={layers:[{base:code,auto:VideoMatte.packAlpha(edge)},{base:VideoMatte.packAlpha(hand)}]};
+     if(reason==='sparse'&&i!==38)detail.layers.pop();
+     else edge.fill(255,24*w,66*w);
+     event({sample:[i,i===origin?'anchor':'auto',i===origin?100:70,VideoMatte.packAlpha(edge)],detail});
+     continue
+    }
     event({sample:[i,i===origin?'anchor':i===31?'review':'auto',i===origin?100:70,code],
       ...(reason==='part'&&i===origin?{inclusive}:{})})
    }
@@ -143,4 +158,174 @@ test('原片交互 · 取消、晚到、失败、缺帧及背景剪辑冲突不�
  await click('#precisionCancel');
  assert.deepEqual(await evaluate(()=>doc),edited);
  await key('Control+z');assert.deepEqual(await evaluate(()=>doc),original)
+});
+
+test('精修 · 原始对照、附属物、局部画笔、保护、撤销、强度、保存与重开',async t=>{
+ const {draw,click,el,page,evaluate,save,load,key}=await fixture(t);
+ const original=await evaluate(()=>doc);
+ await click('#precisionOpen');await draw(36);await evaluate(()=>emitResult(1,'refine'));
+ await el('#rfBar').waitFor();
+ await el('#precisionMode').selectOption('alpha');
+ const alpha=(x,y)=>evaluate(([x,y])=>$('precisionCanvas').getContext('2d').getImageData(x,y,1,1).data[0],[x,y]);
+ assert.ok(await el('#precisionInclude').isChecked());
+ assert.equal(await alpha(5,30),255);assert.equal(await alpha(5,151),0);
+ await click('#rfCompare');assert.equal(await alpha(5,151),255);
+ await click('#rfCompare');await click('#rfEnabled');assert.equal(await alpha(5,151),255);
+ await click('#rfEnabled');await el('#rfStrength').fill('40');assert.equal(await alpha(5,151),153);
+ await click('#precisionInclude');assert.equal(await alpha(5,30),0);
+ await click('#precisionInclude');await click('#rfAdvanced');
+ await el('#rfLayer').selectOption('1');await click('#rfSolo');assert.equal(await alpha(5,80),0);
+ await click('#rfSolo');await click('[data-brush="erase"]');
+ const paint=async(x,y)=>{
+  const box=await el('#precisionCanvas').boundingBox();
+  await page.mouse.click(box.x+x*box.width/384,box.y+y*box.height/216);
+  await page.waitForFunction(()=>!$('precisionGo').disabled)
+ };
+ await paint(52,42);
+ assert.equal(await alpha(52,42),0);assert.equal(await alpha(150,42),255);
+ await click('#rfUndo');assert.equal(await alpha(52,42),255);
+ await click('#rfRedo');assert.equal(await alpha(52,42),0);
+ await click('#rfResetFrame');assert.equal(await alpha(52,42),255);
+ await key('Control+z');assert.equal(await alpha(52,42),0);
+ await click('[data-brush="sample"]');await paint(131,25);await paint(222,108);
+ assert.ok(await page.locator('#rfSwatches button').count()>0);
+ await el('#rfTolerance').fill('75');
+ for(const mode of ['black','white','custom','cut','image','tint','alpha'])await el('#precisionMode').selectOption(mode);
+ assert.equal(await evaluate(()=>jobs.length),1);
+ assert.deepEqual(await evaluate(()=>doc),original);
+ await click('#precisionGo');await el('#precisionView').waitFor({state:'detached'});
+ const edited=await evaluate(()=>doc),track=edited.parts.at(-1).mask.track;
+ assert.equal(track.refine.strength,40);
+ assert.ok(track.refine.frames.find(x=>x.n===36).layers[1].guard);
+ const path=await save();
+ await key('Control+z');assert.deepEqual(await evaluate(()=>doc),original);
+ await load(path);assert.deepEqual(await evaluate(()=>doc),edited);
+ const lane=edited.parts.at(-1).lane;
+ await click('[data-part="'+lane+'"]');await click('#editMask');await click('#precisionEdit');
+ await page.waitForFunction(()=>$('precisionCanvas').dataset.frame==='36');
+ await el('#precisionMode').selectOption('alpha');
+ assert.equal(await alpha(52,42),0);await click('#rfReset');assert.equal(await alpha(52,42),255);
+ await click('#precisionCancel');assert.deepEqual(await evaluate(()=>doc),edited);
+ await click('#hideFrame');await click('#precisionEdit');
+ await page.waitForFunction(()=>$('precisionCanvas').dataset.frame==='36');
+ await el('#precisionMode').selectOption('alpha');
+ await el('#rfStrength').fill('100');assert.equal(await alpha(50,86),0);
+ await click('#rfUnmute');
+ assert.equal(await alpha(50,86),255);assert.equal(await alpha(52,42),0);
+ await click('#rfUndo');assert.equal(await alpha(50,86),0);
+ await click('#precisionCancel');await key('Control+z');
+ assert.deepEqual(await evaluate(()=>doc),edited)
+});
+test('精修 · 取消传播、双向范围、锁定像素、已提交工程重选与撤回补框',async t=>{
+ const {draw,click,el,page,evaluate,key}=await fixture(t);
+ const raw=await evaluate(()=>doc);
+ await click('#precisionOpen');await draw(36);await evaluate(()=>emitResult(1,'refine'));
+ await click('#rfAdvanced');await el('#precisionMode').selectOption('alpha');
+ const alpha=()=>evaluate(()=>$('precisionCanvas').getContext('2d').getImageData(145,111,1,1).data[0]);
+ async function seek(n){
+  await el('#precisionSeek').fill(String(n));
+  await page.waitForFunction(n=>+$('precisionCanvas').dataset.frame===n,n)
+ }
+ const paint=async tool=>{
+  await click('[data-brush="'+tool+'"]');
+  const b=await el('#precisionCanvas').boundingBox();
+  await page.mouse.click(b.x+145*b.width/384,b.y+111*b.height/216)
+ };
+ await seek(34);await paint('protect');await page.waitForFunction(()=>!$('precisionGo').disabled);
+ await seek(36);
+ await click('#rfAuto');await el('#rfSpan').selectOption('6');
+ await paint('erase');await page.waitForFunction(()=>jobs.length===2);
+ assert.ok(await el('#precisionOffset').isDisabled());
+ assert.ok(await el('#precisionLeft').isDisabled());
+ assert.ok(await el('#precisionRight').isDisabled());
+ await click('#rfAbort');await page.waitForFunction(()=>!$('precisionGo').disabled);
+ assert.ok(await evaluate(()=>jobs[1].cancel));assert.equal(await alpha(),255);
+ await paint('erase');await page.waitForFunction(()=>jobs.length===3);
+ assert.deepEqual(await evaluate(()=>[jobs[2].cfg.first,jobs[2].cfg.last]),[30,42]);
+ await evaluate(()=>{emitResult(2);emitResult(3)});
+ await page.waitForFunction(()=>!$('precisionGo').disabled);
+ for(const n of [29,30,34,36,42,43]){
+  await seek(n);assert.equal(await alpha(),[29,34,43].includes(n)?255:0)
+ }
+ await key('Control+z');await seek(42);assert.equal(await alpha(),255);
+ await key('Control+y');assert.equal(await alpha(),0);
+ await el('#rfStrength').fill('40');await click('#precisionInclude');
+ await click('#precisionAdd');await page.waitForFunction(()=>$('precisionGo').hidden||!$('precisionGo').disabled);
+ assert.ok(await evaluate(()=>$('precisionGo').hidden),await el('#precisionStatus').innerText());
+ await draw(42);await page.waitForFunction(()=>jobs.length===4);
+ await evaluate(()=>emitResult(4,'refine'));
+ assert.equal(await el('#rfStrength').inputValue(),'40');
+ assert.equal(await el('#precisionInclude').isChecked(),false);
+ assert.equal(await alpha(),0);
+ await click('#precisionReturn');await page.waitForFunction(()=>!$('rfPane').hidden);
+ assert.equal(await alpha(),0);assert.deepEqual(await evaluate(()=>doc),raw);
+ await click('#precisionGo');await el('#precisionView').waitFor({state:'detached'});
+ assert.equal(await evaluate(()=>doc.parts.at(-1).mask.track.refine.strength),40);
+ await key('Control+z');assert.deepEqual(await evaluate(()=>doc),raw)
+});
+test('精修 · 定位不在起始帧的物件，笔刷直径匹配缩放，中键平移不留下笔画',async t=>{
+ const {draw,click,el,page,evaluate,key}=await fixture(t);
+ await click('#precisionOpen');await draw(36);await evaluate(()=>emitResult(1,'sparse'));
+ await click('#rfAdvanced');await el('#rfLayer').selectOption('1');
+ await click('#rfLocate');
+ await page.waitForFunction(()=>$('precisionCanvas').dataset.frame==='38');
+ assert.equal(await el('#rfLocate').isVisible(),false);
+ await click('#precisionZoom');await click('#precisionZoom');
+ const view=await el('#precisionView').boundingBox();
+ const x=view.x+view.width*.5,y=view.y+view.height*.5;
+ await page.mouse.move(x,y);
+ await key(']');
+ assert.equal(await el('#rfSize').inputValue(),'36');
+ const width=(await el('#precisionCanvas').boundingBox()).width;
+ assert.ok(Math.abs((await el('#rfCursor').boundingBox()).width-width*36/384)<1);
+ const left=await evaluate(()=>$('precisionView').scrollLeft);
+ await page.mouse.down({button:'middle'});
+ await page.mouse.move(x-60,y-8,{steps:4});
+ await page.mouse.up({button:'middle'});
+ assert.ok(await evaluate(()=>$('precisionView').scrollLeft)>left+50);
+ const focus=()=>evaluate(()=>{
+  const view=$('precisionView'),canvas=$('precisionCanvas');
+  return [(view.scrollLeft+view.clientWidth/2)/canvas.offsetWidth,
+   (view.scrollTop+view.clientHeight/2)/canvas.offsetHeight]
+ });
+ const point=await focus();
+ for(const [width,height] of [[1520,940],[1024,736],[760,690],[1280,790]]){
+  await page.setViewportSize({width,height});
+  await evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+  const current=await focus();
+  for(let i=0;i<2;i++)assert.ok(Math.abs(current[i]-point[i])<.01,[width,current,point].join(' · '))
+ }
+ assert.ok(await el('#rfUndo').isDisabled());
+ assert.equal(await evaluate(()=>jobs.length),1);
+ await click('#precisionCancel')
+})
+
+test('精修 · 从 0 开始定位选段内任一源帧，单帧微调与强度撤回不重新推理',async t=>{
+ const {draw,click,el,page,evaluate,key}=await fixture(t);
+ const original=await evaluate(()=>doc);
+ await click('#precisionOpen');await draw(36);await evaluate(()=>emitResult(1,'refine'));
+ const offset=el('#precisionOffset');
+ const check=async n=>{
+  await page.waitForFunction(n=>+$('precisionCanvas').dataset.frame===n,n);
+  assert.equal(await offset.inputValue(),String(n-28));
+  assert.equal(await el('#precisionSeek').inputValue(),String(n));
+  assert.match(await el('#precisionAt').innerText(),new RegExp('源帧 '+n))
+ };
+ await check(36);assert.equal(await offset.getAttribute('max'),'17');
+ await offset.fill('5');await key('Enter');await check(33);
+ await click('#precisionLeft');await check(32);await key('ArrowRight');await check(33);
+ await click('#precisionRight');await check(34);await key('ArrowLeft');await check(33);
+ await offset.fill('0');await key('Escape');await check(33);
+ await offset.fill('');await key('Enter');await check(33);
+ await offset.fill('5.5');await key('Enter');await check(33);
+ await offset.fill('120');await key('Enter');await check(45);
+ assert.equal(await el('#precisionRight').isDisabled(),true);
+ await offset.fill('-4');await key('Enter');await check(28);
+ assert.equal(await el('#precisionLeft').isDisabled(),true);
+ await el('#rfStrength').fill('40');await key('Control+z');
+ assert.equal(await el('#rfStrength').inputValue(),'100');
+ await key('Control+y');assert.equal(await el('#rfStrength').inputValue(),'40');
+ await click('#rfAdvanced');await offset.fill('7');await key('Enter');await check(35);
+ assert.equal(await evaluate(()=>jobs.length),1);
+ await click('#precisionCancel');assert.deepEqual(await evaluate(()=>doc),original)
 });

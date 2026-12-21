@@ -28,7 +28,8 @@ def run(args):
         (root/'request.json').write_text(json.dumps(config), encoding='utf-8')
         start = time.perf_counter()
         first_preview = None
-        with tempfile.TemporaryDirectory() as work, (root/'samples.ndjson').open('w', encoding='utf-8') as fp:
+        with (tempfile.TemporaryDirectory() as work, (root/'samples.ndjson').open('w', encoding='utf-8') as fp,
+              (root/'layers.ndjson').open('w', encoding='utf-8') as layers):
             def receive(**event):
                 nonlocal first_preview
                 if 'preview' in event and first_preview is None:
@@ -37,7 +38,14 @@ def run(args):
                     print(event['message'], flush=True)
                 if 'sample' in event:
                     fp.write(json.dumps(event['sample'], separators=(',', ':'))+'\n')
-            report = process(src, config, args.models, work, receive)
+                    if 'detail' in event:
+                        layers.write(json.dumps([event['sample'][0], event['detail']], separators=(',', ':'))+'\n')
+            # Keep the exact pre-association subject and optional inclusive
+            # alternative separate from the common refinement input.
+            with (root/'tracker.ndjson').open('x', encoding='utf-8') as raw:
+                def observe(*row):
+                    raw.write(json.dumps(row, separators=(',', ':'))+'\n')
+                report = process(src, config, args.models, work, receive, observe=observe)
         report['previewSeconds'] = first_preview
         (root/'report.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
         print(json.dumps(report), flush=True)

@@ -28,6 +28,11 @@ test('浏览器一框双向跟踪 · 取消、收起、复核、创建透明层�
  await el('#precisionMode').selectOption('alpha');
  await el('#precisionSeek').fill('32');
  await page.waitForFunction(()=>$('precisionCanvas').dataset.frame==='32');
+ assert.equal(await el('#precisionOffset').inputValue(),'4');
+ for(const [mode,expected] of [['black',[0,0,0]],['white',[255,255,255]],['custom',[115,119,126]]]){
+  await el('#precisionMode').selectOption(mode);
+  assert.deepEqual(await evaluate(()=>[...$('precisionCanvas').getContext('2d').getImageData(0,0,1,1).data]),[...expected,255])
+ }
  assert.deepEqual(await evaluate(()=>doc),original);
  await click('#precisionGo');
  const result=await evaluate(()=>doc);

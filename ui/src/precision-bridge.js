@@ -6,11 +6,33 @@ const PrecisionBridge=(()=>{
  const local=!!native;
  let serial=0;
  function analyze(asset,config,old,notify,signal){
-  return local?desktop(asset.file,config,old,notify,signal):quick(asset,config,notify,signal)
+  return local?desktop(original(asset),config,old,notify,signal):quick(asset,config,notify,signal)
+ }
+ const sources=new WeakMap(),ids=new WeakMap();
+ let nextFile=0;
+ function release(asset){
+  const file=asset.file||sources.get(asset);
+  if(file&&ids.has(file)){
+   const id=ids.get(file);ids.delete(file);
+   if(local)try{native.postMessage({id,op:'release'})}catch{}
+  }
+  sources.delete(asset)
+ }
+ function original(asset){
+  if(asset.file)return asset.file;
+  if(!sources.has(asset)){
+   if(asset.kind!=='image'||!asset.src?.startsWith('data:image/'))throw Error('原图不可用');
+   sources.set(asset,new Blob([VM.bytes(asset.src.slice(asset.src.indexOf(',')+1))]))
+  }
+  return sources.get(asset)
+ }
+ function revise(asset,config,notify,signal){
+  if(!local)throw Error('局部模型和运动传播请使用本机版');
+  return desktop(original(asset),config,null,notify,signal)
  }
  function desktop(file,config,old,notify,signal){
   return new Promise((resolve,reject)=>{
-   const id=++serial,draft=Precision.draft(config,old);
+   const id=++serial,draft=config.edit||config.polish?null:Precision.draft(config,old),edits=new Map();
    let pos=0,ended=false,report,started=false;
    const send=message=>native.postMessage({id,...message});
    function done(error){
@@ -24,6 +46,10 @@ const PrecisionBridge=(()=>{
     }else{
      try{
       if(!report)throw Error('分析器未能完成，请检查本机运行库');
+      if(!draft){
+       if(edits.size!==report.count||config.polish&&edits.size!==config.polish.length)throw Error('精修响应不完整');
+       resolve({edits,report});return
+      }
       const track=draft.finish();
       const inclusive=draft.inclusive.size?draft.finish(true):null;
       resolve({track,inclusive,report})
@@ -49,7 +75,19 @@ const PrecisionBridge=(()=>{
      }else if(m.type==='event'){
       const e=JSON.parse(m.data);
       if(e.error)throw Error(e.error);
-      if(e.sample)draft.add(e.sample,e.inclusive);
+      if(e.patch){
+       const [n,mask,value]=e.patch;
+       if(!config.edit||!Number.isInteger(n)||n<config.first||n>config.last||edits.has(n)||
+          ![mask,value].every(alpha=>VM.validAlpha({w:config.w,h:config.h,alpha})))throw Error('局部结果无效');
+       edits.set(n,{mask,value})
+      }
+      if(e.polished){
+       const [n,d]=e.polished;
+       if(!config.polish||config.polish[edits.size]?.[0]!==n||edits.has(n)||
+         !VM.validDetail(d,config.w,config.h))throw Error('重算图层无效');
+       edits.set(n,d)
+      }
+      if(e.sample)draft.add(e.sample,e.inclusive,e.detail);
       if(e.report)report=e.report;
       notify(e)
      }else if(m.type==='exit')done()
@@ -58,7 +96,8 @@ const PrecisionBridge=(()=>{
    if(signal.aborted)return cancel();
    signal.addEventListener('abort',cancel,{once:true});
    native.addEventListener('message',receive);
-   const request={op:'begin',id,size:file.size,config:JSON.stringify(config)};
+   if(!ids.has(file))ids.set(file,++nextFile);
+   const request={op:'begin',id,cache:ids.get(file),size:file.size,config:JSON.stringify(config)};
    try{
     if(file instanceof File&&typeof native.postMessageWithAdditionalObjects==='function'){
      try{native.postMessageWithAdditionalObjects(request,[file]);return}catch{}
@@ -127,5 +166,5 @@ const PrecisionBridge=(()=>{
    return {track,report:{device,seconds:(performance.now()-start)/1000,count}}
   }finally{signal.removeEventListener('abort',close);close();await reader.close()}
  }
- return {local,analyze}
+ return {local,analyze,revise,release}
 })();

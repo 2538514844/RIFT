@@ -16,13 +16,17 @@ class Source:
     screenshot from the interactive viewer.
     """
 
-    def __init__(self, path, *, rate=None, cache_bytes=96 << 20, image_ext='.png'):
+    def __init__(self, path, *, rate=None, cache_bytes=96 << 20, image_ext='.png', still=False):
         self.path = Path(path).resolve()
         self.cap = None
         self.cache = OrderedDict()
         self._position = 0
         self.files = None
-        if self.path.is_dir():
+        if still:
+            if not self.path.is_file():
+                raise ValueError('原图不存在')
+            self.files, self.count, self.fps = [self.path], 1, 30.
+        elif self.path.is_dir():
             # Some benchmarks ship original JPEGs alongside PNG labels. Only
             # read the extension explicitly requested for that dataset.
             if image_ext not in ('.png', '.jpg'):

@@ -431,4 +431,46 @@ def retry_background(predictor, frame, seed, box):
     for count, _, mask in sorted(votes, key=lambda a: -a[1]):
         if any(other != count and area(mask & v) > .80*area(mask | v) for other, _, v in votes):
             return mask
+    return focus_foreground(predictor, seed, box, positive, negative)
+
+
+def focus_foreground(predictor, seed, box, positive, negative):
+    """A wide drag can return a smooth backdrop even with signed prompts.
+
+    Ask about the dominant enclosed object at its own scale. The enclosing
+    shape only proposes a new box. Never return the negative of the initial
+    prediction. Require a fresh consensus across boxed and unboxed prompts.
+    """
+    l, t, r, b = box
+    selected = seed[t:b, l:r]
+    if selected.mean() < .45 or min(r-l, b-t) < 32:
+        return seed
+    _, labels, stats, _ = cv2.connectedComponentsWithStats((~selected).view(np.uint8))
+    if len(stats) < 2:
+        return seed
+    main = 1+int(np.argmax(stats[1:, 4]))
+    x, y, w, h, size = (int(v) for v in stats[main])
+    if size < .72*area(~selected) or w*h > .85*selected.size or min(w,h) < 20:
+        return seed
+    inside = [(u,v) for u,v in positive if labels[v-t,u-l] == main]
+    if len(inside) < 3:
+        return seed
+    crop = np.float32([x+l,y+t,x+l+w-1,y+t+h-1])
+    proposals = []
+    for points, bounds in [(inside, None), (inside[:2], crop), (inside, crop)]:
+        masks, scores, _ = predictor.predict(point_coords=np.float32(points+negative),
+            point_labels=np.int32([1]*len(points)+[0]*len(negative)), box=bounds, multimask_output=True)
+        for raw, score in zip(masks, scores, strict=True):
+            if not np.isfinite(score) or score < .57:
+                continue
+            mask = raw > 0
+            hit = area(mask[t:b,l:r] & (labels == main))
+            if (hit < .78*size or hit < .88*area(mask)
+                    or any(not mask[v,u] for u,v in inside)
+                    or any(mask[v,u] for u,v in negative)):
+                continue
+            proposals.append((float(score)+hit/(area(mask)+size-hit), bounds is None, mask))
+    for _, free, mask in sorted(proposals, key=lambda v:-v[0]):
+        if any(free != other and area(mask & m) > .83*area(mask | m) for _,other,m in proposals):
+            return mask
     return seed

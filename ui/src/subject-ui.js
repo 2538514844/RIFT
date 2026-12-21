@@ -127,5 +127,5 @@ const SubjectUI=(()=>{
    if(url)URL.revokeObjectURL(url)
   }
  }
- return {infer,segment,stop,available,prompt,session}
+ return {infer,segment,stop,available,prompt,session,refineWorker:()=>unpack('refineWorker')}
 })();

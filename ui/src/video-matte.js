@@ -122,8 +122,46 @@ const VideoMatte=(()=>{
   });
   return runs
  }
+ // v3 keeps its render-ready samples. The optional refinement recipe is
+ // lossless and portable, so reopening never needs the original AI models.
+ const record=(o,keys)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k));
+ function validDetail(d,w,h,count=9,check=code=>walk(code,w*h)){
+  if(!record(d,['layers','tint'])||!Array.isArray(d.layers)||!d.layers.length||d.layers.length>count)return false;
+  for(const [index,layer] of d.layers.entries()){
+   if(!record(layer,['base','auto','mask','value','guard','excluded','originalRGB'])||typeof layer.base!=='string'||
+      'excluded' in layer&&(index!==0||!layer.excluded)||
+      'originalRGB' in layer&&(!layer.mask||!layer.originalRGB)||
+      ('mask' in layer)!==('value' in layer)||('mask' in layer&&!layer.mask)||
+      !Object.values(layer).every(check))return false
+  }
+  return !('tint' in d)||Array.isArray(d.tint)&&d.tint.length===3&&d.tint.every(check)
+ }
+ function plainFrame([n,state,score,base]){
+  return {n,state,score,layers:[{base}]}
+ }
+ function validRefinement(t){
+  const r=t.refine;
+  if(t.v!==3||!record(r,['v','enabled','strength','visible','frames','palette'])||r.v!==1||
+    typeof r.enabled!=='boolean'||!Number.isInteger(r.strength)||r.strength<0||r.strength>100||
+    !Array.isArray(r.visible)||!r.visible.length||r.visible.length>9||!r.visible.every(x=>typeof x==='boolean')||
+    !Array.isArray(r.frames)||r.frames.length!==t.samples.length)return false;
+  if('palette' in r&&(!Array.isArray(r.palette)||r.palette.length>16||r.palette.some(c=>
+    !Array.isArray(c)||c.length!==3||c.some(n=>!Number.isInteger(n)||n<0||n>255))))return false;
+  let total=0;
+  function check(code){
+   return typeof code==='string'&&(total+=code.length)<=256*1024**2&&walk(code,t.w*t.h)
+  }
+  return r.frames.every((f,i)=>{
+   if(!record(f,['n','state','score','layers','tint','mute'])||
+     'mute' in f&&(f.mute!==true||t.samples[i][1]!=='hidden'))return false;
+   const {n,state,score,mute,...detail}=f;
+   return n===t.samples[i][0]&&states.includes(state)&&Number.isInteger(score)&&score>=0&&score<=100&&
+    validDetail(detail,t.w,t.h,r.visible.length,check)&&
+    ((state==='lost'||state==='hidden')===!f.layers.some(l=>l.base))
+  })
+ }
  function valid(track){
-  if(!isTrack(track)||Object.keys(track).some(k=>!['v','w','h','samples'].includes(k)))return false;
+  if(!isTrack(track)||Object.keys(track).some(k=>!['v','w','h','samples','refine'].includes(k)))return false;
   const {w,h,samples}=track;
   const high=track.v===3;
   if(high?!alphaSize(w,h):![w,h].every(n=>Number.isInteger(n)&&n>=16&&n<=1024))return false;
@@ -138,7 +176,7 @@ const VideoMatte=(()=>{
     (total+=code.length)>(high?128*1024**2:35000000)||!(high?walk(code,w*h):decode(code,w*h)))return false;
    last=n
   }
-  return true
+  return !('refine' in track)||validRefinement(track)
  }
  function at(track,n){
   const list=track.samples;
@@ -166,7 +204,15 @@ const VideoMatte=(()=>{
  function replace(track,samples){
   const out=new Map(track.samples.map(s=>[s[0],s]));
   for(const s of samples)out.set(s[0],s);
-  return {...track,samples:[...out.values()].sort((a,b)=>a[0]-b[0])}
+  const next={...track,samples:[...out.values()].sort((a,b)=>a[0]-b[0])};
+  if(track.refine){
+   const old=new Map(track.refine.frames.map((f,i)=>[f.n,[track.samples[i],f]]));
+   next.refine={...track.refine,frames:next.samples.map(s=>{
+    const pair=old.get(s[0]);
+    return pair&&pair[0][3]===s[3]&&pair[0][1]===s[1]?pair[1]:plainFrame(s)
+   })}
+  }
+  return next
  }
  function interval(track,origin,frames){
   // Corrections partition the native timeline. A rerun stops before the
@@ -179,6 +225,7 @@ const VideoMatte=(()=>{
   const ids=[...new Set(frames)].filter(n=>n>lo&&n<hi).sort((a,b)=>a-b);
   return [ids.filter(n=>n>origin),ids.filter(n=>n<origin).reverse()]
  }
- return {valid,at,region,pack,interval,replace,manual,isTrack,packAlpha,alphaInto,validAlpha,visibleRuns,bytes,encode}
+ return {valid,at,region,pack,interval,replace,manual,isTrack,packAlpha,alphaInto,validAlpha,visibleRuns,bytes,encode,
+  plainFrame,validDetail,walk}
 })();
 if(typeof module!=='undefined')module.exports=VideoMatte;

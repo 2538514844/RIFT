@@ -14,6 +14,22 @@ const ProjectFile=(()=>{
  // Only known matte fields are eligible for attachments. Project-supplied
  // strings are never interpreted as filenames or URLs.
  function transform(doc,convert){
+  function refinement(r){
+   if(!r||r.v!==1||!Array.isArray(r.frames)||r.frames.length>36000)throw invalid();
+   return {...r,frames:r.frames.map(f=>{
+    if(!Array.isArray(f?.layers)||f.layers.length>9)throw invalid();
+    const frame={...f,layers:f.layers.map(l=>{
+     const layer={...l};
+     for(const k of ['base','auto','mask','value','guard','excluded','originalRGB'])if(k in layer)layer[k]=convert(layer[k]);
+     return layer
+    })};
+    if('tint' in frame){
+     if(!Array.isArray(frame.tint)||frame.tint.length!==3)throw invalid();
+     frame.tint=frame.tint.map(convert)
+    }
+    return frame
+   })}
+  }
   function shape(s){
    if(s?.region?.alpha===undefined)return s;
    return {...s,region:{...s.region,alpha:convert(s.region.alpha)}}
@@ -25,7 +41,7 @@ const ProjectFile=(()=>{
    if(m.track?.v===3)m.track={...m.track,samples:m.track.samples.map(s=>{
     if(!Array.isArray(s)||s.length!==4)throw invalid();
     return [s[0],s[1],s[2],convert(s[3])]
-   })};
+   }),...(m.track.refine!==undefined?{refine:refinement(m.track.refine)}:{})};
    return {...p,mask:m}
   }
   const result={...doc};

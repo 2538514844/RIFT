@@ -41,8 +41,28 @@ function overlayBox(project,frame,assets,p,override){
 function pictureMask(p,frame,assets){
  const mask=MaskModel.sample(p.source.mask,frame-p.start);
  if(!VideoMatte.isTrack(mask?.track)||mask.follow!=='clip')return mask;
- const n=TimeMap.frame(p.source,frame-p.start,assets[p.source.asset]);
+ const a=assets[p.source.asset],n=a.kind==='image'?0:TimeMap.frame(p.source,frame-p.start,a);
  return {...mask,points:[],strokes:[],region:VideoMatte.region(mask.track,n)}
+}
+// Apply sparse, bounded foreground color corrections only to the layer.
+// The mask, source asset and text occlusion remain independent of RGB.
+const paintBuffers=new WeakMap();
+function cleanedSource(ctx,img,mask,n){
+ const t=mask?.track,r=t?.refine;
+ if(!r?.enabled||!r.strength||mask.invert||mask.follow!=='clip')return img;
+ const detail=MatteRecipe.frame(r,n);
+ if(!detail?.tint||detail.mute||!detail.layers.some((p,i)=>r.visible[i]&&(p.base||p.auto||p.value)))return img;
+ const roi=MatteRecipe.tintBounds(detail.tint,t.w,t.h);
+ if(!roi)return img;
+ let out=paintBuffers.get(ctx);
+ if(!out||out.canvas.width!==t.w||out.canvas.height!==t.h){
+  out=new OffscreenCanvas(t.w,t.h).getContext('2d',{willReadFrequently:true});paintBuffers.set(ctx,out)
+ }
+ out.globalCompositeOperation='copy';out.drawImage(img,0,0,t.w,t.h);
+ const colors=out.getImageData(roi.x,roi.y,roi.width,roi.height);
+ MatteRecipe.tintPixels(colors.data,detail.tint,r.strength,roi,MatteRecipe.colorLocks(r,detail));
+ out.putImageData(colors,roi.x,roi.y);
+ return out.canvas
 }
 function maskBox(project,frame,assets,p,mask,override){
  const main=p.lane==='v',a=assets[p.source.asset];
@@ -74,6 +94,10 @@ function paintLayer(ctx,project,frame,assets,override,p,img,rect,plain=false){
    else if(flash)source=Composite.picture(ctx,project,frame,assets,img)
   }
   const m=pictureMask(p,frame,assets);
+  if(m?.track?.refine){
+   const a=assets[p.source.asset];
+   source=cleanedSource(ctx,source,m,a.kind==='image'?0:TimeMap.frame(p.source,frame-p.start,a))
+  }
   if(m)effects.push({mask:m,box:maskBox(project,frame,assets,p,m,override)})
  }
  Composite.paint(ctx,source,rect,effects,assets,project,flash)

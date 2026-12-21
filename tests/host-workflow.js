@@ -18,34 +18,150 @@
   const bytes=await window.testProject.slice(offset,offset+512*1024).arrayBuffer();
   window.testBlock=VideoMatte.encode(new Uint8Array(bytes))
  };
+ // Reopen a saved v3 layer. Exercise either an edit.18 upgrade with a
+ // confirmed region, or a new object with a single propagated brush.
+ async function recoverProject(cfg,started,operations){
+  const project=await ProjectFile.load(new Blob(parts.splice(0)));
+  newDoc(project.doc,project.pool,project.frame);
+  await previewFrames.ready();
+  const original=JSON.stringify(doc),p=doc.parts.at(-1),old=p.mask.track;
+  const priorRecipe=MatteRecipe.start(old),target=old.samples[cfg.offset][0],index=priorRecipe.visible.length;
+  const asset=pool[p.asset],initial=priorRecipe.frames;
+  let reads=0;
+  chrome.webview.addEventListener('message',e=>{
+   const m=e.data;
+   if(m.type==='more')reads++;
+   if(m.type!=='event')return;
+   const event=JSON.parse(m.data);
+   if(event.error)errors.push(event.error);
+   if(event.report)operations.push({...event.report,reads});
+   if(event.message)qa('status',event.message)
+  });
+  PrecisionUI.open(EditModel.item(doc,{lane:p.lane,id:p.id}),true,false,true);
+  const canvas=$('precisionCanvas'),offset=$('precisionOffset');
+  await wait(()=>!!canvas?.dataset.frame);
+  offset.value=cfg.offset;offset.onchange();
+  await wait(()=>+canvas.dataset.frame===target);
+  const change=(id,value)=>{
+   const el=$(id);el.value=value;
+   el.dispatchEvent(new Event('input'));el.dispatchEvent(new Event('change'))
+  };
+  change('precisionMode','alpha');
+  const shot=()=>canvas.toDataURL(),before=shot();
+  if(cfg.polish)check(!old.refine,'请使用尚未精修的原片工程');
+  else{
+   $('rfCreate').click();
+   check(+$('rfLayer').value===index,'未新建独立物件');
+   change('rfSpan',cfg.span);$('rfAuto').click();
+   check($('rfAuto').checked,'未启用自动传播')
+  }
+  change('rfSize',cfg.diameter);
+  document.querySelector('[data-brush="'+(cfg.polish?'protect':'infer')+'"]').click();
+  const rect=canvas.getBoundingClientRect();
+  canvas.setPointerCapture=()=>{};
+  const hit=(type,[x,y])=>canvas.dispatchEvent(new PointerEvent(type,{button:0,pointerId:2,
+   clientX:rect.x+rect.width*x/old.w,clientY:rect.y+rect.height*y/old.h,cancelable:true}));
+  hit('pointerdown',cfg.points[0]);
+  cfg.points.slice(1).forEach(pt=>hit('pointermove',pt));
+  hit('pointerup',cfg.points.at(-1));
+  await wait(()=>!$('precisionGo').disabled,180000);
+  if(cfg.polish){
+   check(before===shot()&&operations.length===0,'确认保护改变了原始轮廓');
+   $('rfPolish').click();
+   await wait(()=>!$('precisionGo').disabled,900000)
+  }
+  const after=shot();
+  qa('repair',$('precisionStatus').innerText);
+  check(after!==before&&operations.length===(cfg.polish?1:2)&&!$('precisionStatus').classList.contains('warn'),$('precisionStatus').innerText);
+  check(operations[0].reads===reads,'传播重复传输原片');
+  $('rfUndo').click();check(shot()===before,'撤回补笔失败');
+  $('rfRedo').click();check(shot()===after,'补笔重做失败');
+  if(cfg.polish){
+   $('rfCompare').click();check(shot()===before,'与旧版本初始帧不一致');
+   $('rfCompare').click();check(shot()===after,'恢复精修后不一致')
+  }else{
+   $('rfShow').click();check(shot()===before,'隐藏补充物件不一致');
+   $('rfUndo').click();check(shot()===after,'重新显示不一致')
+  }
+  check(JSON.stringify(doc)===original,'草稿影响工程');
+  $('precisionGo').click();
+  await wait(()=>!$('precisionView')||!$('precisionGo').disabled,120000);
+  check(!$('precisionView'),'应用失败 · '+$('toast').innerText);
+  const track=doc.parts.at(-1).mask.track,saved=JSON.stringify(doc);
+  check(doc.parts.length===project.doc.parts.length&&VideoMatte.valid(track),'未原位更新主体层');
+  historyStep(true);check(JSON.stringify(doc)===original,'应用撤回失败');
+  historyStep(false);check(JSON.stringify(doc)===saved,'应用重做失败');
+  const {blob}=ProjectFile.save(doc,pool,f),loaded=await ProjectFile.load(blob);
+  check(JSON.stringify(loaded.doc)===saved&&loaded.pool[p.asset-8].file.size===asset.file.size,'重开后工程改变');
+  const changed=[];
+  let protectedPixels=0,protectedChanges=0;
+  for(const [i,row] of track.refine.frames.entries()){
+   const layer=row.layers[index],prior=initial[i];
+   check(JSON.stringify(MatteRecipe.output(track,track.refine,row))===JSON.stringify(track.samples[i]),'重组不一致 '+i);
+   if(cfg.polish){
+    const body=row.layers[0];
+    check(body.base===old.samples[i][3]&&row.layers.length===1,'改变旧工程原始蒙版 '+i);
+    check((row.n===target)===!!body.guard,'确认区域范围异常 '+i);
+    if(track.samples[i][3]!==body.base)changed.push(i);
+    if(body.guard){
+     const guard=MatteRecipe.decode(track,body.guard),raw=MatteRecipe.decode(track,body.base);
+     const actual=MatteRecipe.decode(track,track.samples[i][3]),auto=MatteRecipe.decode(track,body.auto??body.base);
+     for(let j=0;j<guard.length;j++)if(guard[j]){
+      check(raw[j]===actual[j],'自动精修改写了已确认像素 '+j);
+      protectedPixels++;if(raw[j]!==auto[j])protectedChanges++
+     }
+    }
+    continue
+   }
+   check(JSON.stringify(prior)===JSON.stringify({...row,layers:row.layers.slice(0,prior.layers.length)}),'改变已有图层 '+i);
+   if(layer?.mask){
+    check(row.n===target?!!layer.guard:!layer.guard,'传播确认区错误 '+i);
+    check(!cfg.span||Math.abs(row.n-target)<=cfg.span,'超出指定范围 '+i);
+    changed.push(i)
+   }else check(JSON.stringify(track.samples[i])===JSON.stringify(old.samples[i]),'未传播帧发生变化 '+i)
+  }
+  if(cfg.polish)check(operations[0].count===initial.length&&protectedChanges>0&&changed.length>0,'旧工程确认区内没有验证到变化');
+  else check(changed.includes(cfg.offset)&&changed.length===operations[1].count+1,'传播数量与工程不符');
+  window.testProject=blob;
+  window.testResult={pass:!errors.length,operations,changed,protectedPixels,protectedChanges,reads,errors,frames:initial.length,
+   bytes:blob.size,elapsed:(Date.now()-started)/1000}
+ }
  window.testStart=async raw=>{
   const started=Date.now();
-  let report,dragged,previewSeconds;
+  let report,dragged,previewSeconds,refine,reads=0;
+  const itemFrames=new Set();
+  const operations=[];
   try{
    const cfg=JSON.parse(raw);
-   const asset=new File(parts.splice(0),'Subject.mp4',{type:'video/mp4'});
+   if(cfg.project)return await recoverProject(cfg,started,operations);
+   const asset=new File(parts.splice(0),cfg.still?'Subject.jpg':'Subject.mp4',{type:cfg.still?'image/jpeg':'video/mp4'});
    await importMedia([asset]);
    check(pool.length===9,$('dialog').innerText||'素材未导入');
    showAsset(8);$('startAsset').click();
    const a=pool[8],c=doc.clips[0];
-   c.d=cfg.d||c.d;c.sourceIn=cfg.sourceIn||0;
+   c.d=cfg.d||c.d;if(!cfg.still)c.sourceIn=cfg.sourceIn||0;
    render();go(cfg.frame??Math.floor(c.d/2));
    await previewFrames.ready();
    check(validate(doc,ProjectFile.describe(pool)),'测试工程无效');
-   const target=TimeMap.frame(c,f,a),original=JSON.stringify(doc);
+   const target=cfg.still?0:TimeMap.frame(c,f,a),original=JSON.stringify(doc);
    qa('source',[a.width,a.height,a.fps,a.nativeFrames,c.sourceIn,c.d,target]);
    chrome.webview.addEventListener('message',e=>{
     const m=e.data;
     if(m.type==='event'){
      const event=JSON.parse(m.data);
+     if(event.sample&&event.detail?.layers.slice(1).some(l=>l.auto??l.base))itemFrames.add(event.sample[0]);
      if(event.preview){previewSeconds=(Date.now()-dragged)/1000;qa('previewSeconds',previewSeconds)}
-     if(event.report)report=event.report;
+     if(event.report){
+      if(event.report.device)report=event.report;
+      else operations.push(event.report)
+     }
      if(event.error)errors.push(event.error);
      if(event.message&&events.at(-1)!==event.message){
       events.push(event.message);
       if(!event.message.includes(' / ')||events.length%18===0)qa('status',event.message)
      }
-    }else if(m.type!=='more')qa('bridge',m.type)
+    }else if(m.type==='more')reads++;
+    else qa('bridge',m.type)
    });
    async function draw(extra){
     if(extra){
@@ -86,13 +202,132 @@
    if(cfg.checkItem||report?.separated){
     await wait(()=>$('precisionCanvas').dataset.frame===String(target));
     check(!$('precisionItems').hidden,'未提供完整轮廓');
+    if(!cfg.checkItem&&target!==+$('precisionSeek').value)throw Error('复查帧与原片不对应');
+    const at=cfg.checkItem||itemFrames.has(target)?target:[...itemFrames][0]??report.firstItem;
+    if(at!==target){
+     $('precisionSeek').value=at;$('precisionSeek').oninput();
+     await wait(()=>$('precisionCanvas').dataset.frame===String(at))
+    }
     const signature=()=>$('precisionCanvas').toDataURL();
     const before=signature();
     $('precisionInclude').click();
     check(signature()!==before,'切换手持物未生效');
     $('precisionInclude').click();
     check(signature()===before,'切回人物轮廓不一致');
+    if(at!==target){
+     $('precisionSeek').value=target;$('precisionSeek').oninput();
+     await wait(()=>$('precisionCanvas').dataset.frame===String(target))
+    }
     qa('toggle',report.separated)
+   }
+   if(cfg.refine){
+    const beforeReads=reads;
+    const spec=cfg.refine,canvas=$('precisionCanvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+    const mode=name=>{const sel=$('precisionMode');sel.value=name;sel.onchange({target:sel})};
+    const seek=async n=>{
+     $('precisionSeek').value=n;$('precisionSeek').oninput();
+     await wait(()=>canvas.dataset.frame===String(n))
+    };
+    const change=(id,val)=>{
+     const el=$(id);el.value=val;el.dispatchEvent(new Event('input'));el.dispatchEvent(new Event('change'))
+    };
+    const signature=()=>canvas.toDataURL();
+    const stroke=async(tool,points,diameter=16,abort=false)=>{
+     const brush=document.querySelector('[data-brush="'+tool+'"]');
+     check(brush&&!$('rfPane').hidden,'未找到画笔 '+tool);
+     brush.click();change('rfSize',diameter);
+     const rect=canvas.getBoundingClientRect();
+     canvas.setPointerCapture=()=>{};
+     const hit=(e,[x,y])=>canvas.dispatchEvent(new PointerEvent(e,{button:0,pointerId:2,
+      clientX:rect.x+rect.width*x/a.width,clientY:rect.y+rect.height*y/a.height,cancelable:true}));
+     hit('pointerdown',points[0]);points.slice(1).forEach(p=>hit('pointermove',p));hit('pointerup',points.at(-1));
+     if(abort){check(!$('rfAbort').hidden,'未出现停止计算');$('rfAbort').click()}
+     await wait(()=>!$('precisionGo').disabled,120000);
+     qa('stroke',[tool,$('precisionStatus').innerText]);
+     check(!$('precisionStatus').classList.contains('warn'),tool+' · '+$('precisionStatus').textContent)
+    };
+    await seek(target);
+    check(!$('rfBar').hidden&&$('rfEnabled').checked,'未默认精修');
+    mode('alpha');
+    const result=signature(),calls=operations.length;
+    $('rfCompare').click();const raw=signature();$('rfCompare').click();
+    check(raw!==result&&signature()===result,'原始结果和精修结果比对失败');
+    change('rfStrength',0);check(signature()===raw,'强度 0 不等于原始');
+    change('rfStrength',42);check(signature()!==raw&&signature()!==result,'强度混合无效');
+    change('rfStrength',100);
+    check(signature()===result&&operations.length===calls,'参数拖动更改默认轮廓或触发重算');
+    $('rfAdvanced').click();
+    for(const name of ['black','white','custom','cut','image','tint','alpha'])mode(name);
+    $('precisionZoom').click();$('precisionZoom').click();check($('precisionZoom').innerText==='4×','未放大');
+    $('precisionZoom').click();
+    await stroke('sample',[[10,8]]);await stroke('sample',[[a.width/2,a.height/2]]);
+    check($('rfSwatches').childElementCount===2,'吸管多色采样失败');
+    await stroke('recompute',spec.edge,40,true);
+    check(signature()===result&&$('precisionStatus').textContent.includes('停止'),'中止改变了草稿');
+    await stroke('recompute',spec.edge,40);
+    check(signature()!==result,'局部重算未改变边缘');
+    $('rfUndo').click();check(signature()===result,'重算撤销不一致');
+    $('rfPolish').click();
+    await wait(()=>!$('precisionGo').disabled,120000);
+    check(!$('precisionStatus').classList.contains('warn')&&operations.at(-1).count===report.count,
+     '按原片重算失败 · '+$('precisionStatus').innerText);
+    $('rfUndo').click();check(signature()===result,'撤销整段精修不一致');
+    if(spec.missing){
+     $('rfCreate').click();
+     await stroke('infer',spec.missing,spec.diameter||32);
+     check(signature()!==result,'新物件无效');
+     const added=signature();
+     $('rfShow').click();check(signature()===result,'隐藏新物件不一致');
+     $('rfShow').click();check(signature()===added,'恢复新物件不一致');
+     $('rfUndo').click();$('rfUndo').click();check(signature()===added,'逐步回退不一致');
+     refine={added:true}
+    }
+    if(spec.patch){
+     const pt=spec.patch;
+     $('rfCreate').click();
+     await stroke('transfer',pt,12);
+     check(signature()===result,'拆分物件导致合成变化');
+     $('rfShow').click();check(signature()!==result,'手工划入物件未生效');
+     $('rfUndo').click();$('rfUndo').click();$('rfUndo').click();
+     check(signature()===result,'撤回手工分层失败');
+     change('rfLayer',0);
+     change('rfSpan',6);
+     if(spec.colors){
+      // Sample the original frame and verify that both a normal brush and
+      // its propagated version remain reversible together with RGB locks.
+      await stroke('sample',pt);
+      change('rfTolerance',60);
+      await stroke('colorOut',pt,12);
+      check(signature()!==result,'颜色排除没有擦除采样位置');
+      $('rfUndo').click();
+      check(signature()===result,'撤销颜色排除未恢复');
+      const start=operations.length;
+      $('rfAuto').click();
+      await stroke('colorKeep',pt,12);
+      check(operations.length===start+1&&operations.at(-1).count>0,'颜色保护传播失败');
+      qa('protectColor',operations.at(-1));
+      $('rfUndo').click();$('rfAuto').click();
+      check(signature()===result,'撤销颜色保护传播未恢复')
+     }
+     const count=operations.length;
+     await stroke('protect',pt,14);
+     $('rfPropagate').click();
+     await wait(()=>!$('precisionGo').disabled,120000);
+     check(operations.length===count+1&&operations.at(-1).count>0,$('precisionStatus').innerText);
+     qa('spread',operations.at(-1));
+     $('rfUndo').click();$('rfUndo').click();
+     check(signature()===result,'撤销传播未恢复');
+     $('rfAuto').click();
+     await stroke('erase',pt,10);
+     check(operations.length===count+2&&operations.at(-1).count>0&&signature()!==result,'自动传播失败');
+     const applied=signature();
+     $('rfUndo').click();check(signature()===result,'未一次回退涂抹与双向传播');
+     $('rfRedo').click();check(signature()===applied,'传播重做后不一致');
+     refine={...refine,spread:operations.at(-1).count}
+    }
+    $('rfDone').click();
+    check(reads===beforeReads,'局部编辑重复传输了原片');
+    check(JSON.stringify(doc)===original,'精修污染原始工程')
    }
    check(JSON.stringify(doc)===original,'草稿影响工程');
    const lock=doc.lock;doc.lock={...lock,v:true};$('precisionGo').click();doc.lock=lock;
@@ -100,6 +335,7 @@
    if(!$('precisionIssues').hidden)$('precisionNext').click();
    $('precisionMode').value='cut';$('precisionMode').onchange({target:$('precisionMode')});
    $('precisionGo').click();
+   await wait(()=>!$('precisionView')||!$('precisionGo').disabled,120000);
    check(!$('precisionView'),'创建透明层失败 · '+$('toast').innerText);
    const layer=doc.parts.at(-1),track=layer.mask.track;
    check(track.v===3&&VideoMatte.valid(track)&&track.w===a.width&&track.h===a.height,'输出轮廓无效');
@@ -110,16 +346,29 @@
    const {blob}=ProjectFile.save(doc,pool,f);
    window.testProject=blob;
    const loaded=await ProjectFile.load(blob);
-   check(JSON.stringify(loaded.doc)===ok&&loaded.pool[0].file.size===asset.size,'重开后内容不符');
+   check(JSON.stringify(loaded.doc)===ok&&(cfg.still?loaded.pool[0].src===a.src:loaded.pool[0].file.size===asset.size),'重开后内容不符');
+   if(track.refine){
+    for(let i=0;i<track.samples.length;i++){
+     const row=MatteRecipe.output(track,track.refine,track.refine.frames[i]);
+     check(JSON.stringify(row)===JSON.stringify(track.samples[i]),'精修层与冻结轮廓不符 · '+row[0])
+    }
+    if(refine?.spread){
+     const propagated=track.refine.frames.filter(s=>s.n!==target&&s.layers.some(l=>l.mask&&!l.guard));
+     check(propagated.length===refine.spread,'传播帧数与工程不符');
+     refine.before=propagated.filter(s=>s.n<target).length;
+     refine.after=propagated.length-refine.before
+    }
+    if(refine?.added)check(track.refine.frames[0].layers.at(-1).guard,'独立补充层未保存')
+   }
    check(await blob.slice(0,7).text()==='RIFT06\n','工程格式不符');
    const anchors=track.samples.filter(s=>s[1]==='anchor').map(s=>s[0]);
    const states=track.samples.map(s=>s[1]);
    qa('reopen',blob.size);
    check(previewSeconds>0,'未收到首帧轮廓');
-   window.testResult={pass:!errors.length,report,errors,anchors,states,previewSeconds,frames:track.samples.length,
+   window.testResult={pass:!errors.length,report,operations,refine,errors,reads,anchors,states,previewSeconds,frames:track.samples.length,
     first:track.samples[0][0],last:track.samples.at(-1)[0],bytes:blob.size,elapsed:(Date.now()-started)/1000}
   }catch(e){
-   window.testResult={pass:false,errors,message:e.message,stack:e.stack,report,events:events.slice(-5)}
+   window.testResult={pass:false,errors,message:e.message,stack:e.stack,report,operations,events:events.slice(-5)}
   }
  }
 })();

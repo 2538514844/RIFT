@@ -9,14 +9,14 @@ async function preview(ui,frame){
  const png=await ui.evaluate(async()=>{await previewFrames.ready();return canvas.toDataURL()});
  return run(['-i','pipe:0',...rgb],Buffer.from(png.split(',')[1],'base64'))
 }
-async function lossless(ui,start,end=start,withAudio=true){
+async function lossless(ui,start,end=start,withAudio=true,timeout=90000){
  const {page,el,click}=ui;
  await click('#export');
  await el('#movieQuality').selectOption('lossless');
  await el('#movieRange').selectOption('custom');
  await el('#movieFrom').fill(String(start));await el('#movieThrough').fill(String(end));
  if(!withAudio)await el('#movieAudio').uncheck();
- const [d]=await Promise.all([page.waitForEvent('download',{timeout:90000}),click('#makeMovie')]);
+ const [d]=await Promise.all([page.waitForEvent('download',{timeout}),click('#makeMovie')]);
  assert.match(d.suggestedFilename(),/\.mov$/);
  return d.path()
 }

@@ -143,7 +143,7 @@ def load_reference(models, device):
 
 @torch.inference_mode()
 def start_box(model, frame, box, models, device, large=True, progress=lambda s: None, split=False,
-              review_drag=True):
+              review_drag=True, inspect_items=None):
     from sam2.sam2_image_predictor import SAM2ImagePredictor
     other = None
     drag = box
@@ -208,6 +208,8 @@ def start_box(model, frame, box, models, device, large=True, progress=lambda s: 
                 progress('正在区分主体与选框内的背景')
                 predictors = [SAM2ImagePredictor(net) for net in (model, other)]
                 chosen = review(predictors, frame, chosen, drag)
+        if inspect_items is not None:
+            inspect_items(SAM2ImagePredictor(model), frame, chosen, masks, info)
         return (chosen, attachment) if split else chosen
     h, w = seed.shape
     refined = inner_box(seed)
