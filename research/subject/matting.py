@@ -10,7 +10,8 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from matte_motion import bgr8, correspondence, crop_box, region
+from matte_motion import bgr8, correspondence, crop_box, different_shot, region
+from color_matte import color_snap, purify
 
 area = np.count_nonzero
 K3 = np.ones((3, 3), np.uint8)
@@ -35,7 +36,8 @@ def aligned(frame, alpha, neighbors):
         return None
     samples, confidence = [], []
     for image, other in neighbors:
-        if not other.any() or min(area(alpha), area(other)) < .40*max(area(alpha), area(other)):
+        if (not other.any() or min(area(alpha), area(other)) < .40*max(area(alpha), area(other))
+                or different_shot(frame, image)):
             return None
         motion = correspondence(frame, image)
         if motion is None:
@@ -274,7 +276,7 @@ def _tile(image, alpha, signed, zone, lock, temporal, force, prior=None):
     return points, values, delta, report
 
 
-def refine(image, original, *, protect=None, neighbors=(), edit=None, temporal=None, estimator=None):
+def refine(image, original, *, protect=None, neighbors=(), edit=None, temporal=None, estimator=None, backup=None):
     """Refine a single layer. Return native alpha, sparse RGB deltas and counts.
 
     A user-specified edit is a strict write boundary. A protected item may
@@ -298,6 +300,9 @@ def refine(image, original, *, protect=None, neighbors=(), edit=None, temporal=N
         temporal = aligned(frame, src, [(f[sl], a[sl]) for f, a in neighbors])
     alpha = topology(frame, src, guard, report, temporal)
     tri, signed = trimap(alpha, 6 if edit is not None else 4)
+    keep, remove, checks = color_snap(frame, alpha, signed, guard, temporal,
+                                      edit[sl] if edit is not None else None)
+    report.update(checks)
     unknown = tri == 128
     prior = None
     if estimator is not None and min(src.shape) >= 48 and area(unknown) > 140:
@@ -335,8 +340,27 @@ def refine(image, original, *, protect=None, neighbors=(), edit=None, temporal=N
                     delta = np.zeros((*shape, 3), np.uint8)
                 delta[sl][v+t,u+l] = np.uint8(np.where(color != 0, color+128, 0))
             report.update(stats)
+    if backup is not None:
+        continuous = original.copy()
+        continuous[sl] = out
+        backup['continuous'] = continuous
+    out[keep] = 255
+    out[remove] = 0
+    if delta is not None:
+        delta[sl][keep | remove] = 0
+        if not delta.any():
+            delta = None
     if edit is not None:
         out[~edit[sl]] = src[~edit[sl]]
+    clean = purify(frame, out, signed, guard, edit[sl] if edit is not None else None, temporal, src)
+    if clean is not None:
+        loc, shifts, opaque = clean
+        out[opaque] = 255
+        report['chroma'] = len(opaque[0])
+        if delta is None:
+            delta = np.zeros((*shape,3),np.uint8)
+        delta[sl][loc] = shifts
+        report['purified'] = len(shifts)
     report['changed'] = area(out != src)
     if not report['changed']:
         return original, delta, report

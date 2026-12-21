@@ -1,7 +1,7 @@
 """One source-native pass shared by the desktop and command line.
 
 Tracker, attachment association and matte estimation have separate inputs.
-Keep only compressed alpha records and a rolling three-frame working set.
+Keep compressed alpha records and a bounded rolling set of local proposals.
 """
 from collections import Counter
 from pathlib import Path
@@ -211,7 +211,7 @@ class Finish:
                 np.maximum(mask, part, out=mask)
         return mask, items
 
-    def enhance(self, i, base, parts, neighbors):
+    def enhance(self, i, base, parts, neighbors, backup=None):
         from inference import inspect_shape
         if i == self.pin and 'alpha' in self.req:
             return base, None
@@ -230,8 +230,12 @@ class Finish:
                                    lambda img, seed: inspect_shape(self.model, img, seed))
         if restored is not target:
             self.stats['recoveredRegions'] += 1
+        local = {}
         auto, shifts, counts = refine(frame[sl], restored, protect=lock, temporal=temporal,
-                                      estimator=self.estimator)
+                                      estimator=self.estimator, backup=local)
+        if backup is not None and 'continuous' in local:
+            backup['continuous'] = base.copy()
+            backup['continuous'][sl] = local['continuous']
         self.stats.update(counts)
         tint = None
         if shifts is not None:
@@ -253,19 +257,19 @@ class Finish:
         self.status('正在分析孔洞、边缘与连续帧变化', .83)
         cache = {}
         total = 0
-        for i in range(length):
-            for k in (i, i+1):
-                if k < length and k not in cache:
-                    cache[k] = self.mask_at(k, series)
+        from matte_sequence import review_sequence
+        def read(k):
+            if not 0 <= k < length:
+                return None
+            if k not in cache:
+                cache[k] = self.mask_at(k, series)
+            return cache[k]
+        pins = {self.pin} if 'alpha' in self.req else set()
+        for i,row in review_sequence(range(length),self.source,read,self.enhance,pins,self.stats):
             state, score, code, _ = self.records[i]
             detail = {'layers': [{'base': ''}]}
-            if cache[i] is not None:
-                base, items = cache[i]
-                neighbors = [(k,cache[k][0]) for k in (i-1,i+1) if cache.get(k) is not None]
-                auto, tint = self.enhance(i, base, items, neighbors)
-                if not auto.any():
-                    auto, tint = base, None
-                    self.stats['frameFallback'] += 1
+            if row is not None:
+                base,items,auto,tint = row
                 detail = details(base, auto, items, tint)
                 if i in self.exclusions:
                     old = unpack_alpha(self.records[i][2], self.shape)

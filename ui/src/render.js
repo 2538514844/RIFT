@@ -55,18 +55,19 @@ function pictureMask(p,frame,assets){
 const paintBuffers=new WeakMap();
 function cleanedSource(ctx,img,mask,n){
  const t=mask?.track,r=t?.refine;
- if(!r?.enabled||!r.strength||mask.invert||mask.follow!=='clip')return img;
+ if(!r||mask.invert||mask.follow!=='clip')return img;
  const detail=MatteRecipe.frame(r,n);
- if(!detail?.tint||detail.mute||!detail.layers.some((p,i)=>r.visible[i]&&(p.base||p.auto||p.value)))return img;
- const roi=MatteRecipe.tintBounds(detail.tint,t.w,t.h);
- if(!roi)return img;
+ if(!detail||!detail.layers.some((p,i)=>r.visible[i]&&(p.base||p.auto||p.value)))return img;
+ const plan=MatteRecipe.colorPlan(r,detail,t.w,t.h);
+ if(!plan)return img;
+ const {roi}=plan;
  let out=paintBuffers.get(ctx);
  if(!out||out.canvas.width!==t.w||out.canvas.height!==t.h){
   out=new OffscreenCanvas(t.w,t.h).getContext('2d',{willReadFrequently:true});paintBuffers.set(ctx,out)
  }
  out.globalCompositeOperation='copy';out.drawImage(img,0,0,t.w,t.h);
  const colors=out.getImageData(roi.x,roi.y,roi.width,roi.height);
- MatteRecipe.tintPixels(colors.data,detail.tint,r.strength,roi,MatteRecipe.colorLocks(r,detail));
+ plan.apply(colors.data);
  out.putImageData(colors,roi.x,roi.y);
  return out.canvas
 }

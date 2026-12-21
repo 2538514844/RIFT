@@ -73,12 +73,98 @@ const RefineBrush=(()=>{
   const fitted=255*a*confidence+avg/Math.max(.0001,mass)*(1-confidence);
   return clamp(restore?Math.max(origin,fitted):fitted)
  }
+ const difference=(s,p,k)=>(p[k]-s[0])**2+(p[k+1]-s[1])**2+(p[k+2]-s[2])**2;
+ function distance(list,p,k){
+  let best=Infinity;
+  for(const s of list)best=Math.min(best,difference(s,p,k));
+  return Math.sqrt(best/3)
+ }
+ // Restrict background sampling to colors reachable without crossing
+ // foreground. A second, disconnected patch of the same color is safe.
+ function connected(t,src,roi,pixels,options,guard){
+  const {w,h}=t,{mask,x0,x1,y0,y1}=roi;
+  const {samples=[],foreground=[],tolerance=24}=options;
+  if(!samples.length)throw Error('请先用吸管采样背景色');
+  const fringe=new Uint8Array(src.length),seen=new Uint8Array(src.length);
+  const queue=new Int32Array((x1-x0)*(y1-y0));
+  let head=0,end=0;
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+   const k=y*w+x;
+   if(!mask[k]||guard?.[k])continue;
+   const d=distance(samples,pixels,4*k);
+   if(d>tolerance||distance(foreground,pixels,4*k)<=d+Math.max(2,tolerance*.20))continue;
+   fringe[k]=1;
+   if(src[k]<70){queue[end++]=k;seen[k]=1}
+  }
+  // Permit a soft transition from the sampled exterior, never flood an
+  // entire isolated area just because the user brushed within it.
+  while(head<end){
+   const k=queue[head++],x=k%w;
+   function visit(j){
+    if(!fringe[j]||seen[j])return;
+    const gap=(pixels[k*4]-pixels[j*4])**2+(pixels[k*4+1]-pixels[j*4+1])**2+(pixels[k*4+2]-pixels[j*4+2])**2;
+    if(gap>3*Math.max(10,tolerance)**2)return;
+    seen[j]=1;queue[end++]=j
+   }
+   if(x>x0)visit(k-1);
+   if(x<x1-1)visit(k+1);
+   visit(k-w);visit(k+w)
+  }
+  return seen
+ }
+ // Independent rays through the immutable stroke halo. The estimates
+ // must explain the input, with samples clear of the uncertain band.
+ function endpoints(src,pixels,w,h,x,y,options){
+  const radius=Math.min(24,Math.max(4,options.range||4));
+  const i=y*w+x,raw=[pixels[i*4],pixels[i*4+1],pixels[i*4+2]];
+  let best;
+  for(const [u,v] of [[1,0],[0,1],[1,1],[1,-1]]){
+   const sample=sign=>{
+    const points=[];
+    for(let d=radius;d>=Math.max(2,radius-3);d--){
+     const a=x+sign*u*d,b=y+sign*v*d;
+     if(a<0||b<0||a>=w||b>=h)continue;
+     const k=b*w+a;
+     if(src[k]<20||src[k]>235)points.push(k)
+    }
+    if(points.length<2)return;
+    const selected=src[points[0]]>127;
+    const valid=points.filter(k=>(src[k]>127)===selected);
+    if(valid.length<2)return;
+    // Use the nearest coherent pair, so an unrelated stripe on the
+    // interior of the brush does not dilute the foreground sample.
+    let rgb,noise=Infinity;
+    for(let i=1;i<valid.length;i++){
+     const a=valid[i-1]*4,b=valid[i]*4;
+     const gap=Math.hypot(pixels[a]-pixels[b],pixels[a+1]-pixels[b+1],pixels[a+2]-pixels[b+2]);
+     if(gap<=noise){noise=gap;rgb=[0,1,2].map(c=>(pixels[a+c]+pixels[b+c])*.5)}
+    }
+    return {selected,rgb,noise}
+   };
+   const a=sample(1),b=sample(-1);
+   if(!a||!b||a.selected===b.selected)continue;
+   const fg=a.selected?a:b,bg=a.selected?b:a;
+   const span=fg.rgb.map((v,j)=>v-bg.rgb[j]),norm=span.reduce((s,v)=>s+v*v,0);
+   if(norm<650)continue;
+   const t=Math.max(0,Math.min(1,span.reduce((s,v,j)=>s+v*(raw[j]-bg.rgb[j]),0)/norm));
+   const residual=raw.reduce((s,v,j)=>s+(v-bg.rgb[j]-span[j]*t)**2,0);
+   const confidence=norm/(norm+4*residual+2*(fg.noise**2+bg.noise**2)+360);
+   if(confidence<.63||best&&best.confidence>=confidence)continue;
+   best={fg:fg.rgb,bg:bg.rgb,t,raw,confidence}
+  }
+  return best
+ }
  function stroke(t,r,f,index,options,pixels){
-  const {tool,points,radius,amount=100,range=3,samples=[],tolerance=24}=options;
+  const {tool,points,radius,amount=100,range=3,samples=[],foreground=[],tolerance=24}=options;
   const {w,h}=t,part=R.layer(f,index),src=R.resolve(t,r,part);
   const roi=coverage(w,h,points,radius),{mask,x0,y0,x1,y1}=roi;
   const color=tool==='colorKeep'||tool==='colorOut';
-  if(color&&!samples.length)throw Error('请先用吸管采样，再涂抹需要调整的范围');
+  const palette=tool==='colorKeep'&&foreground.length?foreground:samples;
+  if(color&&!palette.length)throw Error('请先用吸管采样，再涂抹需要调整的范围');
+  const smart=['key','snap','purify'].includes(tool);
+  const guard=smart&&part.guard&&R.decode(t,part.guard);
+  const linked=tool==='key'&&connected(t,src,roi,pixels,options,guard);
+  const tint=tool==='purify'&&[0,1,2].map(()=>new Uint8Array(src.length));
   const ref=tool==='restore'?R.decode(t,part.base):null;
   const excluded=tool==='restore'&&part.excluded?R.decode(t,part.excluded):null;
   const field=['smooth','feather','expand','shrink'].includes(tool)?filter(src,w,h,roi,tool,range):null;
@@ -88,12 +174,35 @@ const RefineBrush=(()=>{
    if(!c)continue;
    if(color){
     const i=4*k;
-    const near=samples.some(s=>(pixels[i]-s[0])**2+(pixels[i+1]-s[1])**2+(pixels[i+2]-s[2])**2<=3*tolerance*tolerance);
-    if(!near){mask[k]=0;continue}
+    const d=distance(palette,pixels,i);
+    if(d>tolerance||tool==='colorOut'&&distance(foreground,pixels,i)<=d+2){mask[k]=0;continue}
    }
    const old=src[k];
+   if(smart&&(guard?.[k]||tool!=='key'&&distance(foreground,pixels,4*k)<=tolerance)){
+    mask[k]=0;continue
+   }
    let next=old;
-   if(field)next=field[k];
+   if(tool==='key'){
+    if(!linked[k]||!old){mask[k]=0;continue}
+    next=0
+   }else if(tool==='snap'||tool==='purify'){
+    const model=endpoints(src,pixels,w,h,x,y,options);
+    if(!model){mask[k]=0;continue}
+    const {confidence,t,fg,raw}=model;
+    if(tool==='snap'){
+     if(confidence>.78&&(t<.12||t>.88))next=t>.5?255:0;
+     else if(confidence>.68&&Math.abs(t-old/255)<.42)next=t*255
+    }else{
+     if(!old||t<.05||t>.98||Math.abs(t-old/255)>.33||confidence<.72){mask[k]=0;continue}
+     let changed=false;
+     for(let j=0;j<3;j++){
+      const shift=Math.round(Math.max(-127,Math.min(127,(fg[j]-raw[j])*amount*c/25500*confidence)));
+      if(Math.abs(shift)>=2){tint[j][k]=shift+128;changed=true}
+     }
+     if(!changed){mask[k]=0;continue}
+     mask[k]=255;value[k]=old;continue
+    }
+   }else if(field)next=field[k];
    else if(tool==='keep'||tool==='colorKeep')next=255;
    else if(tool==='erase'||tool==='colorOut')next=0;
    else if(tool==='restore')next=Math.max(ref[k],excluded?.[k]||0);
@@ -104,6 +213,7 @@ const RefineBrush=(()=>{
    mask[k]=value[k]!==old||(tool==='restore'&&old>0)||['keep','erase','colorOut','colorKeep','protect','release','reset','infer','recompute','transfer'].includes(tool)?255:0
   }
   return {mask:VM.packAlpha(mask),value:VM.packAlpha(value),action:tool==='release'||tool==='reset'?tool:'paint',
+   ...(tint?{tint:tint.map(ch=>VM.packAlpha(ch))}:{}),
    originalRGB:tool==='colorKeep'||tool==='restore'}
  }
  return {coverage,stroke,localEdge,filter}

@@ -25,6 +25,11 @@ async function fixture(t){
    const event=msg=>send('event',JSON.stringify(msg));
    if(job.cfg.edit){
     const {mask,value}=job.cfg.edit;
+    if(reason==='color-patch'){
+     const color=new Uint8Array(w*h);color.fill(160);
+     event({patch:[origin,mask,value,[VideoMatte.packAlpha(color),'','']]});
+     event({report:{count:1,seconds:.02}});send('exit',null);return
+    }
     let count=0;
     for(let n=first;n<=last;n++)if(n!==origin){event({patch:[n,mask,value]});count++}
     event({report:{count,seconds:.03}});send('exit',null);return
@@ -328,4 +333,49 @@ test('精修 · 从 0 开始定位选段内任一源帧，单帧微调与强度�
  await click('#rfAdvanced');await offset.fill('7');await key('Enter');await check(35);
  assert.equal(await evaluate(()=>jobs.length),1);
  await click('#precisionCancel');assert.deepEqual(await evaluate(()=>doc),original)
+});
+
+test('精修 · 双吸管与颜色净化结果在取消、撤销、重算、存档和重开后仍可独立编辑',async t=>{
+ const {draw,click,el,page,evaluate,save,load}=await fixture(t);
+ await click('#precisionOpen');await draw(36);await evaluate(()=>emitResult(1,'refine'));
+ await click('#rfAdvanced');
+ const stamp=async(tool,x,y)=>{
+  await click('[data-brush="'+tool+'"]');
+  const box=await el('#precisionCanvas').boundingBox();
+  await page.mouse.click(box.x+x*box.width/384,box.y+y*box.height/216)
+ };
+ await stamp('sample',12,12);await stamp('sampleFg',190,101);
+ assert.equal(await page.locator('#rfSwatches button').count(),1);
+ assert.equal(await page.locator('#rfForeground button').count(),1);
+ await click('#rfUndo');assert.equal(await page.locator('#rfForeground button').count(),0);
+ await click('#rfRedo');assert.equal(await page.locator('#rfForeground button').count(),1);
+ await el('#rfTolerance').fill('15');
+ await stamp('key',30,152);
+ await page.waitForFunction(()=>!$('precisionGo').disabled);
+ const color=()=>evaluate(()=>Array.from($('precisionCanvas').getContext('2d').getImageData(165,128,1,1).data));
+ await el('#precisionMode').selectOption('black');
+ const before=await color();
+ await stamp('recompute',165,128);
+ await page.waitForFunction(()=>jobs.length===2);
+ await evaluate(()=>emitResult(2,'color-patch'));
+ await page.waitForFunction(()=>!$('precisionGo').disabled);
+ const cleaned=await color();
+ assert.deepEqual(cleaned,[Math.min(255,before[0]+32),...before.slice(1)]);
+ await click('#rfUndo');assert.deepEqual(await color(),before);
+ await click('#rfRedo');assert.deepEqual(await color(),cleaned);
+ await click('#rfEnabled');assert.deepEqual(await color(),cleaned);
+ await click('#precisionGo');await el('#precisionView').waitFor({state:'detached'});
+ const project=await evaluate(()=>doc),path=await save();
+ const track=project.parts.at(-1).mask.track;
+ const layer=track.refine.frames.find(x=>x.n===36).layers[0];
+ assert.ok(layer.shiftR);assert.equal(track.refine.v,2);
+ assert.equal(track.refine.foreground.length,1);
+ await page.reload();await load(path);
+ assert.deepEqual(await evaluate(()=>doc),project);
+ await click('[data-part="'+project.parts.at(-1).lane+'"]');await click('#editMask');await click('#precisionEdit');
+ await page.waitForFunction(()=>$('precisionCanvas').dataset.frame==='36');
+ await el('#precisionMode').selectOption('black');
+ assert.deepEqual(await color(),cleaned);
+ await click('#rfReset');assert.deepEqual(await color(),before);
+ await click('#precisionCancel');assert.deepEqual(await evaluate(()=>doc),project)
 });

@@ -272,3 +272,62 @@ test('外部合成修正保留物件来源，不把修改放到隐藏的人体�
   if(!visible[0])assert.deepEqual(changed.layers[0],f.layers[0])
  }
 });
+
+test('相连去背 · 外侧取样、前景色样、保护区和相同底色被线稿隔开',()=>{
+ const pixels=new Uint8ClampedArray(w*h*4);
+ const bg=[201,172,111],fg=[55,22,12],mixed=[190,184,110];
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const color=x<31&&x!==28?fg:x===32&&y===22?mixed:bg;
+  pixels.set([...color,255],at(x,y)*4)
+ }
+ const options={samples:[bg],foreground:[mixed],range:5,radius:10,tolerance:18};
+ const lock=R.apply(t,f,0,paint('protect',33,20,{radius:.5}));
+ const patch=B.stroke(t,r,lock,0,{...options,tool:'key',points:[[33,21]]},pixels);
+ const out=R.apply(t,lock,0,patch);
+ assert.equal(pixel(out,28),255);
+ assert.equal(pixel(out,31),0);
+ assert.equal(pixel(out,32,22),255);
+ assert.equal(pixel(out,33,20),255);
+ assert.equal(pixel(out,30),255);
+ assert.equal(pixel(out,33,37),255);
+ assert.equal(pixel(out,34),0);
+ assert.throws(()=>paint('key',33,21,{},pixels),/背景/);
+ const snap=brush('snap',33,21,{range:5},pixels);
+ assert.equal(pixel(snap,33),0);
+ assert.equal(pixel(snap,30),255)
+});
+test('手动净化 · 替换自动去色溢，不叠加，独立显隐、局部恢复与全局重置',()=>{
+ const pixels=new Uint8ClampedArray(w*h*4);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)pixels.set(
+  [...(x<34?[187,83,60]:x===34?[108,146,153]:[65,180,203]),255],at(x,y)*4);
+ const delta=code((x,y)=>x===34&&y===21?100:0);
+ const frame={...f,tint:[delta,'','']};
+ const cleaned=paint('purify',34,21,{range:5},pixels);
+ const next=R.apply(t,frame,0,cleaned);
+ const edit=R.change(r,new Map([[12,next]]));
+ assert.equal(edit.v,2);assert.ok(VM.valid(R.freeze(t,edit)));
+ assert.equal(pixel(next,34),90);
+ const read=(fr,style=edit)=>{
+  const plan=R.colorPlan(style,fr,w,h),result=pixels.slice();
+  if(!plan)return result[at(34,21)*4];
+  const {x,y,width,height}=plan.roi;
+  const buf=new Uint8ClampedArray(width*height*4);
+  for(let j=0;j<height;j++)buf.set(pixels.subarray(at(x,y+j)*4,at(x+width,y+j)*4),j*width*4);
+  plan.apply(buf);return buf[((21-y)*width+34-x)*4]
+ };
+ assert.ok(read(next)>177);
+ assert.equal(read(next),read(next,{...edit,enabled:false}));
+ assert.equal(read(next),read(next,{...edit,strength:0}));
+ assert.equal(read(frame),80);
+ assert.equal(read(R.apply(t,next,0,paint('reset',34,21))),80);
+ assert.equal(read(R.apply(t,next,0,paint('restore',34,21))),80);
+ assert.equal(read(R.apply(t,next,0,paint('colorKeep',34,21,{samples:[[108,146,153]]},pixels))),108);
+ assert.equal(read(R.rebase(frame,next)),read(next));
+ assert.deepEqual(R.reset(edit).frames,[frame]);
+ const prop=R.transfer(t,edit,next,1,{mask:cleaned.mask,value:''});
+ assert.equal(read(prop),read(next));
+ assert.equal(read(prop,{...edit,visible:[true,false]}),80);
+ const broken=structuredClone(R.freeze(t,edit));
+ delete broken.refine.frames[0].layers[0].shiftG;
+ assert.equal(VM.valid(broken),false)
+});

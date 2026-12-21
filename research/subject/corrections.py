@@ -52,27 +52,29 @@ def polish(frames, req, emit, *, models=None):
     rows = {n:layers for n,*layers in req['polish']}
     cache = {}
     def read(n):
+        if n not in rows:
+            return None
         if n not in cache:
             base, *parts = [unpack_alpha(code, shape) for code in rows[n]]
             for item in parts:
                 np.maximum(base, item, out=base)
             cache[n] = base, parts
         return cache[n]
+    from matte_sequence import review_sequence
+    def estimate(n, base, parts, nearby, backup):
+        neighbors = [(frames[j], a) for j,a in nearby]
+        lock = None
+        if parts:
+            lock = np.zeros(shape, bool)
+            for item in parts:
+                lock |= item > 0
+        auto, tint, _ = refine(frames[n],base,protect=lock,neighbors=neighbors,
+                               estimator=estimator,backup=backup)
+        return auto,tint
     changed = 0
-    for i, n in enumerate(rows):
-        base, parts = read(n)
-        neighbors = []
-        if base.any() and n-1 in rows and n+1 in rows:
-            neighbors = [(frames[j], read(j)[0]) for j in (n-1, n+1)]
-        if base.any():
-            lock = None
-            if parts:
-                lock = np.zeros(shape, bool)
-                for item in parts:
-                    lock |= item > 0
-            auto, tint, _ = refine(frames[n], base, protect=lock, neighbors=neighbors, estimator=estimator)
-            if not auto.any():
-                auto, tint = base, None
+    for i, (n,row) in enumerate(review_sequence(rows,frames,read,estimate)):
+        if row is not None:
+            base,parts,auto,tint = row
             detail = details(base, auto, parts, tint)
             changed += int(tint is not None or not np.array_equal(auto, base))
         else:
@@ -88,16 +90,18 @@ def polish(frames, req, emit, *, models=None):
 
 def validate_edit(req):
     edit = req['edit']
-    if (not isinstance(edit, dict) or set(edit) != {'mode', 'mask', 'value', 'source', 'subject'}
+    if (not isinstance(edit, dict) or set(edit)-{'tint'} != {'mode', 'mask', 'value', 'source', 'subject'}
             or edit['mode'] not in ('recompute', 'infer', 'propagate')
             or any(not isinstance(edit[k], str) for k in ('mask', 'value', 'source', 'subject'))
+            or ('tint' in edit and (edit['mode'] != 'propagate' or not isinstance(edit['tint'], list) or
+                len(edit['tint']) != 3 or any(type(c) is not str for c in edit['tint'])))
             or not edit['mask']):
         raise ValueError('局部修正参数无效')
     if edit['mode'] != 'propagate' and req['first'] != req['last']:
         raise ValueError('仅重算当前源帧')
 
 
-def propagate_patch(frames, origin, end, mask, value, subject, notify):
+def propagate_patch(frames, origin, end, mask, value, subject, notify, tint=None):
     """Transport only confirmed pixels, never the entire target silhouette.
 
     Automatic predictions have no authority over confirmed editor regions.
@@ -110,6 +114,7 @@ def propagate_patch(frames, origin, end, mask, value, subject, notify):
     if not original:
         return '没有可传播区域'
     previous, base = frames[origin], original
+    color_origin = None if tint is None else bgr8(previous)
     reference_color = None
     for target in range(origin+step, end+step, step):
         image = frames[target]
@@ -125,6 +130,16 @@ def propagate_patch(frames, origin, end, mask, value, subject, notify):
         if not warped.any():
             return '修正区域离开画面'
         good = warped & (motion.confidence > .22) & (motion.distance < 30)
+        if tint is not None:
+            shifted = motion.warp(tint[sl], nearest=True)
+            moved_color = motion.warp(color_origin[sl], nearest=True)
+            # Compare to the original brush sample, not the previous
+            # frame, so gradual changes cannot accumulate unnoticed.
+            error = cv2.absdiff(moved_color, bgr8(image[sl])).max(axis=2)
+            corrected = shifted.any(axis=2)
+            good &= ~corrected | ((error < 21) & (motion.confidence > .48))
+            if not (good & corrected).any() and (warped & corrected).any():
+                return '净化区域的颜色或遮挡已变化'
         count = area(good)
         if (count < .57*base or count < .56*area(warped) or count > 1.65*base
                 or count < .35*original or count > 2.6*original):
@@ -147,7 +162,14 @@ def propagate_patch(frames, origin, end, mask, value, subject, notify):
         next_subject = np.zeros_like(subject)
         next_subject[sl] = nearby.view(np.uint8)*255
         subject = next_subject
-        notify(target, mask, value)
+        if tint is None:
+            notify(target, mask, value)
+        else:
+            tint = np.zeros_like(tint)
+            tint[sl][good] = shifted[good]
+            color_origin = np.zeros_like(color_origin)
+            color_origin[sl][good] = moved_color[good]
+            notify(target, mask, value, tint)
         previous, base = image, count
     return ''
 
@@ -227,28 +249,39 @@ def process_edit(frames, req, models, emit):
     count = 0
     def progress(message, portion):
         emit(message=message, progress=round(portion, 5))
-    def send(n, region_mask, result):
+    def send(n, region_mask, result, tint=None):
         nonlocal count
         if not region_mask.any():
             return
         x, y, r, b = crop_box(region_mask)
         part = region_mask[y:b, x:r]
         chosen = np.where(part, result[y:b, x:r], np.uint8(0))
-        emit(patch=[n, pack_alpha(part.view(np.uint8)*255, (x, y), shape), pack_alpha(chosen, (x, y), shape)])
+        payload = [n, pack_alpha(part.view(np.uint8)*255, (x,y), shape), pack_alpha(chosen, (x,y), shape)]
+        if tint is not None and tint[region_mask].any():
+            payload.append([pack_alpha(np.where(part,tint[y:b,x:r,c],np.uint8(0)), (x,y), shape)
+                            for c in range(3)])
+        emit(patch=payload)
         count += 1
         if mode == 'propagate':
             progress(f'已传播 {count} 帧', .1+.88*count/max(1, req['last']-req['first']))
     progress('正在核对原图局部', .06)
     if mode == 'propagate':
+        tint = None
+        if 'tint' in edit:
+            tint = np.stack([unpack_alpha(c,shape) for c in edit['tint']],axis=2)
+            tint[~mask] = 0
         for name, end in [('片头', req['first']), ('片尾', req['last'])]:
-            reason = propagate_patch(frames, pin, end, mask, value, subject, send)
+            reason = propagate_patch(frames, pin, end, mask, value, subject, send, tint)
             if reason:
                 reasons.append(f'向{name}遇到{reason}，已停止。')
     elif mode == 'infer':
         send(pin, *local_prediction(frames[pin], mask, alpha, models, progress))
     else:
         from matting import refine
-        out, _, _ = refine(frames[pin], alpha, edit=mask)
-        send(pin, mask & (out != alpha), out)
+        out, tint, _ = refine(frames[pin], alpha, edit=mask)
+        changed = out != alpha
+        if tint is not None:
+            changed |= tint.any(axis=2)
+        send(pin, mask & changed, out, tint)
     emit(report={'seconds': round(time.perf_counter()-start, 3), 'count': count, 'reason': ''.join(reasons)},
          message='局部计算完成', progress=1)

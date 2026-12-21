@@ -154,7 +154,7 @@ const Precision=(()=>{
     const previous=track.refine,aligned=new Map(details);
     const count=alignLayers(track,aligned,layerCount);
     const visible=Array.from({length:Math.max(count,previous?.visible.length||0)},(_,i)=>previous?.visible[i]??true);
-    const r={...previous,v:1,enabled:previous?.enabled??true,strength:previous?.strength??100,visible};
+    const r={...previous,v:previous?.v||1,enabled:previous?.enabled??true,strength:previous?.strength??100,visible};
     r.frames=result.samples.map(s=>{
      const [n,state,score]=s,before=previous&&R.frame(previous,n);
      if(!fresh.has(n)){

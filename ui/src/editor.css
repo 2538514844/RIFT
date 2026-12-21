@@ -985,8 +985,8 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 #rfPane .rf-grid { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding-top:9px; border-top:1px solid #313741 }
 #rfPane .rf-grid button { text-align:left }
 #rfPane #rfHint { font-size:11px; margin:7px 0 3px; line-height:1.55; color:#abb7c5 }
-#rfSwatches { display:flex; flex-wrap:wrap; gap:5px; margin:8px 0; color:var(--mid) }
-#rfPane #rfSwatches button { border:1px solid #fff6; border-radius:50%; padding:0; width:20px; height:20px }
+#rfSwatches,#rfForeground { display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin:8px 0; color:var(--mid) }
+#rfPane :is(#rfSwatches,#rfForeground) button { border:1px solid #fff6; border-radius:50%; padding:0; width:20px; height:20px }
 #rfVideo { border-top:1px solid #313741; padding-top:10px }
 #rfPane .rf-history { flex-wrap:wrap; position:sticky; bottom:-11px; padding:9px 0; margin:0; border-top:1px solid #313741; background:#13151a }
 #rfPane .rf-history button { padding:0 5px; flex:auto }

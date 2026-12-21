@@ -15,12 +15,12 @@ const ProjectFile=(()=>{
  // strings are never interpreted as filenames or URLs.
  function transform(doc,convert){
   function refinement(r){
-   if(!r||r.v!==1||!Array.isArray(r.frames)||r.frames.length>36000)throw invalid();
+   if(!r||![1,2].includes(r.v)||!Array.isArray(r.frames)||r.frames.length>36000)throw invalid();
    return {...r,frames:r.frames.map(f=>{
     if(!Array.isArray(f?.layers)||f.layers.length>9)throw invalid();
     const frame={...f,layers:f.layers.map(l=>{
      const layer={...l};
-     for(const k of ['base','auto','mask','value','guard','excluded','originalRGB'])if(k in layer)layer[k]=convert(layer[k]);
+     for(const k of ['base','auto','mask','value','guard','excluded','originalRGB','shiftR','shiftG','shiftB'])if(k in layer)layer[k]=convert(layer[k]);
      return layer
     })};
     if('tint' in frame){

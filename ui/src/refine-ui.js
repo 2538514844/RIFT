@@ -5,7 +5,11 @@ const RefineUI=(()=>{
   ['edge','调整边缘','沿边缘刷过，按两侧颜色估算透明度'],
   ['keep','保留前景','涂抹需要保留的区域'],['erase','排除背景','涂抹需要去除的区域'],
   ['detail','找回细节','沿细发、饰品和武器补回相近轮廓'],
-  ['sample','吸管','在原图点选颜色，可连续采样，点色块移除'],
+  ['sample','取背景色','在原图点选一种或多种背景色，点色块移除'],
+  ['sampleFg','取前景色','采集不应被清除的颜色。刷「颜色保护」可锁定局部'],
+  ['key','相连去背','刷过背景和残边，清除连到外侧的背景样本，跳过前景色和保护区'],
+  ['snap','边缘吸附','沿硬边刷过，根据原片重建轮廓，跳过已确认区域'],
+  ['purify','颜色净化','刷过混入底色的半透明边缘，仅修复原片颜色，不收缩轮廓'],
   ['colorOut','颜色排除','仅排除笔刷范围内与样本相近的颜色'],
   ['colorKeep','颜色保护','保留接近样本的像素，锁定透明度和原色，避开自动去杂色'],
   ['protect','确认保护','锁定当前透明度，自动重算和传播会跳过'],
@@ -38,7 +42,7 @@ const RefineUI=(()=>{
     '<button data-brush="'+t+'" title="'+hint+'">'+name+'</button>').join('')+'</div>'+
    '<p id="rfHint"></p>'+range('rfSize','直径',1,256,32,' px')+range('rfAmount','力度',1,100,100,'%')+
    '<div id="rfFilter">'+range('rfRange','半径',1,24,4,' px')+'</div>'+
-   '<div id="rfPalette"><div id="rfSwatches"></div>'+range('rfTolerance','容差',0,180,24)+'</div>'+
+   '<div id="rfPalette"><div id="rfSwatches"></div><div id="rfForeground"></div>'+range('rfTolerance','容差',0,180,24)+'</div>'+
    '<div id="rfVideo" hidden><div class="rf-row"><label><input id="rfAuto" type="checkbox">自动传播</label>'+
    '<select id="rfDirection" aria-label="传播方向"><option value="both">双向</option><option value="next">向后</option><option value="prev">向前</option></select></div>'+
    '<div class="rf-row"><select id="rfSpan" aria-label="传播上限"><option value="6">每侧 6 帧</option><option value="15" selected>每侧 15 帧</option><option value="45">每侧 45 帧</option><option value="0">到片段边界</option></select>'+
@@ -127,10 +131,10 @@ const RefineUI=(()=>{
    const key='rf'+k,val=rf[k.toLowerCase()];$(key).value=val;rangePaint($(key));
    set(key+'Value',val+(k==='Amount'?'%':k==='Tolerance'?'':' px'))
   }
-  toggle('rfPalette',['sample','colorKeep','colorOut'].includes(rf.tool));
-  $('rfSize').parentElement.hidden=rf.tool==='sample';
-  $('rfAmount').parentElement.hidden=['protect','release','reset','infer','recompute','transfer','sample'].includes(rf.tool);
-  toggle('rfFilter',['edge','detail','expand','shrink','smooth','feather'].includes(rf.tool));
+  toggle('rfPalette',['sample','sampleFg','key','colorKeep','colorOut','snap','purify'].includes(rf.tool));
+  $('rfSize').parentElement.hidden=['sample','sampleFg'].includes(rf.tool);
+  $('rfAmount').parentElement.hidden=['protect','release','reset','infer','recompute','transfer','sample','sampleFg'].includes(rf.tool);
+  toggle('rfFilter',['edge','detail','expand','shrink','smooth','feather','snap','purify'].includes(rf.tool));
   $('rfUndo').disabled=!rf.history.undo;$('rfRedo').disabled=!rf.history.redo;
   $('rfAuto').checked=rf.auto;$('rfSpan').value=rf.span;$('rfDirection').value=rf.direction;
   toggle('rfVideo',PrecisionBridge.local&&r.frames.length>1);
@@ -162,12 +166,11 @@ const RefineUI=(()=>{
    else ctx.globalAlpha=.46;
    ctx.drawImage(over.canvas,0,0)
   }else{
-   if(!rf.before&&r.enabled&&f?.tint&&r.strength){
-    const roi=R.tintBounds(f.tint,w,h);
-    if(roi){
-     const src=raw.getImageData(roi.x,roi.y,roi.width,roi.height);
-     R.tintPixels(src.data,f.tint,r.strength,roi,R.colorLocks(r,f,solo));ctx.putImageData(src,roi.x,roi.y)
-    }
+   const plan=!rf.before&&R.colorPlan(r,f,w,h,solo);
+   if(plan){
+    const {roi}=plan;
+    const src=raw.getImageData(roi.x,roi.y,roi.width,roi.height);
+    plan.apply(src.data);ctx.putImageData(src,roi.x,roi.y)
    }
    ctx.globalCompositeOperation='destination-in';ctx.drawImage(over.canvas,0,0);
    if(['black','white','custom'].includes(j.view)){
@@ -197,9 +200,9 @@ const RefineUI=(()=>{
   const turn=()=>{pause();j.rf.before=false;if(j.view==='image'){j.view='cut';$('precisionMode').value='cut'}};
   const save=(next,text)=>{
    const rf=j.rf;rf.preview=null;
-   const colors=rf.history.recipe.palette;
+   const {palette:colors,foreground}=rf.history.recipe;
    if(rf.history.save(next))rf.dirty=true;
-   if(next.palette!==colors)palette();
+   if(next.palette!==colors||next.foreground!==foreground)palette();
    rf.before=false;j.stage='done';j.message=text||'已更新精修草稿。应用后可在主体层继续调整。';
    refresh();redraw()
   };
@@ -265,7 +268,7 @@ const RefineUI=(()=>{
   click('rfAbort',()=>{j.rf.control?.abort();j.rf.worker?.close();j.rf.worker=null});
   const cursor=$('rfCursor'),overlay=$('rfOverlay');
   function hover(e){
-   if(!active(j)||j.rf.busy||j.rf.tool==='sample'||e.pointerType==='touch'||v.pan){
+   if(!active(j)||j.rf.busy||['sample','sampleFg'].includes(j.rf.tool)||e.pointerType==='touch'||v.pan){
     cursor.hidden=true;return
    }
    const rect=v.ctx.canvas.getBoundingClientRect(),box=overlay.getBoundingClientRect();
@@ -293,14 +296,17 @@ const RefineUI=(()=>{
   };
   document.addEventListener('keydown',v.keys,true);
   function palette(){
-   $('rfSwatches').replaceChildren();
-   const colors=recipe(j).palette||[];
-   colors.forEach((s,i)=>{
-    const b=document.createElement('button');b.title='移除 RGB '+s.join(' / ');
-    b.style.background='rgb('+s.join(',')+')';b.onclick=()=>save({...recipe(j),palette:colors.filter((_,k)=>k!==i)},'已移除颜色样本');
-    $('rfSwatches').append(b)
-   });
-   if(!colors.length)$('rfSwatches').textContent='用吸管点选一种或多种颜色'
+   for(const [id,key,label] of [['rfSwatches','palette','背景'],['rfForeground','foreground','前景']]){
+    const colors=recipe(j)[key]||[],element=$(id);
+    element.textContent=label+(colors.length?'':' · 未取样');
+    colors.forEach((s,i)=>{
+     const b=document.createElement('button');b.title='移除'+label+' RGB '+s.join(' / ');
+     b.setAttribute('aria-label',b.title);
+     b.style.background='rgb('+s.join(',')+')';
+     b.onclick=()=>save({...recipe(j),[key]:colors.filter((_,k)=>k!==i)},'已移除'+label+'样本');
+     element.append(b)
+    })
+   }
   }
   v.palette=palette;
   const size=()=>({w:j.track.w,h:j.track.h});
@@ -341,6 +347,7 @@ const RefineUI=(()=>{
    const cfg=limits(r,mode==='propagate'),i=j.rf.index,f=R.frame(r,j.n);
    cfg.edit={mode,mask:patch.mask,value:patch.value,source:VM.packAlpha(R.resolve(size(),r,R.layer(f,i))),
     subject:VM.packAlpha(R.merged(size(),r,f))};
+   if(mode==='propagate'&&patch.tint)cfg.edit.tint=patch.tint;
    return PrecisionBridge.revise(j.asset,cfg,notify,signal)
   }
   async function spread(r,patch,signal,notify){
@@ -365,7 +372,7 @@ const RefineUI=(()=>{
   }
   click('rfPolish',()=>task('正在读取已保存的蒙版',async(signal,notify)=>{
    const r=recipe(j),updates=new Map();
-   for(const {start,after,rows} of R.batches(r)){
+   for(const {start,after,rows} of R.batches(r,2)){
     const cfg={...j.limits,origin:rows[0][0],first:rows[0][0],last:rows.at(-1)[0],polish:rows};
     const {edits}=await PrecisionBridge.revise(j.asset,cfg,e=>{
      if(e.progress!==undefined)notify({progress:(start+e.progress*(after-start))/r.frames.length,
@@ -409,12 +416,12 @@ const RefineUI=(()=>{
    if(rf.busy||v.at!==j.n||e.button!==0||rf.stroke)return true;
    pause();e.preventDefault();
    const [x,y]=point(e);
-   if(rf.tool==='sample'){
+   if(['sample','sampleFg'].includes(rf.tool)){
     const rgb=[...v.raw.getImageData(Math.min(v.w-1,Math.floor(x)),Math.min(v.h-1,Math.floor(y)),1,1).data.slice(0,3)];
-    const r=recipe(j),colors=r.palette||[];
+    const fg=rf.tool==='sampleFg',key=fg?'foreground':'palette',r=recipe(j),colors=r[key]||[];
     if(!colors.some(c=>String(c)===String(rgb))){
      const palette=[...colors.slice(-15),rgb];
-     save({...r,palette},'已采样 '+palette.length+' 种颜色。选择「颜色排除」或「颜色保护」后涂抹。')
+     save({...r,[key]:palette,...(fg?{v:2}:{})},'已采样 '+palette.length+(fg?' 种前景色。智能笔刷会保护这些颜色。':' 种背景色。用「相连去背」刷过残留和相邻背景。'))
     }
     return true
    }
@@ -423,7 +430,7 @@ const RefineUI=(()=>{
    turn();redraw();
    v.ctx.canvas.setPointerCapture(e.pointerId);
    rf.stroke={id:e.pointerId,points:[],radius:rf.size/2,tool:rf.tool,amount:rf.amount,
-    range:rf.range,tolerance:rf.tolerance,samples:recipe(j).palette||[]};
+    range:rf.range,tolerance:rf.tolerance,samples:recipe(j).palette||[],foreground:recipe(j).foreground||[]};
    move(e);return true
   }
   function move(e){
@@ -432,7 +439,7 @@ const RefineUI=(()=>{
    if(!stroke||stroke.id!==e.pointerId)return false;
    const p=point(e),q=stroke.points.at(-1)||p;stroke.points.push(p);
    const ctx=v.ctx;
-   ctx.save();ctx.strokeStyle=ctx.fillStyle=['erase','shrink','colorOut'].includes(stroke.tool)?'#ff755866':'#6dffcc55';
+   ctx.save();ctx.strokeStyle=ctx.fillStyle=['erase','shrink','colorOut','key'].includes(stroke.tool)?'#ff755866':'#6dffcc55';
    ctx.lineCap='round';ctx.lineWidth=2*stroke.radius;ctx.beginPath();
    if(q===p){ctx.arc(...p,stroke.radius,0,Math.PI*2);ctx.fill()}
    else{ctx.moveTo(...q);ctx.lineTo(...p);ctx.stroke()}
@@ -446,7 +453,7 @@ const RefineUI=(()=>{
    if(cancel){redraw();return true}
    task('正在处理局部修正',async(signal,notify)=>{
     const r=recipe(j),f=R.frame(r,j.n),index=rf.index;
-    const needRGB=['edge','detail','colorKeep','colorOut'].includes(options.tool);
+    const needRGB=['edge','detail','colorKeep','colorOut','key','snap','purify'].includes(options.tool);
     const pixels=needRGB?v.raw.getImageData(0,0,v.w,v.h).data:null;
     const worker=rf.worker??=workerSession();
     let patch=await worker.send({op:'stroke',t:size(),r:{strength:r.strength,enabled:r.enabled},f,index,options,pixels});

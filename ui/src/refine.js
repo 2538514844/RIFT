@@ -15,9 +15,12 @@ const MatteRecipe=(()=>{
   if(r.frames[lo]?.n===n)return r.frames[lo]
  }
  const layer=(f,index)=>f.layers[index]||{base:''};
+ const shiftKeys=['shiftR','shiftG','shiftB'];
+ const shifts=p=>p.shiftR===undefined?null:shiftKeys.map(k=>p[k]);
  function change(r,edits){
   const frames=r.frames.map(f=>edits.get(f.n)||f);
-  return {...r,frames}
+  const v=r.v===2||[...edits.values()].some(f=>f.layers.some(p=>shifts(p)))?2:1;
+  return {...r,v,frames,...(v===2?{foreground:r.foreground||[]}:{})}
  }
  function put(f,index,part){
   const layers=f.layers.slice();
@@ -41,8 +44,8 @@ const MatteRecipe=(()=>{
    return f?change(r,new Map([[n,clear(f)]])):r
   }
   const frames=r.frames.map(clear),count=frames.reduce((n,f)=>Math.max(n,f.layers.length),1);
-  const {palette,...original}=r;
-  return {...original,enabled:true,strength:100,visible:Array(count).fill(true),frames}
+  const {palette,foreground,...original}=r;
+  return {...original,v:1,enabled:true,strength:100,visible:Array(count).fill(true),frames}
  }
  function decode(t,code){
   return VM.alphaInto({w:t.w,h:t.h,alpha:code||''},new Uint8Array(t.w*t.h))
@@ -97,18 +100,24 @@ const MatteRecipe=(()=>{
   const action=patch.action||'paint';
   const color=(p.originalRGB||patch.originalRGB)&&decode(t,p.originalRGB);
   const sampled=typeof patch.originalRGB==='string'&&decode(t,patch.originalRGB);
+  const rgb=(patch.tint||shifts(p))&&shiftKeys.map(k=>decode(t,p[k]));
+  const incoming=patch.tint?.map(code=>decode(t,code));
   let changed=false;
   const valid=VM.walk(patch.mask,mask.length,(a,b)=>{
    for(let i=a;i<b;i++){
     if(!manual&&guard[i])continue;
     if(action==='release'){guard[i]=0}
     else{
-     if(action==='reset'){mask[i]=0;value[i]=0;guard[i]=0;if(color)color[i]=0}
+     if(action==='reset'){mask[i]=0;value[i]=0;guard[i]=0;if(color)color[i]=0;if(rgb)for(const ch of rgb)ch[i]=0}
      else{
       mask[i]=255;value[i]=src[i];if(manual)guard[i]=255;
+      const restore=sampled?sampled[i]:patch.originalRGB;
+      if(rgb&&(!src[i]||restore||incoming)){
+       for(let c=0;c<3;c++)rgb[c][i]=src[i]&&!restore&&incoming?incoming[c][i]:0
+      }
       if(color){
-       if(!src[i])color[i]=0;
-       else if(sampled?sampled[i]:patch.originalRGB)color[i]=255
+       if(!src[i]||incoming)color[i]=0;
+       if(src[i]&&restore)color[i]=255
       }
      }
     }
@@ -121,6 +130,11 @@ const MatteRecipe=(()=>{
   if(code){next.mask=code;next.value=VM.packAlpha(value)}
   else{delete next.mask;delete next.value}
   if(confirmed)next.guard=confirmed;else delete next.guard;
+  if(rgb){
+   const codes=rgb.map(ch=>VM.packAlpha(ch));
+   if(code&&codes.some(Boolean))shiftKeys.forEach((key,i)=>next[key]=codes[i]);
+   else for(const key of shiftKeys)delete next[key]
+  }
   if(color){
    const rgb=VM.packAlpha(color);
    if(rgb)next.originalRGB=rgb;else delete next.originalRGB
@@ -136,14 +150,15 @@ const MatteRecipe=(()=>{
  // colors. Motion is checked independently for spatially distinct edits.
  function confirmations(t,r,p){
   const mask=decode(t,p.guard),values=resolve(t,r,p);
-  if(!p.originalRGB)return [patchFrom(t,mask,values)];
+  const normal=()=>({...patchFrom(t,mask,values),...(shifts(p)?{tint:shifts(p)}:{})});
+  if(!p.originalRGB)return [normal()];
   const color=decode(t,p.originalRGB);
   for(let k=0;k<mask.length;k++){
    if(!mask[k])color[k]=0;
    else if(color[k])mask[k]=0
   }
   const result=[];
-  if(mask.some(Boolean))result.push(patchFrom(t,mask,values));
+  if(mask.some(Boolean))result.push(normal());
   if(color.some(Boolean))result.push({...patchFrom(t,color,values),originalRGB:true});
   return result
  }
@@ -151,8 +166,9 @@ const MatteRecipe=(()=>{
   if(!previous)return f;
   let out=f;
   for(let i=0;i<previous.layers.length;i++){
-   const {mask,value,guard,originalRGB}=previous.layers[i];
-   if(mask)out=put(out,i,{...layer(out,i),mask,value,...(guard?{guard}:{}),...(originalRGB?{originalRGB}:{})})
+   const {mask,value,guard,originalRGB,shiftR,shiftG,shiftB}=previous.layers[i];
+   if(mask)out=put(out,i,{...layer(out,i),mask,value,...(guard?{guard}:{}),...(originalRGB?{originalRGB}:{}),
+    ...(shiftR!==undefined?{shiftR,shiftG,shiftB}:{})})
   }
   return out
  }
@@ -205,20 +221,20 @@ const MatteRecipe=(()=>{
   const selection=VM.packAlpha(mask);
   if(!selection)return f;
   const next=apply(t,f,0,{mask:selection,value:''},manual);
-  return apply(t,next,index,{...patchFrom(t,mask,item),originalRGB:layer(f,0).originalRGB},manual)
+  return apply(t,next,index,{...patchFrom(t,mask,item),originalRGB:layer(f,0).originalRGB,tint:shifts(layer(f,0))},manual)
  }
- function batches(r){
+ function batches(r,halo=1){
   const rows=r.frames.map(f=>[f.n,...f.layers.map(l=>l.base)]);
   const result=[];
   for(let start=0;start<rows.length;){
    let size=0,end=start;
-   const first=Math.max(0,start-1);
+   const first=Math.max(0,start-halo);
    for(let i=first;i<rows.length&&i<first+512;i++){
     const bytes=rows[i].reduce((s,c)=>s+(typeof c==='string'?c.length:0),64);
     if(size+bytes>34*1024**2)break;
     size+=bytes;end=i+1
    }
-   const after=end===rows.length?end:end-1;
+   const after=end===rows.length?end:end-halo;
    if(after<=start)throw Error('原片蒙版过大，请缩短范围');
    result.push({start,after,rows:rows.slice(first,end)});
    start=after
@@ -237,6 +253,25 @@ const MatteRecipe=(()=>{
  }
  function colorLocks(r,f,solo=-1){
   return f.layers.filter((l,i)=>l.originalRGB&&(solo<0?r.visible[i]:solo===i)).map(l=>l.originalRGB)
+ }
+ // Manual RGB is relative to the source, independently of automatic
+ // strength, and must replace any automatic decontamination at this pixel.
+ function colorPlan(r,f,w,h,solo=-1){
+  if(!f||f.mute)return;
+  const manual=[],locks=colorLocks(r,f,solo);
+  for(let i=f.layers.length-1;i>=0;i--){
+   const channels=shifts(f.layers[i]);
+   if(!channels||!(solo<0?r.visible[i]:solo===i))continue;
+   manual.push({channels,strength:100,locks:locks.slice()});
+   locks.push(...channels.filter(Boolean))
+  }
+  if(r.enabled&&f.tint&&r.strength)manual.push({channels:f.tint,strength:r.strength,locks});
+  if(!manual.length)return;
+  const roi=tintBounds(manual.flatMap(p=>p.channels),w,h);
+  if(roi)return {roi,apply(data){
+   for(const p of manual)tintPixels(data,p.channels,p.strength,roi,p.locks);
+   return data
+  }}
  }
  function tintPixels(data,channels,strength,roi,locks=[]){
   if(!channels||!strength)return data;
@@ -267,6 +302,6 @@ const MatteRecipe=(()=>{
   }
   return {get recipe(){return r},get undo(){return !!past.length},get redo(){return !!future.length},save,step}
  }
- return {start,frame,layer,change,put,clear,reset,decode,resolve,merged,output,freeze,apply,patchFrom,confirmations,tintBounds,tintPixels,colorLocks,session,rebase,transfer,batches,preserveOrigin,correct,unmute}
+ return {start,frame,layer,change,put,clear,reset,decode,resolve,merged,output,freeze,apply,patchFrom,confirmations,tintBounds,tintPixels,colorLocks,colorPlan,session,rebase,transfer,batches,preserveOrigin,correct,unmute}
 })();
 if(typeof module!=='undefined')module.exports=MatteRecipe;

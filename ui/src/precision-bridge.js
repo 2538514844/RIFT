@@ -76,10 +76,13 @@ const PrecisionBridge=(()=>{
       const e=JSON.parse(m.data);
       if(e.error)throw Error(e.error);
       if(e.patch){
-       const [n,mask,value]=e.patch;
+       const [n,mask,value,tint]=e.patch;
        if(!config.edit||!Number.isInteger(n)||n<config.first||n>config.last||edits.has(n)||
-          ![mask,value].every(alpha=>VM.validAlpha({w:config.w,h:config.h,alpha})))throw Error('局部结果无效');
-       edits.set(n,{mask,value})
+          !Array.isArray(e.patch)||![3,4].includes(e.patch.length)||
+          e.patch.length===4&&(!(config.edit.mode==='recompute'||config.edit.mode==='propagate'&&config.edit.tint)||
+            !Array.isArray(tint)||tint.length!==3)||
+          ![mask,value,...(tint||[])].every(alpha=>VM.validAlpha({w:config.w,h:config.h,alpha})))throw Error('局部结果无效');
+       edits.set(n,{mask,value,...(tint?{tint}:{})})
       }
       if(e.polished){
        const [n,d]=e.polished;

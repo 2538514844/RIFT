@@ -125,10 +125,12 @@ const VideoMatte=(()=>{
  // v3 keeps its render-ready samples. The optional refinement recipe is
  // lossless and portable, so reopening never needs the original AI models.
  const record=(o,keys)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k));
- function validDetail(d,w,h,count=9,check=code=>walk(code,w*h)){
+ const shiftKeys=['shiftR','shiftG','shiftB'];
+ function validDetail(d,w,h,count=9,check=code=>walk(code,w*h),paint=false){
   if(!record(d,['layers','tint'])||!Array.isArray(d.layers)||!d.layers.length||d.layers.length>count)return false;
   for(const [index,layer] of d.layers.entries()){
-   if(!record(layer,['base','auto','mask','value','guard','excluded','originalRGB'])||typeof layer.base!=='string'||
+   if(!record(layer,['base','auto','mask','value','guard','excluded','originalRGB',...(paint?shiftKeys:[])])||typeof layer.base!=='string'||
+      shiftKeys.some(k=>k in layer)&&(!layer.mask||!shiftKeys.every(k=>k in layer)||!shiftKeys.some(k=>layer[k]))||
       'excluded' in layer&&(index!==0||!layer.excluded)||
       'originalRGB' in layer&&(!layer.mask||!layer.originalRGB)||
       ('mask' in layer)!==('value' in layer)||('mask' in layer&&!layer.mask)||
@@ -141,11 +143,11 @@ const VideoMatte=(()=>{
  }
  function validRefinement(t){
   const r=t.refine;
-  if(t.v!==3||!record(r,['v','enabled','strength','visible','frames','palette'])||r.v!==1||
-    typeof r.enabled!=='boolean'||!Number.isInteger(r.strength)||r.strength<0||r.strength>100||
+  if(t.v!==3||!record(r,['v','enabled','strength','visible','frames','palette',...(r?.v===2?['foreground']:[])])||![1,2].includes(r.v)||
+     r.v===2&&!Array.isArray(r.foreground)||typeof r.enabled!=='boolean'||!Number.isInteger(r.strength)||r.strength<0||r.strength>100||
     !Array.isArray(r.visible)||!r.visible.length||r.visible.length>9||!r.visible.every(x=>typeof x==='boolean')||
     !Array.isArray(r.frames)||r.frames.length!==t.samples.length)return false;
-  if('palette' in r&&(!Array.isArray(r.palette)||r.palette.length>16||r.palette.some(c=>
+  for(const key of ['palette','foreground'])if(key in r&&(!Array.isArray(r[key])||r[key].length>16||r[key].some(c=>
     !Array.isArray(c)||c.length!==3||c.some(n=>!Number.isInteger(n)||n<0||n>255))))return false;
   let total=0;
   function check(code){
@@ -156,7 +158,7 @@ const VideoMatte=(()=>{
      'mute' in f&&(f.mute!==true||t.samples[i][1]!=='hidden'))return false;
    const {n,state,score,mute,...detail}=f;
    return n===t.samples[i][0]&&states.includes(state)&&Number.isInteger(score)&&score>=0&&score<=100&&
-    validDetail(detail,t.w,t.h,r.visible.length,check)&&
+     validDetail(detail,t.w,t.h,r.visible.length,check,r.v===2)&&
     ((state==='lost'||state==='hidden')===!f.layers.some(l=>l.base))
   })
  }
