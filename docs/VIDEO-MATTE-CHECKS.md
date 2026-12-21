@@ -38,3 +38,11 @@
 4. 时间诊断按旧版与新版当前及上一帧的共同覆盖范围取 7×7 形态学轮廓带。用原片双向 DIS 将上一帧对齐，略过切镜和置信度不超过 0.53 的像素。每帧至少有 18 个样本，取 Alpha 绝对差的帧均值再求段均值。真实运动和准确的硬边也可能提高此值。必须同时看连续播放、原分辨率细节和主体缺失。
 
 自动回归见 `research/subject/test_color_matte.py`、`tests/refine.test.cjs` 和 `tests/precision.e2e.cjs`。本机实测与浏览器模拟回包需分开记录。
+
+## 多视野及真实导出
+
+1. 在相同原片的相同区间用同一个框独立运行 `track_cli.py`。不提供任何参考标签。保留 request、tracker、layers、samples 和 report。逐帧验证所有图层可重组 samples，单独记录新增物件导致的初始分层变化。对照 `sceneReview` 内的独立表面数、显露帧数、遮挡视野、实际改动与回退。原始分层 base、重分割 scene、精修 auto 与人工操作均应可分别复查。
+2. 复核测试在 `research/subject/test_revisit.py`、`test_scene_plate.py` 和 `test_crossing_view.py`。测试双视野分歧、同色遮挡、背景显露、间断记忆、薄线、保护、丢失肢体和整帧异常回退。若人物过大，双视野不能覆盖全身，则沿用原大范围复查；局部复查在 115 万像素窗口以上保留前一阶段结果。短于 10 帧或 0.28 秒、手工指定初始透明度等情况下不重新解释归属。原尺寸边缘精修独立执行。
+3. 导出测试使用本机 Playwright、Chrome 或 Edge、FFmpeg。指定 `RIFT_MATTE_ACCEPT` 为 JSON 字符串，字段 `media` 是逐帧核对后的源片，`first` 是片段在该封装内的源帧号，`prediction` 是对应的完整输出目录，`folder` 是空的本机验收目录。旧版加 `html` 指向从 edit.19 提取的页面。运行 `node --test tests/matte-accept.cjs`。除工程撤销、重做和重开外，默认黑底和变换特效逐时间轴帧导出，白底、描边、发光、单换底各导出提示时刻。配置 `full` 数组可指定哪些样式跑整段。
+4. 逐帧读取 1920×1080 画布，与 FFmpeg 解出的无损 MOV 比对 RGB。仅当旧版 HTML 完整哈希匹配已冻存的 edit.19 时，记录其差异后继续采集。查看 complete.json 的 mismatch 字段，不以旧版脚本退出码代替像素结果。当前版本任何差异都中止该项。源片 60 fps 和工程 30 fps 单独统计，原生逐帧验收需包含奇数源帧。
+5. 避免验证过程令整机耗尽内存。每条模型任务单独退出，再执行下一条。测试浏览器串行。蒙版复用、透明空帧、故障重试和多次读取后的舍入一致性见 `tests/alpha-rgb.e2e.cjs`。

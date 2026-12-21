@@ -384,9 +384,10 @@ const RefineUI=(()=>{
      if(!d)throw Error('缺少源帧 '+f.n+' 的精修结果');
      const {tint,...original}=f;
      const layers=f.layers.map((l,k)=>{
-      if((d.layers[k]?.base||'')!==l.base)throw Error('精修原始图层发生变化');
+      if((d.layers[k]?.base||'')!==(l.scene??l.base))throw Error('精修原始图层发生变化');
       const {auto,...base}=l;
-      return d.layers[k]?.auto===undefined?base:{...base,auto:d.layers[k].auto}
+      const refined=d.layers[k]?.auto??l.scene;
+      return refined===undefined?base:{...base,auto:refined}
      });
      updates.set(f.n,{...original,layers,...(d.tint?{tint:d.tint}:{})})
     }

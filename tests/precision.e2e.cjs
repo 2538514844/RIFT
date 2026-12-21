@@ -17,12 +17,22 @@ async function fixture(t){
    if(!(files[0] instanceof File)||files[0].size!==m.size)throw Error('原片未收到');
    window.jobs.push({id:m.id,cfg:JSON.parse(m.config),bytes:m.size})
   };
-  target.postMessage=m=>{if(m.op==='cancel')window.jobs.find(j=>j.id===m.id).cancel=true};
+  target.postMessage=m=>{
+   // Reopened projects pass a Blob by chunks rather than a File by reference.
+   if(m.op==='begin')window.jobs.push({id:m.id,cfg:JSON.parse(m.config),bytes:m.size,blob:true});
+   if(m.op==='cancel')window.jobs.find(j=>j.id===m.id).cancel=true
+  };
   window.emitResult=(id,reason='')=>{
    const job=window.jobs.find(j=>j.id===id);
    const {w,h,first,last,origin}=job.cfg;
    const send=(type,data)=>target.dispatchEvent(new MessageEvent('message',{data:{id,type,data}}));
    const event=msg=>send('event',JSON.stringify(msg));
+   if(job.cfg.polish){
+    for(const [n,...layers] of job.cfg.polish){
+     event({polished:[n,{layers:layers.map(base=>({base}))}]})
+    }
+    event({report:{count:job.cfg.polish.length,seconds:.02}});send('exit',null);return
+   }
    if(job.cfg.edit){
     const {mask,value}=job.cfg.edit;
     if(reason==='color-patch'){
@@ -41,6 +51,15 @@ async function fixture(t){
    const inclusive=VideoMatte.packAlpha(data);
    event({preview:[origin,'anchor',100,code],progress:.1});
    for(let i=first;i<=last;i++)if(i!==origin||reason!=='missing'){
+    if(reason==='scene'){
+     const region=new Uint8Array(w*h);region.fill(255,66*w,120*w);
+     const scene=VideoMatte.packAlpha(region);
+     region.fill(120,119*w,120*w);
+     const auto=VideoMatte.packAlpha(region);
+     const detail={layers:[{base:code,scene,auto}]};
+     event({sample:[i,i===origin?'anchor':'auto',i===origin?100:75,auto],detail});
+     continue
+    }
     if(reason==='refine'||reason==='sparse'){
      const hand=new Uint8Array(w*h);hand.fill(255,24*w,66*w);
      const edge=new Uint8Array(w*h);edge.fill(255,66*w,151*w);edge[0]=111;
@@ -378,4 +397,35 @@ test('精修 · 双吸管与颜色净化结果在取消、撤销、重算、存�
  assert.deepEqual(await color(),cleaned);
  await click('#rfReset');assert.deepEqual(await color(),before);
  await click('#precisionCancel');assert.deepEqual(await evaluate(()=>doc),project)
+});
+
+test('精修 · 双向场景复查写盘，重新精修保留场景分割和初始值',async t=>{
+ const {draw,click,page,evaluate,save,load,el}=await fixture(t);
+ await click('#precisionOpen');await draw(36);
+ await evaluate(()=>emitResult(1,'scene'));
+ await page.waitForFunction(()=>!$('precisionGo').disabled);
+ const commit=async()=>{
+  await click('#precisionGo');await el('#precisionView').waitFor({state:'detached'});
+  return evaluate(()=>doc.parts.at(-1))
+ };
+ const part=await commit(),old=part.mask.track;
+ assert.equal(old.refine.v,2);
+ const before=old.refine.frames[8].layers[0];
+ assert.notEqual(before.scene,before.base);
+ assert.notEqual(before.scene,before.auto);
+ const path=await save();
+ await page.reload();await load(path);
+ const saved=await evaluate(()=>doc.parts.at(-1).mask.track);
+ assert.deepEqual(saved,old);
+ await click('[data-part="'+part.lane+'"]');await click('#editMask');await click('#precisionEdit');
+ await page.waitForFunction(()=>$('precisionCanvas').dataset.frame==='36');
+ if(!await el('#rfPolish').isVisible())await click('#rfAdvanced');
+ await click('#rfPolish');await page.waitForFunction(()=>jobs.length>0);
+ assert.ok(await evaluate(()=>jobs[0].blob));
+ assert.equal(await evaluate(()=>jobs[0].cfg.polish[8][1]),before.scene);
+ await evaluate(()=>emitResult(jobs[0].id));
+ await page.waitForFunction(()=>!$('precisionGo').disabled);
+ const updated=(await commit()).mask.track;
+ for(const f of updated.refine.frames)assert.deepEqual(f.layers[0],{...before,auto:before.scene});
+ for(const s of updated.samples)assert.equal(s[3],before.scene)
 });

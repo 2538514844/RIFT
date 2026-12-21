@@ -7,12 +7,17 @@ const StackRender=(()=>{
   const {width:w,height:h}=scene.canvas,free=[];
   const scratch={
    take(){
-    const ctx=free.pop()||new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true});
+    let ctx=free.pop();
+    if(!ctx||ctx.isContextLost())ctx=new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true});
+    if(!ctx||ctx.isContextLost())throw Error('无法创建图层画布，请释放内存后重试');
     ctx.resetTransform();ctx.globalAlpha=1;ctx.filter='none';ctx.globalCompositeOperation='source-over';
     ctx.clearRect(0,0,w,h);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality=w<1920?'low':'high';
     return ctx
    },
-   release(ctx){if(free.length<7)free.push(ctx)}
+   release(ctx){
+    if(ctx.isContextLost())throw Error('图层画布中断，请释放内存后重试');
+    if(free.length<7)free.push(ctx)
+   }
   };
   pools.set(scene,scratch);return scratch
  }

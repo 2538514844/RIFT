@@ -32,7 +32,10 @@ function createVideoReader(reduced){
    const actual=Math.round((value.timestamp-asset.origin)*(asset.fps||FPS));
    if(actual<index+1)continue;
    if(actual!==index+1)throw Error('视频源缺少第 '+(index+1)+' 帧');
-   canvas=value.canvas;index=actual
+   const next=value.canvas;
+   if(!next?.width||!next.height||next.getContext?.('2d')?.isContextLost?.())
+    throw Error('视频解码画布不可用，请释放内存后重试');
+   canvas=next;index=actual
   }
   return canvas
  }

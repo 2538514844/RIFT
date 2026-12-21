@@ -20,7 +20,7 @@ const ProjectFile=(()=>{
     if(!Array.isArray(f?.layers)||f.layers.length>9)throw invalid();
     const frame={...f,layers:f.layers.map(l=>{
      const layer={...l};
-     for(const k of ['base','auto','mask','value','guard','excluded','originalRGB','shiftR','shiftG','shiftB'])if(k in layer)layer[k]=convert(layer[k]);
+     for(const k of ['base','scene','auto','mask','value','guard','excluded','originalRGB','shiftR','shiftG','shiftB'])if(k in layer)layer[k]=convert(layer[k]);
      return layer
     })};
     if('tint' in frame){

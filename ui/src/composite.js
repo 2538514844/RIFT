@@ -49,16 +49,24 @@ const Composite=(()=>{
   if(changed)ctx.putImageData(frame,0,0);
   supports.set(img,changed?c:null);return changed?c:img
  }
- function regionImage(region){
-  if(regions.has(region))return regions.get(region);
-  const c=new OffscreenCanvas(region.w,region.h),ctx=c.getContext('2d');
-  const data=ctx.createImageData(c.width,c.height);
+ function writeRegion(region,data){
   if(region.alpha!==undefined)VideoMatte.alphaInto(region,data.data,4,3);
   else for(let i=0;i<region.runs.length;i+=2){
    const start=region.runs[i],length=region.runs[i+1];
    data.data.fill(255,start*4,(start+length)*4)
   }
-  ctx.putImageData(data,0,0);regions.set(region,c);return c
+ }
+ function requirePlane(ctx){
+  if(!ctx||ctx.isContextLost())throw Error('抠像画布不可用，请释放内存后重试')
+ }
+ function regionImage(region){
+  const cached=regions.get(region);
+  if(cached&&!cached.getContext('2d').isContextLost())return cached;
+  const c=new OffscreenCanvas(region.w,region.h),ctx=c.getContext('2d',{willReadFrequently:true});
+  requirePlane(ctx);
+  const data=ctx.createImageData(c.width,c.height);
+  writeRegion(region,data);ctx.putImageData(data,0,0);requirePlane(ctx);
+  regions.set(region,c);return c
  }
  // Separable sliding extrema for image and brush alpha. Each pixel enters
  // and leaves the deque at most once per pass regardless of radius.
@@ -164,9 +172,12 @@ const Composite=(()=>{
  function premultiply(ctx,img,rect,masks,assets,project,flash){
   const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
   let pair=nativeLayers.get(ctx);
-  if(!pair||pair.color.canvas.width!==w||pair.color.canvas.height!==h){
+  if(!pair||pair.color.canvas.width!==w||pair.color.canvas.height!==h||
+     pair.color.isContextLost()||pair.matte.isContextLost()){
    const plane=()=>new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true});
-   pair={color:plane(),matte:plane()};nativeLayers.set(ctx,pair)
+   pair={color:plane(),matte:plane()};
+   requirePlane(pair.color);requirePlane(pair.matte);
+   nativeLayers.set(ctx,pair)
   }
   const {color,matte}=pair;
   color.globalCompositeOperation='copy';color.drawImage(img,0,0,w,h);
@@ -178,7 +189,13 @@ const Composite=(()=>{
     !mask.expand&&!mask.feather&&!mask.points?.length&&!mask.strokes?.length&&mask.kind==='polygon'&&
     box.x===rect.x&&box.y===rect.y&&box.rot===rect.rot&&!!box.flipX===!!rect.flipX&&!!box.flipY===!!rect.flipY&&
     Math.abs(box.w-rect.w)<1e-8&&Math.abs(box.h-rect.h)<1e-8;
-   if(aligned)matte.drawImage(regionImage(mask.region),0,0);
+   if(aligned){
+    // A track produces a new sparse region object on every read. Do not
+    // create one canvas per video frame or depend on when it is collected.
+    const data=pair.data??=matte.createImageData(w,h);
+    data.data.fill(0);writeRegion(mask.region,data);
+    matte.putImageData(data,0,0)
+   }
    else{
     // Cancel picture motion in scene units, including mirrored axes. Keep
     // source-mask offsets, independent motion, expansion and feather in pixels.
@@ -187,13 +204,14 @@ const Composite=(()=>{
     matte.setTransform(sx,0,0,sy,w/2,h/2);
     stencil(matte,mask,relative,assets,project,{img,rect:local,scale:sx,draft:true})
    }
+   requirePlane(matte);
    color.globalCompositeOperation=mask.invert&&!mask.feather?'destination-out':'destination-in';
    color.drawImage(matte.canvas,0,0);
    if(background){
     color.globalCompositeOperation='destination-over';color.fillStyle=flash.color;color.fillRect(0,0,w,h)
    }
   }
-  color.globalCompositeOperation='source-over';
+  requirePlane(color);color.globalCompositeOperation='source-over';
   return color.canvas
  }
  // A single, reusable layer pair per renderer. Destination-in needs a full-frame

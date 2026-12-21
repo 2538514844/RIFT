@@ -62,13 +62,16 @@ function cleanedSource(ctx,img,mask,n){
  if(!plan)return img;
  const {roi}=plan;
  let out=paintBuffers.get(ctx);
- if(!out||out.canvas.width!==t.w||out.canvas.height!==t.h){
-  out=new OffscreenCanvas(t.w,t.h).getContext('2d',{willReadFrequently:true});paintBuffers.set(ctx,out)
+ if(!out||out.canvas.width!==t.w||out.canvas.height!==t.h||out.isContextLost()){
+  out=new OffscreenCanvas(t.w,t.h).getContext('2d',{willReadFrequently:true});
+  if(!out||out.isContextLost())throw Error('无法创建净化画布，请释放内存后重试');
+  paintBuffers.set(ctx,out)
  }
  out.globalCompositeOperation='copy';out.drawImage(img,0,0,t.w,t.h);
  const colors=out.getImageData(roi.x,roi.y,roi.width,roi.height);
  plan.apply(colors.data);
  out.putImageData(colors,roi.x,roi.y);
+ if(out.isContextLost())throw Error('前景净化中断，请释放内存后重试');
  return out.canvas
 }
 function maskBox(project,frame,assets,p,mask,override){
@@ -112,7 +115,23 @@ function paintLayer(ctx,project,frame,assets,override,p,img,rect,plain=false){
 
 // Both paths compose the same full-resolution image. Supersample rotated edges
 // before downscaling, never by stretching a lower-resolution preview.
-const renderSurfaces=new WeakMap(),gestureSurfaces=new WeakMap();
+const renderSurfaces=new WeakMap(),gestureSurfaces=new WeakMap(),resolvedSurfaces=new WeakMap();
+function resolveScene(surface,width,height){
+ if(surface.width===width&&surface.height===height)return surface;
+ // Browsers can migrate the display canvas to another rasterizer after
+ // repeated reads. Finish the last filtered sample on a stable surface.
+ // The preview and movie targets only receive a 1:1, opaque copy.
+ let out=resolvedSurfaces.get(surface);
+ if(!out||out.canvas.width!==width||out.canvas.height!==height||out.isContextLost()){
+  out=new OffscreenCanvas(width,height).getContext('2d',{alpha:false,willReadFrequently:true});
+  if(!out)throw Error('无法创建输出画布，请释放内存后重试');
+  out.imageSmoothingEnabled=true;out.imageSmoothingQuality='high';
+  resolvedSurfaces.set(surface,out)
+ }
+ out.drawImage(surface,0,0,width,height);
+ if(out.isContextLost())throw Error('画面重采样中断，请释放内存后重试');
+ return out.canvas
+}
 function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={},gesture=false){
  const visible=type=>plain?[]:LaneModel.list(project,type).filter(lane=>!project.hide[lane])
   .map(lane=>Tracks.active(project,lane,frame)).filter(Boolean);
@@ -132,15 +151,23 @@ function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={},gest
   surface=new OffscreenCanvas(1920*factor,1080*factor);
   cache.set(ctx,surface)
  }
- const scene=surface.getContext('2d',gesture?{alpha:false,willReadFrequently:true}:{alpha:false});
+ const scene=surface.getContext('2d',{alpha:false,willReadFrequently:factor!==1});
+ if(!scene||scene.isContextLost()){
+  cache.delete(ctx);throw Error('合成画布不可用，请释放内存后重试')
+ }
  scene.imageSmoothingEnabled=true;scene.imageSmoothingQuality=gesture?'low':'high';
  if(!plain&&StackRender.needed(project,main,overlays,titles))
   StackRender.compose(scene,project,frame,assets,override,decoded,overlays,titles);
  else drawScene(scene,project,frame,assets,override,plain,decoded,overlays,titles);
+ if(scene.isContextLost()){
+  cache.delete(ctx);throw Error('图层合成中断，请释放内存后重试')
+ }
  ctx.save();
  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality=gesture?'low':'high';
- ctx.drawImage(surface,0,0,ctx.canvas.width,ctx.canvas.height);
- ctx.restore()
+ const {width,height}=ctx.canvas;
+ ctx.drawImage(gesture?surface:resolveScene(surface,width,height),0,0,width,height);
+ ctx.restore();
+ if(ctx.isContextLost())throw Error('画面渲染中断，请释放内存后重试')
 }
 function drawScene(ctx,project,frame,assets,override,plain,decoded,overlays,titles){
  const {width:w,height:h}=ctx.canvas,{hide}=project;

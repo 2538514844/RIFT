@@ -79,6 +79,7 @@ class Finish:
         self.pin = request['origin']-self.first
         self.records, self.proposals = {}, []
         self.exclusions = {}
+        self.resegmented = {}
         self.reader = None
         self.estimator = None
         self.cutie = None
@@ -158,7 +159,6 @@ class Finish:
         advice.extend(self.additional())
         selected = shortlist(advice, self.n, self.source.fps)
         report.update(semantic=self.reader is not None, itemProbes=len(advice))
-        self.reader = None
         self.proposals = []
         del advice
         avoided = {i-self.first for i in report.get('crossings', [])}
@@ -181,7 +181,6 @@ class Finish:
                                         avoided, self.exclusions)
             if sequence and not merge_series(series, sequence, self.shape):
                 series.append((proposal.verified, sequence))
-        self.cutie = None
         return series
 
     def mask_at(self, i, series):
@@ -252,9 +251,13 @@ class Finish:
 
     def _apply(self, report):
         import torch
+        from revisit import revisit
         series = self.associate(report)
+        self.resegmented, report['sceneReview'] = revisit(self, series)
+        self.reader = None
+        self.cutie = None
         length = len(self.records)
-        self.status('正在分析孔洞、边缘与连续帧变化', .83)
+        self.status('正在分析孔洞、边缘与连续帧变化', .93)
         cache = {}
         total = 0
         from matte_sequence import review_sequence
@@ -263,6 +266,8 @@ class Finish:
                 return None
             if k not in cache:
                 cache[k] = self.mask_at(k, series)
+                if k in self.resegmented and cache[k] is not None:
+                    cache[k] = (unpack_alpha(self.resegmented[k], self.shape), cache[k][1])
             return cache[k]
         pins = {self.pin} if 'alpha' in self.req else set()
         for i,row in review_sequence(range(length),self.source,read,self.enhance,pins,self.stats):
@@ -271,6 +276,18 @@ class Finish:
             if row is not None:
                 base,items,auto,tint = row
                 detail = details(base, auto, items, tint)
+                if i in self.resegmented:
+                    initial, _ = self.mask_at(i, series)
+                    # Save the independent pre-edge observation. Re-polishing
+                    # a project must not resurrect discarded background, and
+                    # switching off refinement must reveal the initial matte.
+                    prior = partition(initial, items)[0] if items else initial
+                    layer = detail['layers'][0]
+                    saved = encode(prior)
+                    if saved != layer['base']:
+                        layer['scene'] = layer['base']
+                        layer.setdefault('auto', layer['scene'])
+                        layer['base'] = saved
                 if i in self.exclusions:
                     old = unpack_alpha(self.records[i][2], self.shape)
                     old[base > 0] = 0
@@ -283,9 +300,9 @@ class Finish:
             self.emit(sample=[self.first+i, state, score, code], detail=detail)
             cache.pop(i-1, None)
             if i%5 == 0 or i+1 == length:
-                self.status(f'按原图精修局部 · {i+1} / {length}', .83+.169*(i+1)/length)
+                self.status(f'按原图精修局部 · {i+1} / {length}', .93+.069*(i+1)/length)
         item_frames = {k for _, s in series for k in s}
-        report.update(refineVersion=1, refinement={k:int(v) for k,v in self.stats.items()},
+        report.update(refineVersion=2, refinement={k:int(v) for k,v in self.stats.items()},
                       movingPast=len(self.exclusions),
                       matteTiles=self.estimator.tiles if self.estimator else 0,
                       trackSeconds=report['seconds'], seconds=round(time.perf_counter()-self.start, 3),

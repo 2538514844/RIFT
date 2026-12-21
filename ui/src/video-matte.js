@@ -129,7 +129,8 @@ const VideoMatte=(()=>{
  function validDetail(d,w,h,count=9,check=code=>walk(code,w*h),paint=false){
   if(!record(d,['layers','tint'])||!Array.isArray(d.layers)||!d.layers.length||d.layers.length>count)return false;
   for(const [index,layer] of d.layers.entries()){
-   if(!record(layer,['base','auto','mask','value','guard','excluded','originalRGB',...(paint?shiftKeys:[])])||typeof layer.base!=='string'||
+   if(!record(layer,['base','scene','auto','mask','value','guard','excluded','originalRGB',...(paint?shiftKeys:[])])||typeof layer.base!=='string'||
+      'scene' in layer&&(index!==0||!('auto' in layer)||layer.scene===layer.base)||
       shiftKeys.some(k=>k in layer)&&(!layer.mask||!shiftKeys.every(k=>k in layer)||!shiftKeys.some(k=>layer[k]))||
       'excluded' in layer&&(index!==0||!layer.excluded)||
       'originalRGB' in layer&&(!layer.mask||!layer.originalRGB)||
@@ -158,7 +159,7 @@ const VideoMatte=(()=>{
      'mute' in f&&(f.mute!==true||t.samples[i][1]!=='hidden'))return false;
    const {n,state,score,mute,...detail}=f;
    return n===t.samples[i][0]&&states.includes(state)&&Number.isInteger(score)&&score>=0&&score<=100&&
-     validDetail(detail,t.w,t.h,r.visible.length,check,r.v===2)&&
+     validDetail(detail,t.w,t.h,r.visible.length,check,r.v===2)&&(r.v===2||!('scene' in f.layers[0]))&&
     ((state==='lost'||state==='hidden')===!f.layers.some(l=>l.base))
   })
  }

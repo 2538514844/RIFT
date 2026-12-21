@@ -331,3 +331,29 @@ test('手动净化 · 替换自动去色溢，不叠加，独立显隐、局部�
  delete broken.refine.frames[0].layers[0].shiftG;
  assert.equal(VM.valid(broken),false)
 });
+
+test('多帧场景复查 · 初始值、重算输入、最终边缘与手工区域独立保存',()=>{
+ const scene=code((x,y)=>x>=12&&x<31&&y>=10&&y<39?255:0);
+ const edge=code((x,y)=>x>=12&&x<=31&&y>=10&&y<39?x===31?78:255:0);
+ const part={base,scene,auto:edge};
+ const task=P.draft({w,h,first:12,last:12,origin:12});
+ task.add([12,'anchor',100,edge],undefined,{layers:[part]});
+ const result=task.finish(),recipe=result.refine,frame=recipe.frames[0];
+ assert.equal(recipe.v,2);
+ assert.equal(VM.valid(result),true);
+ assert.equal(R.output(result,recipe,frame)[3],edge);
+ assert.equal(R.output(result,{...recipe,enabled:false},frame)[3],base);
+ assert.equal(R.merged(t,recipe,frame,true)[at(33,21)],255);
+ assert.equal(R.merged(t,recipe,frame)[at(33,21)],0);
+ assert.equal(R.merged(t,{...recipe,strength:50},frame)[at(33,21)],128);
+ const painted=R.apply(t,frame,0,paint('keep',33,21));
+ const custom=R.change(recipe,new Map([[12,painted]]));
+ assert.deepEqual(R.batches(custom,2)[0].rows,[[12,scene]]);
+ assert.equal(R.merged(t,custom,painted)[at(33,21)],255);
+ assert.deepEqual(R.reset(custom),recipe);
+ assert.deepEqual(R.freeze(t,R.reset(custom,12)),result);
+ assert.equal(VM.validDetail({layers:[{base},{...part}]},w,h),false);
+ assert.equal(VM.validDetail({layers:[{base,scene}]},w,h),false);
+ assert.equal(VM.validDetail({layers:[{base,scene:'x',auto}]},w,h),false);
+ assert.equal(VM.valid({...result,refine:{...r,frames:[frame]}}),false)
+});

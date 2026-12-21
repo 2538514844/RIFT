@@ -5,6 +5,75 @@ const {editor}=require('./browser.cjs');
 const {lossless,rgb,preview}=require('./offline-check.cjs');
 const {file,run}=require('./fixtures.cjs');
 
+test('连续蒙版 · 复用源图缓冲且不残留上一帧，画布失效时报错并可重试',async t=>{
+ const ui=await editor(t);
+ const info=await ui.evaluate(()=>{
+  const w=256,h=128,box={x:w/2,y:h/2,w,h,rot:0,opacity:100};
+  const src=new OffscreenCanvas(w,h).getContext('2d');
+  src.fillStyle='white';src.fillRect(0,0,w,h);
+  const ctx=new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true});
+  const proto=Object.getPrototypeOf(src),put=proto.putImageData,lost=proto.isContextLost;
+  const stores=new Set(),buffers=new Set(),dropped=new Set();
+  let fail=false,caught=false;
+  proto.putImageData=function(image,...rest){
+   stores.add(this);buffers.add(image);if(fail)dropped.add(this);
+   return put.call(this,image,...rest)
+  };
+  proto.isContextLost=function(){return dropped.has(this)||lost.call(this)};
+  function draw(n){
+   const alpha=new Uint8Array(w*h),index=18*w+n;
+   alpha[index]=n%3===0?0:173;
+   const mask={...MaskModel.create('polygon'),region:{w,h,alpha:VideoMatte.packAlpha(alpha)}};
+   ctx.clearRect(0,0,w,h);
+   Composite.paint(ctx,src.canvas,box,[{mask,box:MaskModel.box(mask,box)}],[],{});
+   const px=ctx.getImageData(0,18,w,1).data;
+   for(let j=0;j<w;j++)if(px[4*j+3]!==alpha[18*w+j])throw Error('逐帧透明度错误 '+n)
+  }
+  try{
+   for(let i=0;i<42;i++)draw(i);
+   const before=[stores.size,buffers.size];
+   fail=true;
+   try{draw(43)}catch(e){if(!e.message.includes('抠像画布不可用'))throw e;caught=true}
+   fail=false;draw(44);
+   return {before,caught,replaced:stores.size}
+  }finally{proto.putImageData=put;proto.isContextLost=lost}
+ });
+ assert.deepEqual(info,{before:[1,1],caught:true,replaced:2})
+});
+
+test('连续读取超过百次后 · 同一幅缩放背景和旋转硬边仍与首帧及 MOV 一致',async t=>{
+ const ui=await editor(t);
+ const drift=await ui.evaluate(async()=>{
+  const c=newPicture(1,doc.clips[0].id);
+  const project={schema:'rift-ui/0.6-edit',fps:30,clips:[{...c,d:3,pose:{rot:17,scale:95}}],marks:[],mute:false,hide:{},lock:{}};
+  if(!validate(project,ProjectFile.describe(pool)))throw Error('工程无效');
+  mutate(()=>{doc=project;f=0},'v');await previewFrames.ready();
+  const first=g.getImageData(0,0,1920,1080).data;
+  for(let n=0;n<108;n++){
+   // Keep the 2x scene unchanged. Chromium may change the readback
+   // canvas' sampling backend after enough consecutive reads.
+   const surface=renderSurfaces.get(g);
+   g.save();g.imageSmoothingQuality='high';
+   g.drawImage(surface,0,0,1920,1080);g.restore();
+   g.getImageData(0,0,1920,1080)
+  }
+  go(1);await previewFrames.ready();
+  const last=g.getImageData(0,0,1920,1080).data;
+  let count=0,max=0;
+  for(let i=0;i<first.length;i++){
+   const d=Math.abs(first[i]-last[i]);
+   if(d)count++;
+   max=Math.max(max,d)
+  }
+  return {count,max}
+ });
+ assert.deepEqual(drift,{count:0,max:0});
+ const ref=await preview(ui,1);
+ const out=await lossless(ui,0,1,false);
+ const decoded=run(['-xerror','-i',out,'-an',...rgb]);
+ assert.ok(decoded.equals(Buffer.concat([ref,ref])))
+});
+
 test('透明区换色 · 精确蒙版在源尺寸、缩放、旋转、反选及镜像下保持像素一致',async t=>{
  const ui=await editor(t);
  const samples=await ui.evaluate(()=>{

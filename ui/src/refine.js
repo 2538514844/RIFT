@@ -19,7 +19,7 @@ const MatteRecipe=(()=>{
  const shifts=p=>p.shiftR===undefined?null:shiftKeys.map(k=>p[k]);
  function change(r,edits){
   const frames=r.frames.map(f=>edits.get(f.n)||f);
-  const v=r.v===2||[...edits.values()].some(f=>f.layers.some(p=>shifts(p)))?2:1;
+  const v=r.v===2||[...edits.values()].some(f=>f.layers.some(p=>shifts(p)||p.scene!==undefined))?2:1;
   return {...r,v,frames,...(v===2?{foreground:r.foreground||[]}:{})}
  }
  function put(f,index,part){
@@ -30,7 +30,8 @@ const MatteRecipe=(()=>{
  }
  function clear(f){
   const {mute,...original}=f;
-  const layers=f.layers.map(({base,auto,excluded})=>({base,...(auto===undefined?{}:{auto}),...(excluded?{excluded}:{})}));
+  const layers=f.layers.map(({base,scene,auto,excluded})=>({base,...(scene===undefined?{}:{scene}),
+   ...(auto===undefined?{}:{auto}),...(excluded?{excluded}:{})}));
   while(layers.length>1&&!layers.at(-1).base&&!layers.at(-1).auto)layers.pop();
   return {...original,layers}
  }
@@ -45,7 +46,8 @@ const MatteRecipe=(()=>{
   }
   const frames=r.frames.map(clear),count=frames.reduce((n,f)=>Math.max(n,f.layers.length),1);
   const {palette,foreground,...original}=r;
-  return {...original,v:1,enabled:true,strength:100,visible:Array(count).fill(true),frames}
+  const hasScene=frames.some(f=>f.layers[0].scene!==undefined);
+  return {...original,...(hasScene?{v:2,foreground:[]}:{v:1}),enabled:true,strength:100,visible:Array(count).fill(true),frames}
  }
  function decode(t,code){
   return VM.alphaInto({w:t.w,h:t.h,alpha:code||''},new Uint8Array(t.w*t.h))
@@ -224,7 +226,7 @@ const MatteRecipe=(()=>{
   return apply(t,next,index,{...patchFrom(t,mask,item),originalRGB:layer(f,0).originalRGB,tint:shifts(layer(f,0))},manual)
  }
  function batches(r,halo=1){
-  const rows=r.frames.map(f=>[f.n,...f.layers.map(l=>l.base)]);
+  const rows=r.frames.map(f=>[f.n,...f.layers.map(l=>l.scene??l.base)]);
   const result=[];
   for(let start=0;start<rows.length;){
    let size=0,end=start;

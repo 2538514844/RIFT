@@ -167,6 +167,9 @@ const Precision=(()=>{
      if(config.alpha&&n===origin&&before)return R.preserveOrigin(aligned.get(n),before);
      return R.rebase(aligned.get(n),before)
     });
+    if(r.frames.some(f=>f.layers[0].scene!==undefined)){
+     r.v=2;r.foreground??=[]
+    }
     result.refine=r;
     if(previous){
      const custom=!r.enabled||r.strength!==100||r.visible.includes(false);
