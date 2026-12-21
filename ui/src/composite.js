@@ -95,7 +95,7 @@ const Composite=(()=>{
   ctx.putImageData(frame,0,0)
  }
  function stencil(matte,mask,box,assets,project,source){
-  const {w,h}=box,scale=matte.canvas.width/1920;
+  const {w,h}=box,scale=source?.scale??matte.canvas.width/1920;
   matte.save();positionLayer(matte,box);
   matte.fillStyle=matte.strokeStyle='#fff';
   const point=([x,y])=>[(x-.5)*w,(y-.5)*h];
@@ -157,11 +157,55 @@ const Composite=(()=>{
    matte.save();matte.resetTransform();matte.clearRect(0,0,width,height);matte.drawImage(surface,0,0);matte.restore()
   }
  }
+ // A raster matte belongs to the source samples. Filtering F and A separately
+ // gives filter(F)*filter(A) instead of filter(F*A), leaking hidden RGB.
+ // Canvas stores premultiplied RGBA. Keep it that way through every transform.
+ const nativeLayers=new WeakMap();
+ function premultiply(ctx,img,rect,masks,assets,project,flash){
+  const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
+  let pair=nativeLayers.get(ctx);
+  if(!pair||pair.color.canvas.width!==w||pair.color.canvas.height!==h){
+   const plane=()=>new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true});
+   pair={color:plane(),matte:plane()};nativeLayers.set(ctx,pair)
+  }
+  const {color,matte}=pair;
+  color.globalCompositeOperation='copy';color.drawImage(img,0,0,w,h);
+  const sx=w/rect.w,sy=h/rect.h,flip=!!rect.flipX!==!!rect.flipY;
+  const local={x:0,y:0,w:rect.w,h:rect.h,rot:0,opacity:100};
+  for(const {mask,box,background} of masks){
+   matte.resetTransform();matte.clearRect(0,0,w,h);
+   const aligned=mask.region&&mask.region.w===w&&mask.region.h===h&&
+    !mask.expand&&!mask.feather&&!mask.points?.length&&!mask.strokes?.length&&mask.kind==='polygon'&&
+    box.x===rect.x&&box.y===rect.y&&box.rot===rect.rot&&!!box.flipX===!!rect.flipX&&!!box.flipY===!!rect.flipY&&
+    Math.abs(box.w-rect.w)<1e-8&&Math.abs(box.h-rect.h)<1e-8;
+   if(aligned)matte.drawImage(regionImage(mask.region),0,0);
+   else{
+    // Cancel picture motion in scene units, including mirrored axes. Keep
+    // source-mask offsets, independent motion, expansion and feather in pixels.
+    const relative={...box,...Geometry.local(rect,box.x,box.y),rot:(flip?-1:1)*(box.rot-rect.rot),
+     flipX:!!box.flipX!==!!rect.flipX,flipY:!!box.flipY!==!!rect.flipY};
+    matte.setTransform(sx,0,0,sy,w/2,h/2);
+    stencil(matte,mask,relative,assets,project,{img,rect:local,scale:sx,draft:true})
+   }
+   color.globalCompositeOperation=mask.invert&&!mask.feather?'destination-out':'destination-in';
+   color.drawImage(matte.canvas,0,0);
+   if(background){
+    color.globalCompositeOperation='destination-over';color.fillStyle=flash.color;color.fillRect(0,0,w,h)
+   }
+  }
+  color.globalCompositeOperation='source-over';
+  return color.canvas
+ }
  // A single, reusable layer pair per renderer. Destination-in needs a full-frame
  // transparent mask so that even pixels outside the transformed bounds are cleared.
  const buffers=new WeakMap();
+ const raster=mask=>!!(mask.region||mask.kind==='image'||mask.strokes?.length);
  function paint(ctx,img,rect,masks,assets,project,flash){
   if(!masks.length)return drawPicture(ctx,img,rect);
+  if(masks.some(({mask})=>raster(mask))){
+   const texture=premultiply(ctx,img,rect,masks,assets,project,flash);
+   return drawPicture(ctx,texture,rect)
+  }
   const {width:w,height:h}=ctx.canvas;
   let pair=buffers.get(ctx);
   if(!pair||pair.content.canvas.width!==w||pair.content.canvas.height!==h){

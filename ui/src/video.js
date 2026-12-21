@@ -40,12 +40,14 @@ function createVideoReader(reduced){
 }
 function currentSources(project,frame,assets){
  const {c,local}=locate(project,frame),asset=assets[c.asset],out=[];
- if(!project.hide.v&&asset.kind==='video')out.push({slot:'main',asset,frame:TimeMap.frame(c,local,asset)});
+ if(!project.hide.v&&asset.kind==='video')out.push({slot:'main',asset,frame:TimeMap.frame(c,local,asset),
+  native:!!(c.mask||project.flashes?.some(e=>e.clipId===c.id))});
  for(const lane of LaneModel.list(project,'video')){
   const overlay=!project.hide[lane]&&Tracks.active(project,lane,frame);
   if(!overlay||overlay.source.adjustment)continue;
   const source=assets[overlay.source.asset];
-  if(source.kind==='video')out.push({slot:lane,asset:source,frame:TimeMap.frame(overlay.source,frame-overlay.start,source)})
+  if(source.kind==='video')out.push({slot:lane,asset:source,frame:TimeMap.frame(overlay.source,frame-overlay.start,source),
+   native:!!overlay.source.mask})
  }
  return out
 }
@@ -122,9 +124,12 @@ function createPreviewQueue(showError){
   for(const {slot,asset,frame} of request.sources){
    const img=frames[slot];
    if(!img)continue;
-   let copy=drafts.find(q=>q.asset===asset&&q.frame===frame);
+   // A draft may share a decode with an unmasked layer or an echo. Never
+   // shrink its RGB until all source mattes have been applied.
+   const native=request.sources.some(s=>s.asset===asset&&s.frame===frame&&s.native);
+   let copy=drafts.find(q=>q.asset===asset&&q.frame===frame&&q.native===native);
    if(!copy){
-    const scale=Math.min(1,1280/img.width,720/img.height);
+    const scale=native?1:Math.min(1,1280/img.width,720/img.height);
     const w=Math.max(1,Math.round(img.width*scale)),h=Math.max(1,Math.round(img.height*scale));
     let view;
     if(drafts.length>=4){
@@ -136,7 +141,7 @@ function createPreviewQueue(showError){
     if(!view||view.width!==w||view.height!==h)view=new OffscreenCanvas(w,h);
     const ctx=view.getContext('2d',{willReadFrequently:true});
     ctx.globalCompositeOperation='copy';ctx.drawImage(img,0,0,w,h);
-    copy={asset,frame,view};drafts.push(copy)
+    copy={asset,frame,view,native};drafts.push(copy)
    }
    result[slot]=copy.view
   }

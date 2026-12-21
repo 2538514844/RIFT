@@ -28,6 +28,12 @@ function positionLayer(ctx,rect){
 }
 function drawPicture(ctx,source,rect){
  ctx.save();positionLayer(ctx,rect);
+ // On the 2x scene, replicate each exactly aligned source pixel in its
+ // four subpixels. Bilinear upsampling here blurs the edge a second time
+ // when the scene resolves to the original grid.
+ const m=ctx.getTransform(),w=source.naturalWidth||source.width,h=source.naturalHeight||source.height;
+ if(ctx.canvas.width===Geometry.width*2&&!m.b&&!m.c&&Math.abs(m.a)*rect.w===2*w&&Math.abs(m.d)*rect.h===2*h&&
+    (m.e-w)%2===0&&(m.f-h)%2===0)ctx.imageSmoothingEnabled=false;
  ctx.drawImage(source,-rect.w/2,-rect.h/2,rect.w,rect.h);
  ctx.restore()
 }
