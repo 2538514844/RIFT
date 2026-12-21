@@ -354,6 +354,35 @@ test('精修 · 从 0 开始定位选段内任一源帧，单帧微调与强度�
  await click('#precisionCancel');assert.deepEqual(await evaluate(()=>doc),original)
 });
 
+test('精修 · 从透明处取色找回，确认后可撤销、重做、重开与传播',async t=>{
+ const {draw,click,el,page,evaluate,save,load}=await fixture(t);
+ await click('#precisionOpen');await draw(36);await evaluate(()=>emitResult(1,'refine'));
+ await click('#rfAdvanced');
+ const point=async brush=>{
+  await click('[data-brush="'+brush+'"]');
+  const box=await el('#precisionCanvas').boundingBox();
+  await page.mouse.click(box.x+box.width*.5,box.y+box.height*.84)
+ };
+ await point('sampleFg');
+ await el('#rfTolerance').fill('12');
+ await point('recover');
+ await page.waitForFunction(()=>!$('precisionGo').disabled);
+ await click('#rfUndo');await click('#rfRedo');
+ await click('#precisionGo');await el('#precisionView').waitFor({state:'detached'});
+ const inspect=()=>evaluate(()=>{
+  const t=doc.parts.at(-1).mask.track,r=t.refine,f=r.frames.find(f=>f.layers[0].originalRGB);
+  if(!f)return null;
+  const a=f.layers[0],parts=MatteRecipe.confirmations(t,r,a);
+  const resolved=MatteRecipe.resolve(t,r,a);
+  const k=MatteRecipe.decode(t,a.originalRGB).findIndex((v,i)=>v&&resolved[i]===255);
+  return [r.foreground.length,MatteRecipe.decode(t,a.base)[k],resolved[k],
+   parts.some(p=>p.originalRGB),MatteRecipe.decode(t,a.guard)[k]]
+ });
+ assert.deepEqual(await inspect(),[1,0,255,true,255]);
+ const path=await save();
+ await page.reload();await load(path);
+ assert.deepEqual(await inspect(),[1,0,255,true,255])
+});
 test('精修 · 双吸管与颜色净化结果在取消、撤销、重算、存档和重开后仍可独立编辑',async t=>{
  const {draw,click,el,page,evaluate,save,load}=await fixture(t);
  await click('#precisionOpen');await draw(36);await evaluate(()=>emitResult(1,'refine'));

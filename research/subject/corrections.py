@@ -72,7 +72,14 @@ def polish(frames, req, emit, *, models=None):
                                estimator=estimator,backup=backup)
         return auto,tint
     changed = 0
-    for i, (n,row) in enumerate(review_sequence(rows,frames,read,estimate)):
+    from foreground import review
+    def proposals():
+        for n, row in review_sequence(rows, frames, read, estimate):
+            for key in list(cache):
+                if key < n:
+                    del cache[key]
+            yield n, row
+    for i, (n,row) in enumerate(review(proposals(), frames)):
         if row is not None:
             base,parts,auto,tint = row
             detail = details(base, auto, parts, tint)
@@ -81,9 +88,6 @@ def polish(frames, req, emit, *, models=None):
             detail = {'layers': [{'base': ''}]}
         emit(polished=[n, detail], progress=(i+1)/len(rows),
              message=f'按原片重算智能精修 · {i+1} / {len(rows)}')
-        for key in list(cache):
-            if key < n:
-                del cache[key]
     emit(report={'seconds': round(time.perf_counter()-start, 3), 'count': len(rows), 'changed': changed},
          message='重算完成', progress=1)
 

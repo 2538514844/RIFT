@@ -56,11 +56,22 @@
    check($('rfAuto').checked,'未启用自动传播')
   }
   change('rfSize',cfg.diameter);
-  document.querySelector('[data-brush="'+(cfg.polish?'protect':'infer')+'"]').click();
-  const rect=canvas.getBoundingClientRect();
   canvas.setPointerCapture=()=>{};
-  const hit=(type,[x,y])=>canvas.dispatchEvent(new PointerEvent(type,{button:0,pointerId:2,
-   clientX:rect.x+rect.width*x/old.w,clientY:rect.y+rect.height*y/old.h,cancelable:true}));
+  const hit=(type,[x,y])=>{
+   const rect=canvas.getBoundingClientRect();
+   canvas.dispatchEvent(new PointerEvent(type,{button:0,pointerId:2,
+    clientX:rect.x+rect.width*x/old.w,clientY:rect.y+rect.height*y/old.h,cancelable:true}))
+  };
+  if(cfg.samples){
+   for(const [tool,x,y] of cfg.samples){
+    check(['sample','sampleFg'].includes(tool),'取色类型无效');
+    document.querySelector('[data-brush="'+tool+'"]').click();
+    hit('pointerdown',[x,y]);hit('pointerup',[x,y])
+   }
+   change('rfTolerance',cfg.tolerance)
+  }
+  const tool=cfg.polish?'protect':cfg.samples?'recover':'infer';
+  document.querySelector('[data-brush="'+tool+'"]').click();
   hit('pointerdown',cfg.points[0]);
   cfg.points.slice(1).forEach(pt=>hit('pointermove',pt));
   hit('pointerup',cfg.points.at(-1));
@@ -72,7 +83,7 @@
   }
   const after=shot();
   qa('repair',$('precisionStatus').innerText);
-  check(after!==before&&operations.length===(cfg.polish?1:2)&&!$('precisionStatus').classList.contains('warn'),$('precisionStatus').innerText);
+  check(after!==before&&operations.length===(cfg.polish||cfg.samples?1:2)&&!$('precisionStatus').classList.contains('warn'),$('precisionStatus').innerText);
   check(operations[0].reads===reads,'传播重复传输原片');
   $('rfUndo').click();check(shot()===before,'撤回补笔失败');
   $('rfRedo').click();check(shot()===after,'补笔重做失败');
@@ -121,7 +132,13 @@
    }else check(JSON.stringify(track.samples[i])===JSON.stringify(old.samples[i]),'未传播帧发生变化 '+i)
   }
   if(cfg.polish)check(operations[0].count===initial.length&&protectedChanges>0&&changed.length>0,'旧工程确认区内没有验证到变化');
-  else check(changed.includes(cfg.offset)&&changed.length===operations[1].count+1,'传播数量与工程不符');
+  else{
+   check(changed.includes(cfg.offset)&&changed.length===operations[cfg.samples?0:1].count+1,'传播数量与工程不符');
+   if(cfg.samples){
+    check(track.refine.foreground.length&&track.refine.frames[cfg.offset].layers[index].originalRGB,'前景取色未保存');
+    check(changed.some(i=>i<cfg.offset)&&changed.some(i=>i>cfg.offset),'未验证双向传播')
+   }
+  }
   window.testProject=blob;
   window.testResult={pass:!errors.length,operations,changed,protectedPixels,protectedChanges,reads,errors,frames:initial.length,
    bytes:blob.size,elapsed:(Date.now()-started)/1000}

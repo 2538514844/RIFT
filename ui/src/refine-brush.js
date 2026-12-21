@@ -79,22 +79,39 @@ const RefineBrush=(()=>{
   for(const s of list)best=Math.min(best,difference(s,p,k));
   return Math.sqrt(best/3)
  }
- // Restrict background sampling to colors reachable without crossing
- // foreground. A second, disconnected patch of the same color is safe.
+ // Background starts on the transparent exterior. Foreground starts
+ // at the user's stroke, even inside a completely missing component.
  function connected(t,src,roi,pixels,options,guard){
   const {w,h}=t,{mask,x0,x1,y0,y1}=roi;
   const {samples=[],foreground=[],tolerance=24}=options;
-  if(!samples.length)throw Error('请先用吸管采样背景色');
+  const recover=options.tool==='recover';
+  const keep=recover?foreground:samples,veto=recover?samples:foreground;
+  if(!keep.length)throw Error(recover?'请先用吸管采样前景色':'请先用吸管采样背景色');
   const fringe=new Uint8Array(src.length),seen=new Uint8Array(src.length);
   const queue=new Int32Array((x1-x0)*(y1-y0));
   let head=0,end=0;
   for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
    const k=y*w+x;
    if(!mask[k]||guard?.[k])continue;
-   const d=distance(samples,pixels,4*k);
-   if(d>tolerance||distance(foreground,pixels,4*k)<=d+Math.max(2,tolerance*.20))continue;
+   const d=distance(keep,pixels,4*k);
+   if(d>tolerance||distance(veto,pixels,4*k)<=d+Math.max(2,tolerance*.20))continue;
    fringe[k]=1;
-   if(src[k]<70){queue[end++]=k;seen[k]=1}
+   if(!recover&&src[k]<70){queue[end++]=k;seen[k]=1}
+  }
+  if(recover){
+   // Seed only underneath the pointer path, not every matching color
+   // inside its radius. Interpolate sparse pointer events on the grid.
+   let [u,v]=options.points[0];
+   for(const [x,y] of options.points){
+    const steps=Math.max(1,Math.ceil(Math.hypot(x-u,y-v)));
+    for(let i=1;i<=steps;i++){
+     const px=Math.floor(u+(x-u)*i/steps),py=Math.floor(v+(y-v)*i/steps);
+     if(px<0||py<0||px>=w||py>=h)continue;
+     const k=py*w+px;
+     if(fringe[k]&&!seen[k]){queue[end++]=k;seen[k]=1}
+    }
+    u=x;v=y
+   }
   }
   // Permit a soft transition from the sampled exterior, never flood an
   // entire isolated area just because the user brushed within it.
@@ -161,9 +178,17 @@ const RefineBrush=(()=>{
   const color=tool==='colorKeep'||tool==='colorOut';
   const palette=tool==='colorKeep'&&foreground.length?foreground:samples;
   if(color&&!palette.length)throw Error('请先用吸管采样，再涂抹需要调整的范围');
-  const smart=['key','snap','purify'].includes(tool);
-  const guard=smart&&part.guard&&R.decode(t,part.guard);
-  const linked=tool==='key'&&connected(t,src,roi,pixels,options,guard);
+  const recover=tool==='recover';
+  const smart=recover||['key','snap','purify'].includes(tool);
+  let guard=smart&&part.guard&&R.decode(t,part.guard);
+  if(recover){
+   guard=guard||new Uint8Array(src.length);
+   for(const [i,p] of f.layers.entries())if(i!==index){
+    const other=R.resolve(t,r,p);
+    for(let y=y0;y<y1;y++)for(let k=y*w+x0;k<y*w+x1;k++)if(other[k])guard[k]=255
+   }
+  }
+  const linked=(recover||tool==='key')&&connected(t,src,roi,pixels,options,guard);
   const tint=tool==='purify'&&[0,1,2].map(()=>new Uint8Array(src.length));
   const ref=tool==='restore'?R.decode(t,part.base):null;
   const excluded=tool==='restore'&&part.excluded?R.decode(t,part.excluded):null;
@@ -178,13 +203,13 @@ const RefineBrush=(()=>{
     if(d>tolerance||tool==='colorOut'&&distance(foreground,pixels,i)<=d+2){mask[k]=0;continue}
    }
    const old=src[k];
-   if(smart&&(guard?.[k]||tool!=='key'&&distance(foreground,pixels,4*k)<=tolerance)){
+   if(smart&&(guard?.[k]||!linked&&distance(foreground,pixels,4*k)<=tolerance)){
     mask[k]=0;continue
    }
    let next=old;
-   if(tool==='key'){
-    if(!linked[k]||!old){mask[k]=0;continue}
-    next=0
+   if(linked){
+    if(!linked[k]||(recover?old===255:!old)){mask[k]=0;continue}
+    next=recover?255:0
    }else if(tool==='snap'||tool==='purify'){
     const model=endpoints(src,pixels,w,h,x,y,options);
     if(!model){mask[k]=0;continue}
@@ -214,7 +239,7 @@ const RefineBrush=(()=>{
   }
   return {mask:VM.packAlpha(mask),value:VM.packAlpha(value),action:tool==='release'||tool==='reset'?tool:'paint',
    ...(tint?{tint:tint.map(ch=>VM.packAlpha(ch))}:{}),
-   originalRGB:tool==='colorKeep'||tool==='restore'}
+   originalRGB:recover||tool==='colorKeep'||tool==='restore'}
  }
  return {coverage,stroke,localEdge,filter}
 })();

@@ -12,6 +12,61 @@ from resegment import review
 from revisit_views import poses, probe, recoveries, schedule, select
 
 
+def protect_selection(changes, pin, box, read, stats, observed):
+    """Veto a persistent split that discards a substantial part of the prompt.
+
+    The trackers can agree on a split but disagree with the user about
+    which of two touching objects to keep. An appendage extending outside
+    the initial box is different from a core contained in its center.
+    Only roll back destructive splits in this uninterrupted observation.
+    """
+    if not box or pin not in changes:
+        return
+    from alpha_codec import pack_alpha, unpack_alpha
+    from matte_motion import crop_box, region
+
+    def conflict(i):
+        before, lock = read(i)
+        after = unpack_alpha(changes[i], before.shape)
+        foreground = before >= 128
+        cut = foreground & (after < 128) & ~lock
+        return before, after, cut, cut.sum()/max(1, foreground.sum())
+
+    _, _, cut, ratio = conflict(pin)
+    if ratio < .18:
+        return
+    x, y, r, b = box
+    pad_x, pad_y = (r-x)//4, (b-y)//4
+    center = np.s_[y+pad_y:b-pad_y, x+pad_x:r-pad_x]
+    if cut[y:b, x:r].sum() < .94*cut.sum() or cut[center].sum() < .15*cut.sum():
+        return
+    # Do not discard a real isolated crossing on the strength of a box.
+    neighbors = [j for j in (pin-1, pin+1) if j in changes]
+    if not any(conflict(j)[-1] >= .12 for j in neighbors):
+        return
+    pending = [pin]
+    for direction in (-1, 1):
+        i = pin+direction
+        while i in observed:
+            if i in changes:
+                pending.append(i)
+            i += direction
+    for i in pending:
+        before, after, lost, fraction = conflict(i)
+        if fraction < .08:
+            continue
+        # Keep additions, undo the destructive side of this split before
+        # native edge refinement. Do not invent a mask on a lost frame.
+        np.maximum(before, after, out=after, where=~read(i)[1])
+        if np.array_equal(before, after):
+            del changes[i]
+        else:
+            roi = crop_box(after)
+            changes[i] = pack_alpha(after[region(roi)], roi[:2], before.shape)
+        stats['promptRollbacks'] += 1
+        stats['promptPixels'] += int(lost.sum())
+
+
 def revisit(job, series):
     """Painted anchors are out of scope for automatic reinterpretation."""
     if (job.cutie is None or 'alpha' in job.req or
@@ -79,6 +134,8 @@ def revisit(job, series):
     def crossing_at(i, roi, alpha):
         return inspect(job.model, source, data, i, roi, alpha, read)
     changes, report = review(source, data, tracks, read, status, crossing_at)
+    protect_selection(changes, job.pin, job.req.get('box'), read, stats, data)
     read.cache_clear()
     stats.update(report)
+    stats['changedFrames'] = len(changes)
     return changes, {k:int(v) for k,v in stats.items()}

@@ -28,9 +28,11 @@ test('真实工程 · 手工纠正仅影响笔刷范围，逐笔撤回、重做�
  await el('#precisionMode').selectOption('alpha');
  const signature=()=>evaluate(()=>$('precisionCanvas').toDataURL());
  const automatic=await signature();
- for(const {layer,tool,diameter,points} of strokes){
+ for(const {layer,tool,diameter,points,tolerance} of strokes){
   await el('#rfLayer').selectOption(String(layer));
-  await click('[data-brush="'+tool+'"]');await el('#rfSize').fill(String(diameter));
+  await click('[data-brush="'+tool+'"]');
+  if(diameter!==undefined)await el('#rfSize').fill(String(diameter));
+  if(tolerance!==undefined)await el('#rfTolerance').fill(String(tolerance));
   const b=await el('#precisionCanvas').boundingBox();
   meta.padding=1+Math.ceil(meta.w/b.width);
   for(const [i,[x,y]] of points.entries()){
@@ -63,7 +65,7 @@ test('真实工程 · 手工纠正仅影响笔刷范围，逐笔撤回、重做�
   for(let i=0;i<a.length;i++)if(a[i]!==b[i]){
    if(b[i]>a[i])added++;else removed++;
    const x=i%meta.w,y=Math.floor(i/meta.w);
-   if(!strokes.some(({diameter,points})=>points.some(([u,v],j)=>{
+   if(!strokes.some(({diameter,points,tool})=>!['sample','sampleFg'].includes(tool)&&points.some(([u,v],j)=>{
     const [s,t]=points[j+1]||[u,v],dx=s-u,dy=t-v;
     const p=Math.max(0,Math.min(1,((x-u)*dx+(y-v)*dy)/(dx*dx+dy*dy||1)));
     return Math.hypot(x-u-p*dx,y-v-p*dy)<=diameter/2+padding

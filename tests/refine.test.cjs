@@ -18,6 +18,35 @@ const paint=(tool,x=33,y=21,extra={},pixels)=>B.stroke(t,r,f,0,
  {tool,points:[[x+.5,y+.5]],radius:4,range:2,...extra},pixels);
 const pixel=(fr,x=33,y=21)=>R.merged(t,r,fr)[at(x,y)];
 const brush=(tool,x,y,extra,pixels)=>R.apply(t,f,0,paint(tool,x,y,extra,pixels));
+test('相连找回 · 从空白处起笔，双向颜色竞争，避开同色孤岛、已保护区和其他物件',()=>{
+ const fg=[140,108,58],bg=[125,97,48],pixels=new Uint8ClampedArray(w*h*4);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const c=x===40?[15,40,55]:x===38?bg:x===36?[145,110,60]:fg;
+  pixels.set([...c,255],at(x,y)*4)
+ }
+ const options={foreground:[fg,[155,100,60]],samples:[bg],tolerance:24,radius:12};
+ const lock=R.apply(t,f,0,paint('protect',35,23,{radius:1}));
+ const patch=B.stroke(t,r,lock,0,{...options,tool:'recover',points:[[35.5,21.5]]},pixels);
+ const out=R.apply(t,lock,0,patch);
+ const body=R.resolve(t,r,out.layers[0]);
+ assert.equal(body[at(35,21)],255);
+ assert.equal(body[at(36,21)],255);
+ assert.equal(body[at(35,23)],0);
+ assert.equal(body[at(36,18)],0);
+ assert.equal(body[at(38,21)],0);
+ assert.equal(body[at(39,21)],0);
+ assert.equal(body[at(41,21)],0);
+ assert.equal(out.layers[1],f.layers[1]);
+ assert.equal(R.decode(t,out.layers[0].originalRGB)[at(35,21)],255);
+ assert.ok(R.confirmations(t,r,out.layers[0]).some(p=>p.originalRGB));
+ assert.equal(pixel(brush('recover',35,21,{...options,tolerance:1},pixels),36,21),0);
+ assert.equal(pixel(brush('recover',35,21,{...options,amount:50},pixels),35,21),128);
+ assert.equal(pixel(brush('recover',35,21,{...options,samples:[fg]},pixels),35,21),0);
+ assert.throws(()=>paint('recover',35,21,{},pixels),/前景色/);
+ const dragged=brush('recover',35,21,{...options,points:[[35,21],[42,21]]},pixels);
+ assert.equal(pixel(dragged,42,21),255);
+ assert.equal(pixel(dragged,40,21),0)
+});
 test('智能精修 · 连续强度、原始对比、物件显隐、独立修改、手动增层与无损复原',()=>{
  const snapshot=structuredClone(r);
  assert.equal(pixel(f,34),90);

@@ -6,7 +6,8 @@ const RefineUI=(()=>{
   ['keep','保留前景','涂抹需要保留的区域'],['erase','排除背景','涂抹需要去除的区域'],
   ['detail','找回细节','沿细发、饰品和武器补回相近轮廓'],
   ['sample','取背景色','在原图点选一种或多种背景色，点色块移除'],
-  ['sampleFg','取前景色','采集不应被清除的颜色。刷「颜色保护」可锁定局部'],
+  ['sampleFg','取前景色','在原片取一种或多种颜色，再用「相连找回」点按遗漏处'],
+  ['recover','相连找回','用笔尖点中遗漏的前景色。在笔刷内沿相似颜色补回，避开背景色、保护区和其他物件'],
   ['key','相连去背','刷过背景和残边，清除连到外侧的背景样本，跳过前景色和保护区'],
   ['snap','边缘吸附','沿硬边刷过，根据原片重建轮廓，跳过已确认区域'],
   ['purify','颜色净化','刷过混入底色的半透明边缘，仅修复原片颜色，不收缩轮廓'],
@@ -131,7 +132,7 @@ const RefineUI=(()=>{
    const key='rf'+k,val=rf[k.toLowerCase()];$(key).value=val;rangePaint($(key));
    set(key+'Value',val+(k==='Amount'?'%':k==='Tolerance'?'':' px'))
   }
-  toggle('rfPalette',['sample','sampleFg','key','colorKeep','colorOut','snap','purify'].includes(rf.tool));
+  toggle('rfPalette',['sample','sampleFg','recover','key','colorKeep','colorOut','snap','purify'].includes(rf.tool));
   $('rfSize').parentElement.hidden=['sample','sampleFg'].includes(rf.tool);
   $('rfAmount').parentElement.hidden=['protect','release','reset','infer','recompute','transfer','sample','sampleFg'].includes(rf.tool);
   toggle('rfFilter',['edge','detail','expand','shrink','smooth','feather','snap','purify'].includes(rf.tool));
@@ -372,7 +373,7 @@ const RefineUI=(()=>{
   }
   click('rfPolish',()=>task('正在读取已保存的蒙版',async(signal,notify)=>{
    const r=recipe(j),updates=new Map();
-   for(const {start,after,rows} of R.batches(r,2)){
+   for(const {start,after,rows} of R.batches(r,5)){
     const cfg={...j.limits,origin:rows[0][0],first:rows[0][0],last:rows.at(-1)[0],polish:rows};
     const {edits}=await PrecisionBridge.revise(j.asset,cfg,e=>{
      if(e.progress!==undefined)notify({progress:(start+e.progress*(after-start))/r.frames.length,
@@ -422,7 +423,7 @@ const RefineUI=(()=>{
     const fg=rf.tool==='sampleFg',key=fg?'foreground':'palette',r=recipe(j),colors=r[key]||[];
     if(!colors.some(c=>String(c)===String(rgb))){
      const palette=[...colors.slice(-15),rgb];
-     save({...r,[key]:palette,...(fg?{v:2}:{})},'已采样 '+palette.length+(fg?' 种前景色。智能笔刷会保护这些颜色。':' 种背景色。用「相连去背」刷过残留和相邻背景。'))
+     save({...r,[key]:palette,...(fg?{v:2}:{})},'已采样 '+palette.length+(fg?' 种前景色。用「相连找回」点按遗漏处。':' 种背景色。用「相连去背」刷过残留和相邻背景。'))
     }
     return true
    }
@@ -454,7 +455,7 @@ const RefineUI=(()=>{
    if(cancel){redraw();return true}
    task('正在处理局部修正',async(signal,notify)=>{
     const r=recipe(j),f=R.frame(r,j.n),index=rf.index;
-    const needRGB=['edge','detail','colorKeep','colorOut','key','snap','purify'].includes(options.tool);
+    const needRGB=['edge','detail','colorKeep','colorOut','recover','key','snap','purify'].includes(options.tool);
     const pixels=needRGB?v.raw.getImageData(0,0,v.w,v.h).data:null;
     const worker=rf.worker??=workerSession();
     let patch=await worker.send({op:'stroke',t:size(),r:{strength:r.strength,enabled:r.enabled},f,index,options,pixels});

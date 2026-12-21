@@ -1,5 +1,40 @@
 # 视频抠像专项验收
 
+## edit.23 前景恢复复测约定
+
+1. 在本机 `node_modules/verify/vos/batch2` 核对 `phase22/fullbatch.log`、运行进程、`locked22` 和每段 report。沿用未退出的队列。完整结果只读，缺项在独立目录补跑。两份输入框、帧号、尺寸必须相同，逐帧解码 tracker、合并 base、重分割 scene、auto 和 samples，验证分层重组。记录每步新增及删去的像素、标记内覆盖和独立物件。对 DAVIS 使用原标签。游戏和动画仅在预标区域评分。
+2. 固定 edit.22 的逐帧结果，先做只读的后处理试验。对比无恢复、单纯颜色、局部颜色和跨帧复查，分别查看前景遗漏、背景、遮挡物及物件。单帧检查包括原片、蒙版、带符号差分。时间复查使用下文相同的双向 DIS 误差，比较同一对版本时共享取样带，另查连续画面。保留失败例与对照。
+3. 单测使用合成多色前景、遮挡前后、位移、同色背景、切镜、物件与软边，检查没有把修复结果作为新证据。只有在原片可见时才允许扩大轮廓。旧工程及手工保护另测。保留一个未使用过的独立组，预测前封存原片哈希、区间、提示和算法。评分与推理分开。
+4. 完整单框和冻结结果重放分列。游戏、实拍、动画各测原片和编辑器的黑白、换底、描边、发光、缩放旋转、连续播放及 MOV 导出。按原始帧率输出同视野对比，工程时间轴用 30 fps。记录工程重开、RGB 差、实际时长和未完成项。
+
+### 实际命令与冻结组
+
+在仓库根目录运行。$old、$locked、$media 和 $out 分别指同一选段 edit.19 完整预测、edit.22 完整预测、原片、未占用的输出目录。标签只传给评分器。DAVIS 另加 `--images .jpg`，评分另加 `--labels` 及标签目录。区域文件按 `tests/subject-regions.json` 组织，参数为 `--regions`。输出 CSV 的 i 从选段零帧开始，frame 为绝对原片序号。
+
+```powershell
+$py = (Resolve-Path ./desktop/runtime/python/python.exe).Path
+& $py -B -X utf8 research/subject/score_stages.py $old $locked $media "$out-22.csv"
+& $py -B -X utf8 research/subject/replay_foreground.py $locked $media $out
+& $py -B -X utf8 research/subject/score_stages.py $locked $out $media "$out-23.csv"
+```
+
+使用新目录分别测试 `--no-steady`、`--no-colors`、`--radius 1`、`--no-crossing`。重放不会改变上游错误分层或起框保护。完整流程用 `track_cli.py`，由原片、`--first`、`--count`、`--origin`、`--box` 和第二个位置参数（输出目录）指定。每个变体单独保存，确认无参考标签参与。比较三版时，运动误差取三版前后两帧共六张蒙版的共同采样带。两版消融仍使用该对版本的共同带，跨表不直接相减。
+
+额外留出组在查看预测前封存四段，均以 30 fps 处理，文件为本机 phase23/sealed.json，SHA-256 为 `1b8658392fd156044575cdd9b96335d5f3a220c46bdf3e1522d39ee572ef7132`。DAVIS 的两段都使用所有非零标签，柔道按框内两人整体评分。Xonotic 与老留出组同源，选段不重叠。动画原片 16 位，估计和对比使用 bgr8。起框后没有增加提示。
+
+| 代号 | 来源 | 起点 | 帧数 | 框所在段内帧 | 原片框 |
+|---|---|---:|---:|---:|---|
+| drift | DAVIS drift-turn | 0 | 36 | 0 | 201 153 374 265 |
+| duo | DAVIS judo | 0 | 34 | 0 | 307 4 550 445 |
+| stairs | AnimeRun agent_basement2_weapon_approach | 0 | 30 | 0 | 394 0 641 292 |
+| arena2 | Xonotic | 4020 | 30 | 15 | 487 219 521 274 |
+
+### 手工验证
+
+在高级调整的原片对照下取背景色，再用取前景色点选一处或多处被删的颜色。用「相连找回」让笔尖落在空白蒙版对应的原片像素上。检查直径、容差、力度、线稿阻隔、相近背景色否决、物件及确认区。自动传播需要本机版。重置、关闭智能精修、撤回、重做、重开和导出分别检查。测试宿主的取色试验使用 `tests/host-workflow.js` 的 samples、offset、points、diameter、tolerance 和 span，另存文件与自动结果分开。
+
+## edit.20 至 edit.22 原始约定
+
 基准 `v0.6.4-edit.19`（`de302ef`）。保留原始录制、既有预测、标注和旧报告。所有原件、图像及输出仅在本机保存。优先验证画质。
 
 1. 同一张原图使用精确的透明度蒙版，前景和半透明像素颜色固定，只更改完全透明区域的 RGB。检查原尺寸、半像素平移、放大、缩小、镜像、任意旋转、反选、静图与连续源帧。比较两次图层 RGBA、时间轴及真实无损 MOV 的解码 RGB，要求逐字节相同。另对已知平直边和源图自带透明度检查覆盖率，防止重复乘入透明度。验证描边、发光和叠加背景。

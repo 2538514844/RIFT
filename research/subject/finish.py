@@ -270,7 +270,13 @@ class Finish:
                     cache[k] = (unpack_alpha(self.resegmented[k], self.shape), cache[k][1])
             return cache[k]
         pins = {self.pin} if 'alpha' in self.req else set()
-        for i,row in review_sequence(range(length),self.source,read,self.enhance,pins,self.stats):
+        from foreground import review
+        evidence = Counter()
+        def proposals():
+            for i, row in review_sequence(range(length), self.source, read, self.enhance, pins, self.stats):
+                cache.pop(i-1, None)
+                yield i, row
+        for i,row in review(proposals(), self.source, pins, evidence):
             state, score, code, _ = self.records[i]
             detail = {'layers': [{'base': ''}]}
             if row is not None:
@@ -298,9 +304,9 @@ class Finish:
             if total > 256*1024**2:
                 raise ValueError('精修结果过大，请缩短区间以保留原始质量')
             self.emit(sample=[self.first+i, state, score, code], detail=detail)
-            cache.pop(i-1, None)
             if i%5 == 0 or i+1 == length:
                 self.status(f'按原图精修局部 · {i+1} / {length}', .93+.069*(i+1)/length)
+        report['foregroundReview'] = {k:int(v) for k,v in evidence.items()}
         item_frames = {k for _, s in series for k in s}
         report.update(refineVersion=2, refinement={k:int(v) for k,v in self.stats.items()},
                       movingPast=len(self.exclusions),
