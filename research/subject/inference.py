@@ -142,7 +142,8 @@ def load_reference(models, device):
 
 
 @torch.inference_mode()
-def start_box(model, frame, box, models, device, large=True, progress=lambda s: None, split=False):
+def start_box(model, frame, box, models, device, large=True, progress=lambda s: None, split=False,
+              review_drag=True):
     from sam2.sam2_image_predictor import SAM2ImagePredictor
     other = None
     drag = box
@@ -197,10 +198,17 @@ def start_box(model, frame, box, models, device, large=True, progress=lambda s: 
             proof = measure(candidate, trials, metadata, prompt)
             if confirms_center(guess, candidate, proof, drag):
                 chosen, masks, info = candidate, trials, metadata
-        if not split:
-            return chosen
-        from attachments import find
-        return chosen, find(SAM2ImagePredictor(model), frame, chosen, masks, info)
+        attachment = None
+        if split:
+            from attachments import find
+            attachment = find(SAM2ImagePredictor(model), frame, chosen, masks, info)
+        if review_drag and other is not None and attachment is None:
+            from dominant import needs_review, review
+            if needs_review(chosen, drag):
+                progress('正在区分主体与选框内的背景')
+                predictors = [SAM2ImagePredictor(net) for net in (model, other)]
+                chosen = review(predictors, frame, chosen, drag)
+        return (chosen, attachment) if split else chosen
     h, w = seed.shape
     refined = inner_box(seed)
     x, y, r, b = refined
@@ -252,7 +260,8 @@ def point_subject(model, frame, point, models, device, progress):
     if min(prompt[2]-prompt[0], prompt[3]-prompt[1]) < 8:
         return seed, None
     try:
-        candidate, attachment = start_box(model, frame, prompt, models, device, progress=progress, split=True)
+        candidate, attachment = start_box(model, frame, prompt, models, device, progress=progress,
+                                          split=True, review_drag=False)
     except ValueError:
         return seed, None
     overlap = np.count_nonzero(seed & candidate)
@@ -423,3 +432,36 @@ def crossing_objects(model, image, roi, prob, scale):
             mask = np.zeros(prob.shape, bool)
             mask[b] = candidate[a]
             yield mask, quality, size
+
+
+@torch.inference_mode()
+def probe_crossing(model, image, roi, prob, scale, positive, negative):
+    """Use unexplained pixels as prompts for the occluder, not the person."""
+    from sam2.sam2_image_predictor import SAM2ImagePredictor
+    l, t, r, b = roi
+    x, y, w, h = rect(prob > .5)
+    tile, (u, v) = native_crop(image, (l+x+w//2, t+y+h//2), round(max(w, h)*scale))
+    predictor = SAM2ImagePredictor(model)
+    predictor.set_image(model_rgb8(tile))
+    dx, dy = l-u, t-v
+    a, c = max(l, u), max(t, v)
+    e, f = min(r, u+tile.shape[1]), min(b, v+tile.shape[0])
+    minimum = 1.2*np.count_nonzero(prob > .5)
+    # Negative prompts can divide an occluder at the boundary of an
+    # overlapping limb. Try the unconstrained object too. Both crops and
+    # the temporal exclusion test still have to agree on the removed area.
+    prompts = ((k, neg) for k in range(1, len(positive)+1) for neg in ([], negative))
+    for count, excluded in prompts:
+        points = np.float32(positive[:count]+excluded) + np.float32([dx, dy])
+        if (points < 0).any() or (points >= np.float32(tile.shape[1::-1])).any():
+            continue
+        masks, scores, _ = predictor.predict(point_coords=points, multimask_output=True,
+            point_labels=np.int32([1]*count+[0]*len(excluded)))
+        for raw, quality in zip(masks, scores, strict=True):
+            candidate = raw > 0
+            mass = np.count_nonzero(candidate)
+            if mass < minimum or not np.isfinite(quality) or quality < .45:
+                continue
+            mask = np.zeros(prob.shape, bool)
+            mask[c-t:f-t, a-l:e-l] = candidate[c-v:f-v, a-u:e-u]
+            yield mask, float(quality), mass

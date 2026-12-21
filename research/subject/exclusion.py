@@ -59,6 +59,73 @@ def views(layers, returned, i):
     return roi, forward, back
 
 
+def rejected(prob, forward, back):
+    """Localize a rival in a clearer frame where the final mask rejects it.
+
+    Both global passes must see it, but at least three other predictions
+    must disagree. This patch is a prompt for the rival, never a deletion.
+    """
+    if len(forward) != 3 or len(back) != 3:
+        return None
+    total = area(prob > .5)
+    if total < 1600:
+        return None
+    shared = np.minimum(forward[0], back[0])
+    alternatives = np.stack([forward[1], back[1], forward[2], back[2]])
+    conflict = (shared > .77) & ((alternatives < .42).sum(0) >= 3)
+    if area(conflict) < .08*total:
+        return None
+    diameter = 2*max(3, round(.06*np.sqrt(total)))+1
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (diameter, diameter))
+    opened = cv2.morphologyEx(conflict.view(np.uint8), cv2.MORPH_OPEN, kernel)
+    _, ids, stats, _ = cv2.connectedComponentsWithStats(opened)
+    if len(stats) < 2:
+        return None
+    core = 1+np.argmax(stats[1:, 4])
+    region = conflict & (cv2.dilate((ids == core).view(np.uint8), kernel) > 0)
+    size = area(region)
+    if not .08*total < size < .48*total or (prob[region] > .5).mean() > .20:
+        return None
+    support = shared[region].mean()-alternatives[:, region].mean()
+    if support < .62:
+        return None
+    return region, float(support**2*size/total)
+
+
+def nearby_conflicts(layers, returned, checks, n, radius, verified):
+    """Use a separate view when no clear boundary exists during contact."""
+    seeds = []
+    for i in sorted(returned[0].info):
+        if (i == n or checks[i].agree > .80 or not checks[i].area
+                or any(abs(i-k) <= radius for k in verified)
+                or any(i not in v.info or not v.info[i][4] for v in layers+returned)):
+            continue
+        _, front, back = views(layers, returned, i)
+        candidate = rejected(consensus(front, back), front, back)
+        if candidate is not None:
+            seeds.append((candidate[1], i))
+    used = []
+    for strength, seed in sorted(seeds, reverse=True):
+        if strength < .23 or any(abs(seed-i) <= radius for i in used):
+            continue
+        limits = []
+        for step in (-1, 1):
+            end = seed
+            while abs(end-seed) < radius:
+                nxt = end+step
+                if nxt == n or nxt not in checks or not checks[nxt].area:
+                    break
+                end = nxt
+            limits.append(end)
+        if sum(limits[0] <= i <= limits[1] for _, i in seeds) < 2:
+            continue
+        used.append(seed)
+        frames = [i for i in range(limits[0], limits[1]+1)
+                  if abs(i-seed) <= .65*radius and checks[i].risk and all(i in v.info for v in returned)]
+        if frames:
+            yield seed, frames, limits
+
+
 def events(layers, returned, checks, n, radius):
     """Cluster repeated disputes without ever crossing a prompt or a gap."""
     groups = []
@@ -148,6 +215,37 @@ def refine(q, forward, back, left, right):
     return subtract(q, remove)
 
 
+def refine_contact(q, forward, back, left, right):
+    """Limit a transported exclusion to a substantial exposed boundary."""
+    from resolve import subtract
+    inside = q > .5
+    total = area(inside)
+    seen = (left > .5) & (right > .5)
+    clash = seen & inside
+    overlap = area(clash)
+    if (not .07*total < overlap < .36*total or overlap < .80*area(seen)
+            or iou(left > .5, right > .5) < .88):
+        return q
+    low, high = np.minimum(forward[1], back[1]), np.maximum(forward[1], back[1])
+    if low[clash].mean() > .38 or (low[clash] < .37).mean() < .60:
+        return q
+    edge = inside & ~cv2.erode(inside.view(np.uint8), np.ones((7, 7), np.uint8)).view(bool)
+    def exterior(patch):
+        _, ids, stats, _ = cv2.connectedComponentsWithStats(patch.view(np.uint8))
+        hit = np.bincount(ids[edge], minlength=len(stats))
+        keep = (stats[:, 4] > .04*total) & (hit > .025*stats[:, 4])
+        keep[0] = False
+        return keep[ids]
+    joint = np.sqrt(left*right)
+    remove = exterior((low < .63) & (joint > .56) & inside)
+    # Cutting through a limb would leave an extra large detached island.
+    # Tighten the local test, keeping the best independent context view.
+    _, _, stats, _ = cv2.connectedComponentsWithStats((inside & ~remove).view(np.uint8))
+    if area(stats[1:, 4] > .013*total) > 1:
+        remove = exterior(remove & ((high < .70) | (joint > .87)))
+    return subtract(q, remove)
+
+
 def inspect(net, source, layers, returned, checks, n, side, root, progress):
     """Two fixed crops track the rival independently of the moving subject."""
     from inference import Maps, directions
@@ -155,9 +253,14 @@ def inspect(net, source, layers, returned, checks, n, side, root, progress):
     from source_frames import native_crop
     radius = max(6, round(.2*source.fps))
     confirmed = {}
-    for event, (seed, frames, limits) in enumerate(events(layers, returned, checks, n, radius)):
+    def requests():
+        for group in events(layers, returned, checks, n, radius):
+            yield group, suspect, refine
+        for group in nearby_conflicts(layers, returned, checks, n, radius, confirmed):
+            yield group, rejected, refine_contact
+    for event, ((seed, frames, limits), detect, apply) in enumerate(requests()):
         roi, forward, back = views(layers, returned, seed)
-        patch, _ = suspect(consensus(forward, back), forward, back)
+        patch, _ = detect(consensus(forward, back), forward, back)
         x, y, r, b = roi
         xy = ((x+r)//2, (y+b)//2)
         small = max(192, round(.74*side/16)*16)
@@ -181,5 +284,5 @@ def inspect(net, source, layers, returned, checks, n, side, root, progress):
         if verify(layers, returned, output, seed, limits, area(patch)):
             for i in frames:
                 if i == seed or iou(*[o.read(i, bounds(output, i)) > .5 for o in output]) >= .75:
-                    confirmed[i] = output
+                    confirmed[i] = apply, output
     return confirmed

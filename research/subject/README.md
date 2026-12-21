@@ -14,6 +14,20 @@ $python = './desktop/runtime/python/python.exe'
 
 切换首帧提示只需将 `--box` 和四坐标换成 `--point X Y`。视频直接读取原文件。DAVIS 的 JPG 是数据集发布的原始帧，可与同文件夹 PNG 标注分开读取。动画原序列默认读 PNG，请将参考放在另一目录。二值参考按相对帧号命名，如 `0094.png`。调色板图使用 `--label` 指定目标索引。缺帧、重复或没有报告会拒绝评分。输出 `mean` 依次为平均 IoU、精确率、召回率，`held` 排除提示帧。两个选区均为空记一，仅一边为空记零。参考网格不同会按面积缩放原片透明度，再以大于 0.5 为前景。真实边缘质量需另看原图。
 
+## 原图单框与局部覆盖复测
+
+静图清单 [stills.csv](./stills.csv) 收录 52 张 [Anime Segmentation](https://huggingface.co/datasets/skytnt/anime-segmentation) 插画、6 张实拍照片及 6 张 [DAVIS](https://davischallenge.org/) 原帧。每张固定文件哈希、选框和参考类型。只使用已在本机准备的素材。插画目录下分别有 imgs 与 masks，实拍目录直接放照片，DAVIS 目录按序列名放 JPG 及调色板 PNG。
+
+```powershell
+$python = './desktop/runtime/python/python.exe'
+& $python -B -X utf8 research/subject/stills.py node_modules/verify/fixed-stills --anime $env:RIFT_ANIME --photos $env:RIFT_PHOTOS --davis $env:RIFT_DAVIS
+& $python -B -X utf8 research/subject/score_regions.py node_modules/verify/wide-run tests/subject-regions.json
+```
+
+用 `--ids A34 A41 A46` 可单独复测。每张在独立目录读入原文件，分析器不接收标签或文件名提示。在所有预测结束后计算对应分数。P01～06 不带真值，留空。A01～36 已用于早期试验。A37～44、A45～52 分两次先固定后评分，之后用于排错。清单中的所有样本以后均作回归集。
+
+第二条命令使用上一节的 240 帧原片预测。此处按原片网格单独圈出可见身体、露出的手臂、武器、遮挡面和背景，结果按区域给出命中数、覆盖率和平均不透明度。区域名称 body、hand、visible 是目标，item 是其持有物，fore 是第一视角干扰物，bg 是背景。后两类越低越好。标注来自观察过预测后的手绘诊断，点位有误差，区域不涵盖全部画面；不作独立真值、整图 IoU 或调参输入。
+
 ## 第一批单击选整人和局部精修实验
 
 **当时结论**　单击手臂时三款模型的最高分结果都只有一小块。多尺度和自动补点能在这个例子中找回整个人。遮挡时连最好的候选也可能没有选全，单靠修边无法解决。下方保留首轮离线研究对照。

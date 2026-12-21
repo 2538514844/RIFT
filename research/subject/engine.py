@@ -207,21 +207,40 @@ def process(src, req, models, root, emit=dispatch):
     def challenge(frame, roi, q):
         return challenge_object(model, frame, roi, q)
     crossings = []
+    recovered = []
+    def check_detail(i, roi, q, forward, back):
+        from occlusion import temporal_support
+        from recheck import detail_parts, recover_detail
+        parts_to_check = detail_parts(q, forward, back)
+        if not parts_to_check:
+            return q
+        x, y, r, b = roi
+        def inspect(region):
+            candidate = np.zeros(shape, bool)
+            candidate[y:b, x:r] = region
+            guess = inspect_shape(model, source[i], candidate)
+            return None if guess is None else guess[y:b, x:r]
+        result = recover_detail(q, parts_to_check, temporal_support(source, layers, i, roi), inspect)
+        if result is not q:
+            recovered.append(req['first']+i)
+        return result
     def crossing(i, roi, q):
-        from inference import crossing_objects, rect
+        from inference import crossing_objects, probe_crossing, rect
         from occlusion import temporal_support, resolve_crossing
         # A capped window must not be counted twice as independent support.
         if round(2.4*max(rect(q > .5)[2:])) >= min(1280, max(shape)):
             return q
         support = temporal_support(source, layers, i, roi)
-        result = resolve_crossing(q, support, lambda scale: crossing_objects(model, source[i], roi, q, scale))
+        result = resolve_crossing(q, support, lambda scale: crossing_objects(model, source[i], roi, q, scale),
+                                  lambda scale, pos, neg: probe_crossing(model, source[i], roi, q, scale, pos, neg))
         if result is not q:
             crossings.append(req['first']+i)
         return result
     def resolve_frame(i):
         return observation(source, layers, returned, checks, i, n, challenge, background,
                            separate if parts else None, review, rivals,
-                           crossing if windows is not None else None)
+                           crossing if windows is not None else None,
+                           check_detail if windows is not None else None)
     if memory is not None:
         # A nearby memory is only an aid to segmentation. Verify that its
         # prediction still contains the original object before accepting it.
@@ -274,7 +293,7 @@ def process(src, req, models, root, emit=dispatch):
     report = dict(seconds=round(time.perf_counter()-start, 3), device=label,
                   peakMiB=torch.cuda.max_memory_allocated()//2**20 if gpu else 0,
                   count=source.count, window=side, states=stats, corrections=0, separated=split_count,
-                  rivalChecks=len(rivals), crossings=crossings, anchorRevised=revised,
+                  rivalChecks=len(rivals), crossings=crossings, recovered=recovered, anchorRevised=revised,
                   cuts=[req['first']+i for i in sorted(cuts)], backchecks=len(ranges))
     if review:
         report.update(shapeProbes=review.probes, shapeChanges=review.changes)

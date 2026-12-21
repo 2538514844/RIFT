@@ -296,7 +296,7 @@ def usable_range(cuts, n, length):
 
 
 def observation(source, layers, returned, checks, i, n, challenge=None, background=None, separate=None,
-                review=None, rivals=None, crossing=None):
+                review=None, rivals=None, crossing=None, detail_check=None):
     """Resolve one frame. Missing means transparent, never hold the previous pose."""
     c = checks[i]
     if i != n and (not c.area or c.logit <= 0 and c.agree < .2):
@@ -322,17 +322,27 @@ def observation(source, layers, returned, checks, i, n, challenge=None, backgrou
         if np.count_nonzero(mask & (context > .4)) < max(4, .18*mask.sum()):
             return None
         if rivals and i in rivals and len(back) == 3:
-            from exclusion import refine
+            refine, tracks = rivals[i]
             before = q
-            q = refine(q, forward, back, *[v.read(i, roi) for v in rivals[i]])
+            q = refine(q, forward, back, *[v.read(i, roi) for v in tracks])
             checked = checked or q is not before
+        if detail_check and rev and c.agree < .84:
+            before = q
+            q = detail_check(i, roi, q, forward, back)
+            checked = checked or q is not before
+        other = None
         if challenge and c.risk and (c.change < .74 or c.stable < .54) and c.agree < .85:
             other = challenge(source[i], roi, q)
             if other is not None:
                 q = np.where(other, 0., q)
-        elif crossing and c.risk and c.agree < .80 and c.stable < .85:
+        if other is None and crossing and c.risk and c.agree < .80 and c.stable < .85:
             before = q
             q = crossing(i, roi, q)
+            checked = checked or q is not before
+        if len(forward) == 3 and c.agree < .96:
+            from occlusion import detached_intruder
+            before = q
+            q = detached_intruder(source, layers, i, roi, q, forward, back)
             checked = checked or q is not before
     if background is not None:
         q = background.correct(source[i], i, roi, q)

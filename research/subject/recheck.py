@@ -112,6 +112,53 @@ def corroborated(parts, support):
     return [p for p in parts if (support[p] >= 2).mean() > .33 and support[p].mean() > 1.15]
 
 
+def detail_parts(prob, forward, reverse):
+    """Local tracking in both directions can see a limb missed at full view."""
+    if len(forward) != 3 or len(reverse) != 3:
+        return []
+    fg = prob > .5
+    total = area(fg)
+    if total < 500:
+        return []
+    likely = ~fg & (forward[2] > .70) & (reverse[2] > .70)
+    if area(likely) < .014*total:
+        return []
+    rim = cv2.dilate(fg.view(np.uint8), np.ones((7, 7), np.uint8)) > 0
+    _, ids, stats, _ = cv2.connectedComponentsWithStats(likely.view(np.uint8))
+    result = []
+    for j in np.argsort(-stats[:, 4]):
+        if not j or not max(40, total*.014) < stats[j, 4] < .18*total:
+            continue
+        part = ids == j
+        if area(part & rim) >= 6:
+            result.append(part)
+            if len(result) == 3:
+                break
+    return result
+
+
+def recover_detail(prob, parts, support, inspect):
+    """Ask for a fresh image mask. Only admit pixels within the dispute."""
+    if support is None:
+        return prob
+    parts = [p for p in parts if (support.matches[p] >= 1).mean() >= .22
+             and (support.difference[p] < 16).mean() > .7]
+    if not parts:
+        return prob
+    original = prob > .5
+    proposal = inspect(original | np.logical_or.reduce(parts))
+    if (proposal is None or iou(original, proposal) < .78
+            or area(proposal & original) < .90*area(original)):
+        return prob
+    add = np.zeros_like(original)
+    for part in parts:
+        if proposal[part].mean() >= .83:
+            add |= part & proposal
+    if not add.any() or area(add) > .18*area(original):
+        return prob
+    return np.where(add, .87, prob)
+
+
 def reconcile(prob, detected, missing, isolated):
     """Bound changes to the specific local evidence that triggered the check."""
     original = prob > .5

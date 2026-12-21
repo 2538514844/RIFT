@@ -54,7 +54,10 @@ class Source:
         if self.files is not None:
             data = self.files[n].read_bytes()
             image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_UNCHANGED)
-            if image is not None and image.ndim == 3 and image.shape[2] == 4:
+            if image is not None and image.ndim == 2:
+                # Preserve native 8/16-bit samples without re-encoding the source.
+                image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+            elif image is not None and image.ndim == 3 and image.shape[2] == 4:
                 # Never pass a source alpha into the segmenter.
                 image = image[:, :, :3].copy()
         else:
@@ -120,6 +123,15 @@ def native_crop(frame, point, side):
     left = min(max(0, round(x - side / 2)), max(0, w - side))
     top = min(max(0, round(y - side / 2)), max(0, h - side))
     return frame[top:top + side, left:left + side], (left, top)
+
+
+def with_alpha(image, alpha):
+    """Match PNG channel depths without changing any source color samples."""
+    if (image.dtype not in (np.uint8, np.uint16) or image.ndim != 3 or image.shape[2] != 3
+            or alpha.dtype != np.uint8 or alpha.shape != image.shape[:2]):
+        raise ValueError('原图尺寸或透明度格式不匹配')
+    channel = alpha.astype(np.uint16)*257 if image.dtype == np.uint16 else alpha
+    return np.dstack((image, channel))
 
 
 def write_png(path, image):

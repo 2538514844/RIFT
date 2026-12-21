@@ -5,11 +5,34 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from source_frames import Source, native_crop, model_rgb8, write_png
+from source_frames import Source, native_crop, model_rgb8, with_alpha, write_png
 from box_prompt import box_views, check_box, choose_box
 
 
 class SourceTest(unittest.TestCase):
+    def test_native_alpha_dynamic_range_and_original_colors(self):
+        alpha = np.arange(256, dtype=np.uint8).reshape(16, 16)
+        for dtype, scale in [(np.uint8, 1), (np.uint16, 257)]:
+            bgr = np.repeat((alpha.astype(dtype)*scale)[:, :, None], 3, axis=2)
+            rgba = with_alpha(bgr, alpha)
+            ok, buf = cv2.imencode('.png', rgba)
+            self.assertTrue(ok)
+            saved = cv2.imdecode(buf, cv2.IMREAD_UNCHANGED)
+            np.testing.assert_array_equal(saved[:, :, :3], bgr)
+            np.testing.assert_array_equal(saved[:, :, 3].astype(float)/np.iinfo(dtype).max, alpha/255.)
+        with self.assertRaises(ValueError):
+            with_alpha(bgr, alpha[:1])
+
+    def test_native_grayscale_sequence(self):
+        for dtype in (np.uint8, np.uint16):
+            with self.subTest(dtype=dtype), tempfile.TemporaryDirectory() as d:
+                gray = np.arange(256*256, dtype=dtype).reshape(256, 256)
+                write_png(Path(d) / '灰度.png', gray)
+                with Source(d) as src:
+                    self.assertEqual(src[0].dtype, dtype)
+                    self.assertFalse(src[0].flags.writeable)
+                    np.testing.assert_array_equal(src[0], np.repeat(gray[:, :, None], 3, axis=2))
+
     def test_lossless_sequence_shuffled_and_native_edges(self):
         with tempfile.TemporaryDirectory() as d:
             raw = np.arange(60 * 40 * 3, dtype=np.uint16).reshape(40, 60, 3) * 8

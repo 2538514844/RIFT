@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from exclusion import refine, separated, suspect
+from exclusion import refine, refine_contact, rejected, separated, suspect
 from resolve import subtract
 
 
@@ -40,6 +40,32 @@ class ExclusionTest(unittest.TestCase):
             self.assertFalse(separated({**example, 3: bad}, 2, (0, 5), 500))
         self.assertFalse(separated({**example, 4: inside}, 2, (0, 5), 500))
         self.assertFalse(separated(example, 2, (0, 4), 500))
+
+    def test_external_prompt_needs_two_global_masks_and_three_dissenting_views(self):
+        alt = [self.full, self.plain, self.plain]
+        region, strength = rejected(self.plain, alt, alt)
+        self.assertGreater((region & self.part).sum(), .95*self.part.sum())
+        self.assertGreater(strength, .23)
+        self.assertIsNone(rejected(self.plain, alt, [self.plain]*3))
+        self.assertIsNone(rejected(self.plain, self.fwd, self.fwd))
+        self.assertIsNone(rejected(self.full, alt, alt))
+        self.assertIsNone(rejected(self.full, self.fwd, []))
+
+    def test_contact_remains_local_and_cannot_punch_an_interior_hole(self):
+        all_views = [self.full]*3
+        out = refine_contact(self.full, self.fwd, all_views, self.other, self.other)
+        np.testing.assert_array_equal(out, self.plain)
+        self.assertIs(refine_contact(self.full, all_views, all_views, self.other, self.other), self.full)
+        self.assertIs(refine_contact(self.full, self.fwd, all_views, self.other, self.other*0), self.full)
+        hole = np.zeros_like(self.plain)
+        hole[45:102, 58:102] = 1.
+        views = [self.full, self.full-hole, self.full]
+        self.assertIs(refine_contact(self.full, views, all_views, hole, hole), self.full)
+        # A soft competitor crossing an arm would split the original body.
+        strip = np.zeros_like(self.plain)
+        strip[60:90, 40:148] = .72
+        views = [self.plain, self.plain*(strip == 0), self.plain]
+        self.assertIs(refine_contact(self.plain, views, all_views, strip, strip), self.plain)
 
     def test_cannot_remove_an_agreed_limb_or_replace_the_instance(self):
         result = refine(self.full, self.fwd, self.rev, self.other, self.other)

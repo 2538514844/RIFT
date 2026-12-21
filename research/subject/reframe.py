@@ -91,6 +91,19 @@ def queries(box):
     return np.float32([((l+r)*.5+x*(r-l), (t+b)*.5+y*(b-t)) for x, y in grid])
 
 
+def point_masks(predictor, points, width, height):
+    """Keep automatic clicks independent and bound the full-resolution logits."""
+    batch = min(5, max(1, (12 << 20)//(width*height)))
+    for j in range(0, len(points), batch):
+        coords = points[j:j+batch, None, :]
+        masks, conf, _ = predictor.predict(point_coords=coords,
+            point_labels=np.ones(coords.shape[:-1], np.int32), multimask_output=True)
+        count = conf.size//len(coords)
+        for k, (raw, score) in enumerate(zip(masks.reshape(-1, height, width), conf.ravel(), strict=True)):
+            if np.isfinite(score) and score >= .35:
+                yield raw > 0, j+k//count, float(score)
+
+
 def probe(predictor, frame, box):
     """One user prompt. Never mix the automatic point queries in one mask."""
     check_box(frame.shape, box)
@@ -107,22 +120,11 @@ def probe(predictor, frame, box):
             continue
         seen.add(window)
         predictor.set_image(model_rgb8(image))
-        # Bound the transient full-size logits for 4K. The last singleton
-        # batch also works with predictors that drop their batch dimension.
-        batch = min(5, max(1, (12 << 20)//(cw*ch)))
-        for j in range(0, len(points), batch):
-            coords = (points[j:j+batch]-np.float32([x, y]))[:, None, :]
-            masks, conf, _ = predictor.predict(point_coords=coords,
-                point_labels=np.ones(coords.shape[:-1], np.int32), multimask_output=True)
-            count = conf.size//len(coords)
-            for k, (raw, score) in enumerate(zip(masks.reshape(-1, ch, cw), conf.ravel(), strict=True)):
-                if not np.isfinite(score) or score < .35:
-                    continue
-                m = raw > 0
-                if ((x and m[:, 0].any()) or (y and m[0].any()) or
-                        (x+cw < w and m[:, -1].any()) or (y+ch < h and m[-1].any())):
-                    continue
-                yield m, window, j+k//count, float(score)
+        for m, location, score in point_masks(predictor, points-np.float32([x, y]), cw, ch):
+            if ((x and m[:, 0].any()) or (y and m[0].any()) or
+                    (x+cw < w and m[:, -1].any()) or (y+ch < h and m[-1].any())):
+                continue
+            yield m, window, location, score
 
 
 @dataclass
