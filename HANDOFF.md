@@ -1,5 +1,20 @@
 # 当前阶段
 
+2026-12-22 · 本机 `v0.6.4-edit.23` 已完成本轮视频抠像开发及验收，暂停等待用户查看。冻结对照为 `v0.6.4-edit.19`（de302ef）和 `v0.6.4-edit.22`（ce945dd），功能回退点 `v0.6.4-edit.23-rc1`（591fde7）。只做本地提交和标签。禁止上传素材、推送、发布或以测试片名、颜色、帧号、坐标做识别规则。
+
+## 查看本轮结果
+
+- 工作区打开 `../RIFT-Matte-23/index.html`。先看 `movies/overview.mp4`，点击「PVP 第 140 帧」拖动分界检查原图和蒙版，再看第 112 帧、手持方块第 46 帧、骑车、柔道和喷罐。前后帧、局部增删和失败试验可分别核对。实际 RGB 导出、原尺寸透明 MOV、数据与校验清单都在同目录。
+- 双击 `RIFT-Local.exe`，点击工程名，打开 `projects/pvp.rift`、`rider.rift` 或 `held-block.rift`。选主体层，编辑蒙版，在高级调整中切换附属物。用「取前景色」「取背景色」和「相连找回」修正漏选。修改前确认当前编辑层和传播范围。手工示例另见 `held-block-sampled.rift` 与 `held-block-propagated.rift`，后者含独立第五层。离线页可播放、手工编辑与导出。模型分析、重新识别及传播使用本机版。
+- [结果和限制](docs/VIDEO-MATTE-RESULTS.md)、[调研](docs/FOREGROUND-RESEARCH.md)、[复测](docs/VIDEO-MATTE-CHECKS.md)、[任务](TASK.md)及[测试记录](TESTING.md)。手工辅助与单框结果分列。当前恢复只用局部的颜色、纹理、运动与位置。头盔测试区仍为 69.69%，手持方块有腿部缺失，镜像和换纹理的经过物、动画背景、马术与多人场景仍会误判。若继续，优先检查可见对象归属、重分割误删与时间稳定性。
+
+## 本机状态
+
+- `node_modules/verify/vos/batch2/phase22/fullbatch.log` 已到 END。原 `locked22`、`final22`、`new` 保留。新目录 `phase23` 内 `unseen.log`、`finalqueue.log`、`fxdecode.log`、`hands.log`、`hostfix2.log`、`reopen.log`、`videoaudit.log` 均已结束。初次宿主日志和 OpenCV 不支持 PNG MOV 的错误为历史记录。使用最终宿主 JSON 的 pass、FFmpeg 回读和画面作结论。不要重启已完成的队列或覆盖冻结产物。
+- 36 组中 7 组完整运行，29 组只回放末阶段。当前四段留出已查看，后续研发要另封存未观察组。验收包 661 项通过本机校验，重放代码和脱敏 CSV 在仓库。保留硬件约束，串行运行重负荷任务，详细日志写本地文件。其他依赖抠像的功能暂缓。
+
+# 历史交接 · edit.19
+
 2026-12-21 · 本地版 `v0.6.4-edit.19` 完成附属物与智能精修工作流，并按最新要求统一实测、记录后暂停。保留 `v0.6.4-edit.18`（`d1c876c`）的算法与测试结果。不要针对某一帧、图像或标记坐标调参。仅本地提交和标签，不推送、不发布、不上传素材。
 
 ## 使用

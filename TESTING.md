@@ -2,6 +2,50 @@
 
 视频抠像专项从 [edit.19 基准](docs/VIDEO-MATTE-CHECKS.md)开始，独立检查渲染、自动及手动处理、真实素材和未见片段。
 
+## edit.23 前景恢复与编辑器验证
+
+先按[专项方法](docs/VIDEO-MATTE-CHECKS.md)冻结数据，正式验收只读已有结果。参见[实测报告](docs/VIDEO-MATTE-RESULTS.md)。在仓库根目录依次执行，不同时跑模型和浏览器重负荷测试。若本机测试依赖不在默认目录，替换为实际路径。
+
+```powershell
+node build.mjs
+node --test --test-concurrency=1 tests/*.test.cjs
+& ./desktop/runtime/python/python.exe -B -X utf8 -m unittest discover -s research/subject -p 'test_*.py'
+$env:NODE_PATH = (Resolve-Path node_modules/verify/vos/node_modules).Path
+$env:RIFT_FFMPEG = (Resolve-Path node_modules/verify/node_modules/@ffmpeg-installer/win32-x64/ffmpeg.exe).Path
+foreach ($browser in 'C:\Program Files\Google\Chrome\Application\chrome.exe','C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe') {
+    $env:RIFT_BROWSER = $browser
+    node --test --test-concurrency=1 tests/precision.e2e.cjs
+    node --test --test-concurrency=1 tests/alpha-rgb.e2e.cjs tests/mask-track.e2e.cjs tests/feather.e2e.cjs tests/quality.e2e.cjs
+}
+```
+
+使用已构建的测试版宿主 `RIFT-HostCheck.exe`。两项分别验证真实补框与真实工程双吸管，测试坐标不得进入推理代码。检查实际 JSON 和新工程，进程退出码不能代替 pass。
+
+```powershell
+function Invoke-RiftMatteHostCheck {
+    $old = Get-Content desktop/.build/latest-test.txt -ErrorAction SilentlyContinue
+    Start-Process -FilePath (Resolve-Path ./RIFT-HostCheck.exe) -WorkingDirectory (Get-Location).Path -WindowStyle Hidden -Wait
+    $run = Get-Content desktop/.build/latest-test.txt
+    if ($run -eq $old) { throw '测试宿主没有创建新记录' }
+    $result = Get-Content "desktop/.build/host-$run.json" -Raw -Encoding utf8 | ConvertFrom-Json
+    if (!$result.pass) { throw "宿主测试失败 $run $($result.message)" }
+    $result
+}
+$env:RIFT_HOST_TEST_MEDIA = (Resolve-Path node_modules/verify/cards/motion-subject.mp4).Path
+$env:RIFT_HOST_TEST_CONFIG = '{"d":7,"sourceIn":15,"frame":3,"cancel":true,"extra":{"n":38,"box":[130,9,253,208]}}'
+Invoke-RiftMatteHostCheck
+$env:RIFT_HOST_TEST_MEDIA = (Resolve-Path ../RIFT-Matte-23/projects/held-block.rift).Path
+$env:RIFT_HOST_TEST_CONFIG = '{"project":true,"samples":[["sample",994,510],["sampleFg",950,518]],"diameter":20,"points":[[950,518]],"span":6,"tolerance":10,"offset":46}'
+Invoke-RiftMatteHostCheck
+$env:RIFT_REFINED_PROJECT = $env:RIFT_HOST_TEST_MEDIA
+$env:RIFT_REFINED_STROKES = '{"offset":46,"strokes":[{"layer":0,"tool":"sample","points":[[994,510]]},{"layer":0,"tool":"sampleFg","points":[[950,518]]},{"layer":0,"tool":"recover","diameter":20,"points":[[950,518]],"tolerance":10}]}'
+$env:RIFT_REFINED_RESULTS = Join-Path (Get-Location).Path ("node_modules/verify/manual-" + [guid]::NewGuid().ToString('N'))
+$env:RIFT_BROWSER = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+node --test tests/refine-correction.cjs
+```
+
+本次补框测试曾错误等待自动返回第 36 帧。应核对画布停在补框帧 38，再显式跳到 36，检查有附属物的帧显隐并复原。冷启动首次事件最多等待 120 秒。传播示例应在 40 至 52 帧内改变新层，原层不变。浏览器示例只改变第 46 帧，另查笔刷外改动、提交、重开与 MOV。精抠宿主的短片为工作流夹具，画质使用完整原片单独验收。
+
 ## 交互式视频分割
 
 1. 在真实 Minecraft PVP 原片中选一段有移动、挥剑、变色和尺度改变的交手。先在多个时间点按可见的头、身体、手脚独立标注，排除头顶文字、第一人称武器和其他物体。单列遮挡与离场帧。标注只用于验证。

@@ -199,7 +199,8 @@
    }
    if(cfg.cancel){
     await draw();
-    await wait(()=>events.length>0||$('precisionStatus').classList.contains('warn'));
+    // The first event follows a cold start of the local Python / CUDA worker.
+    await wait(()=>events.length>0||$('precisionStatus').classList.contains('warn'),120000);
     $('precisionCancel').click();
     check(JSON.stringify(doc)===original,'取消修改了工程');
     qa('cancel',true)
@@ -210,13 +211,19 @@
    $('precisionDock').click();
    check(!$('precisionGo').hidden,$('precisionStatus').textContent);
    if(cfg.extra){
+    itemFrames.clear();
     await draw(cfg.extra);
     await wait(()=>!$('precisionGo').hidden||$('precisionStatus').classList.contains('warn'),1500000);
     check(!$('precisionReturn').hidden&&$('precisionReturn').innerText==='撤回补框',$('precisionStatus').textContent);
     check($('precisionStatus').innerText.includes('2 处指定'),'额外指定未保留');
+    check($('precisionCanvas').dataset.frame===String(cfg.extra.n)&&+$('precisionSeek').value===cfg.extra.n,'补框后复查帧与原片不对应');
     qa('correction',$('precisionStatus').innerText)
    }
    if(cfg.checkItem||report?.separated){
+    // Completing a correction keeps the viewer on its own source frame.
+    if(cfg.extra){
+     $('precisionSeek').value=target;$('precisionSeek').oninput()
+    }
     await wait(()=>$('precisionCanvas').dataset.frame===String(target));
     check(!$('precisionItems').hidden,'未提供完整轮廓');
     if(!cfg.checkItem&&target!==+$('precisionSeek').value)throw Error('复查帧与原片不对应');
