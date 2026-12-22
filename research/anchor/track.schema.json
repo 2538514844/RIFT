@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RIFT 2.5D anchor track V1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "mode", "engine", "source", "reference", "frames", "manual"],
+  "properties": {
+    "version": {"const": "rift.anchor/1"},
+    "mode": {"enum": ["pin", "plane"]},
+    "engine": {"enum": ["cotracker3", "lk"]},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height", "fps", "start", "end"],
+      "properties": {
+        "width": {"type": "integer", "minimum": 1},
+        "height": {"type": "integer", "minimum": 1},
+        "fps": {"enum": [30, 60]},
+        "start": {"$ref": "#/$defs/index"},
+        "end": {"type": "integer", "minimum": 1}
+      }
+    },
+    "reference": {"$ref": "#/$defs/index"},
+    "frames": {"type": "array", "minItems": 1},
+    "manual": {"type": "array"}
+  },
+  "if": {"properties": {"mode": {"const": "plane"}}},
+  "then": {
+    "properties": {
+      "frames": {"items": {"$ref": "#/$defs/plane", "allOf": [{"$ref": "#/$defs/quality"}],
+        "required": ["matrix"], "properties": {"matrix": {"type": "array", "items": {"type": "number"}, "minItems": 9, "maxItems": 9}},
+        "unevaluatedProperties": false}},
+      "manual": {"items": {"$ref": "#/$defs/plane", "unevaluatedProperties": false}}
+    }
+  },
+  "else": {
+    "properties": {
+      "frames": {"items": {"$ref": "#/$defs/pin", "allOf": [{"$ref": "#/$defs/quality"}], "unevaluatedProperties": false}},
+      "manual": {"items": {"$ref": "#/$defs/pin", "unevaluatedProperties": false}}
+    }
+  },
+  "$defs": {
+    "index": {"type": "integer", "minimum": 0},
+    "xy": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "quality": {
+      "type": "object",
+      "required": ["confidence", "occluded", "held"],
+      "properties": {
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "occluded": {"type": "boolean"},
+        "held": {"type": "boolean"}
+      }
+    },
+    "plane": {
+      "type": "object",
+      "required": ["frame", "corners"],
+      "properties": {
+        "frame": {"$ref": "#/$defs/index"},
+        "corners": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"$ref": "#/$defs/xy"}}
+      }
+    },
+    "pin": {
+      "type": "object",
+      "required": ["frame", "position", "scale", "rotation"],
+      "properties": {
+        "frame": {"$ref": "#/$defs/index"},
+        "position": {"$ref": "#/$defs/xy"},
+        "scale": {"type": "number", "exclusiveMinimum": 0},
+        "rotation": {"type": "number"}
+      }
+    }
+  }
+}

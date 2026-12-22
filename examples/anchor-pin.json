@@ -1,0 +1,41 @@
+{
+  "version": "rift.anchor/1",
+  "engine": "cotracker3",
+  "mode": "pin",
+  "source": {
+    "width": 640,
+    "height": 360,
+    "fps": 60,
+    "start": 240,
+    "end": 242
+  },
+  "reference": 240,
+  "frames": [
+    {
+      "frame": 240,
+      "confidence": 1,
+      "occluded": false,
+      "held": false,
+      "position": [320, 180],
+      "scale": 100,
+      "rotation": 0
+    },
+    {
+      "frame": 241,
+      "confidence": 0.86,
+      "occluded": true,
+      "held": false,
+      "position": [326, 180],
+      "scale": 101,
+      "rotation": 2
+    }
+  ],
+  "manual": [
+    {
+      "frame": 241,
+      "position": [328, 181],
+      "scale": 102,
+      "rotation": 1
+    }
+  ]
+}

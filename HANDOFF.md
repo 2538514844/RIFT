@@ -1,5 +1,9 @@
 # 当前阶段
 
+本地版 `v0.6.4-edit.27` 已完成轻量 2.5D 锚点 V1 第一步。打开工作区 `../RIFT-Anchor-V1/RIFT-wall.mp4` 或 `index.html`。后端、独立预览、[协议与复现](docs/ANCHOR-V1.md)已验证，尚未接主编辑器。当前状态见 [STATUS.md](STATUS.md)。
+
+## 历史交接 · edit.26
+
 本地版 `v0.6.4-edit.26` 已封板抠图 V1。新建视频主体默认用 B，遇到遮挡缺口走手动精修和双向传播。后续以 [STATUS.md](STATUS.md) 为准，保留下方历史记录供查阅。
 
 ## 历史交接 · edit.25

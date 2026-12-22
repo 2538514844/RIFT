@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self' file:; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>RIFT · 贴墙文字</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--accent:#71e3f7;--line:#29313d;--ink:#edf3fb;--mute:#9cabbc}
+body{margin:0;background:#090c11;color:var(--ink);font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif}
+main{width:min(calc(100% - 42px),1392px,calc((100svh - 210px) * 16/9));min-width:min(calc(100% - 42px),620px);margin:22px auto}
+header,.toolbar,.foot,.tools,.row{display:flex;align-items:center;gap:12px}
+header,.toolbar,.foot{justify-content:space-between;flex-wrap:wrap}
+header{margin:0 0 18px}h1{margin:0;font-size:17px;font-weight:600;letter-spacing:.025em}
+b{font:900 italic 23px/1 "Arial Black",sans-serif;letter-spacing:.03em;color:#f9fbff}
+i{height:20px;border-left:1px solid #3a4450}
+.tools{gap:8px;flex-wrap:wrap}
+.group{display:inline-flex;gap:3px;border:1px solid var(--line);background:#10141b;border-radius:9px;padding:3px}
+button,a{font:inherit;cursor:pointer;color:var(--mute);background:none;border:none;border-radius:6px;padding:6px 13px;white-space:nowrap;text-decoration:none}
+button:hover,a:hover{background:#27313c;color:white}
+button[aria-pressed=true],#play{color:#081116;background:var(--accent);font-weight:600}
+button:disabled{cursor:wait;opacity:.55}button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#view{position:relative;aspect-ratio:16/9;background:#050608;border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
+#stage,#stage>*{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
+#stage img{max-width:none}#view{cursor:pointer}
+#notice{position:absolute;inset:0;place-items:center;background:#0e131b;display:grid;color:var(--mute)}
+#notice[hidden]{display:none}
+.toolbar{margin:14px 0 12px;gap:10px}
+.toolbar .row{gap:5px}
+#scrub{flex:1;min-width:110px;accent-color:var(--accent);cursor:pointer}
+#play{min-width:68px}
+#time,#score,.foot{font-variant-numeric:tabular-nums}#time{min-width:86px;text-align:right}
+#score{color:var(--accent)}.foot{border-top:1px solid var(--line);padding-top:11px;color:var(--mute);font-size:13px}
+.foot .row{gap:8px}.foot a{padding:5px}
+#hold{color:#ffc26c}#hold:empty{display:none}
+@media(max-width:760px){main{width:96%;margin:14px auto}header{gap:10px;margin-bottom:12px}button{padding:7px 10px}.toolbar{flex-wrap:wrap}#scrub{flex-basis:100%;order:-1}.tools{gap:5px}.foot{font-size:12px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="row"><b>RIFT</b><i></i><h1>贴墙文字</h1></div>
+  <div class="tools">
+    <div class="group" aria-label="跟踪引擎">
+      <button data-engine="cotracker3" aria-pressed="true">CoTracker3</button>
+      <button data-engine="lk" aria-pressed="false">光流</button>
+    </div>
+    <div class="group" aria-label="查看内容">
+      <button data-mode="sign" aria-pressed="true">发光字</button>
+      <button data-mode="grid" aria-pressed="false">网格</button>
+      <button data-mode="raw" aria-pressed="false">原片</button>
+    </div>
+  </div>
+</header>
+<div id="view" title="单击播放或暂停">
+  <div id="stage">
+    <canvas id="base"></canvas>
+    <img id="sign" alt="" src="rift.png">
+    <img id="grid" alt="" src="grid.png" hidden>
+    <canvas id="front"></canvas>
+  </div>
+  <div id="notice" role="status">正在读取本机画面…</div>
+</div>
+<div class="toolbar">
+  <div class="row">
+    <button id="play" disabled>播放</button>
+    <button id="prev" title="上一帧 ←" aria-label="上一帧">◀</button>
+    <button id="next" title="下一帧 →" aria-label="下一帧">▶</button>
+  </div>
+  <input type="range" id="scrub" min="0" step="1" value="0" aria-label="逐帧定位">
+  <span id="time"></span>
+  <button id="rate" title="切换播放速度">0.5×</button>
+  <button id="matte" aria-pressed="true">前景遮挡</button>
+</div>
+<div class="foot">
+  <div class="row"><span id="frame"></span><i></i><span id="score"></span><span id="hold"></span></div>
+  <div class="row"><a href="RIFT-wall.mp4">半速成片 ↗</a><a href="RIFT-wall-60.mp4">原速成片 ↗</a></div>
+</div>
+</main>
+<video id="source" src="source.mp4" playsinline hidden loop preload="auto"></video>
+<script>
+'use strict';
+const data = /*RIFT_DATA*/null;
+const $ = id => document.getElementById(id);
+const video = $('source'), {width,height,start,end,fps} = data.source, count = end-start;
+const ctx = id => {
+  const canvas = $(id);
+  canvas.width=width;canvas.height=height;
+  return canvas.getContext('2d',{alpha:id!=='base'});
+};
+const base=ctx('base'), front=ctx('front');
+let index=0, engine='cotracker3', mode='sign', matte=true, ready=false;
+$('stage').style.width=width+'px';
+$('stage').style.height=height+'px';
+$('view').style.aspectRatio=width+'/'+height;
+new ResizeObserver(([entry])=>{
+  $('stage').style.transform='scale('+(entry.contentRect.width/width)+')';
+}).observe($('view'));
+$('scrub').max=count-1;
+video.preservesPitch=false;
+video.playbackRate=.5;
+function fail(message){
+  $('notice').textContent=message;
+  $('notice').hidden=false;
+  video.pause();
+}
+function transform(image, matrix){
+  const [a,b,c,d,e,f,g,h,k]=matrix,w=image.naturalWidth,v=image.naturalHeight;
+  // Keep the small perspective terms out of Chromium's short fixed-point parser.
+  const values=[a/w,d/w,0,g/w,b/v,e/v,0,h/v,0,0,1,0,c,f,0,k];
+  image.style.transform='matrix3d('+values.map(x=>x.toExponential(12)).join(',')+')';
+}
+const crops = data.crops.map((rect,i)=>{
+  if(!rect)return null;
+  const image=new Image();
+  image.src='fg/'+(start+i)+'.png';
+  return image;
+});
+function overlay(){
+  const sample=data.tracks[engine][index];
+  for(const key of ['sign','grid']){
+    const image=$(key);
+    image.hidden=mode!==key;
+    if(!image.hidden)transform(image,sample.matrix);
+  }
+  front.clearRect(0,0,width,height);
+  if(matte && mode!=='raw' && crops[index])front.drawImage(crops[index],...data.crops[index]);
+  $('time').textContent=(index+1)+' / '+count;
+  $('frame').textContent='源帧 '+sample.frame;
+  $('score').textContent=mode==='raw'?'原始画面':'置信度 '+Math.round(100*sample.confidence)+'%';
+  $('hold').textContent=sample.edited?'手动关键帧':sample.held?'跟踪丢失，位置保持':sample.occluded?'人物遮挡':'';
+  $('scrub').value=index;
+}
+function draw(t){
+  if(!ready || video.seeking || video.readyState<2)return;
+  index=Math.max(0,Math.min(count-1,Math.floor(t*fps+.0001)));
+  base.drawImage(video,0,0,width,height);
+  overlay();
+}
+function tick(_,meta){
+  if(!video.paused)draw(meta.mediaTime);
+  video.requestVideoFrameCallback(tick);
+}
+function seek(i){
+  if(!ready)return;
+  video.pause();
+  video.currentTime=(Math.min(count-1,Math.max(0,i))+.2)/fps;
+}
+function toggle(){
+  if(!ready)return;
+  if(video.paused)video.play().catch(e=>fail(e.message));
+  else video.pause();
+}
+for(const kind of ['engine','mode']){
+  const buttons=document.querySelectorAll('[data-'+kind+']');
+  for(const btn of buttons)btn.onclick=()=>{
+    if(kind==='engine')engine=btn.dataset.engine;
+    else mode=btn.dataset.mode;
+    buttons.forEach(b=>b.setAttribute('aria-pressed',b===btn));
+    if(ready)overlay();
+  };
+}
+$('matte').onclick=()=>{
+  matte=!matte;
+  $('matte').setAttribute('aria-pressed',matte);
+  if(ready)overlay();
+};
+$('rate').onclick=()=>{
+  video.playbackRate=video.playbackRate===1 ? .5 : 1;
+  $('rate').textContent=video.playbackRate+'×';
+};
+$('play').onclick=$('view').onclick=toggle;
+$('prev').onclick=()=>seek(index-1);
+$('next').onclick=()=>seek(index+1);
+$('scrub').oninput=e=>seek(+e.target.value);
+video.onplay=()=>$('play').textContent='暂停';
+video.onpause=()=>$('play').textContent='播放';
+video.onseeked=()=>draw(video.currentTime);
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey)return;
+  if(e.code==='Space' && e.target.tagName!=='BUTTON'){e.preventDefault();toggle()}
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();seek(index+(e.key==='ArrowLeft'?-1:1))}
+});
+const loaded = new Promise((ok,bad)=>{
+  if(video.error)return bad(Error('原片无法播放'));
+  if(video.readyState>=2)return ok();
+  video.onloadeddata=ok;
+  video.onerror=()=>bad(Error('原片无法播放'));
+});
+Promise.all([loaded,...[...crops,$('sign'),$('grid')].filter(Boolean).map(im=>im.decode())])
+.then(()=>{
+  if(video.videoWidth!==width || video.videoHeight!==height || Math.abs(video.duration-count/fps)>.05)
+    throw Error('视频与轨迹范围不一致');
+  ready=true;
+  $('notice').hidden=true;
+  $('play').disabled=false;
+  draw(0);
+  video.requestVideoFrameCallback(tick);
+}).catch(e=>fail(e.message+'。请保留完整的验收包并用桌面 Chrome 或 Edge 打开。'));
+</script>
+</body>
+</html>
