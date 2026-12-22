@@ -247,6 +247,12 @@ class Finish:
     def apply(self, report):
         import torch
         with torch.inference_mode():
+            if 'edgeMode' in self.req:
+                from edge_modes import finish_edges
+                # The second observation is the native float Cutie map, before
+                # SAM fusion, silhouette reconstruction or scene refinement.
+                self.model = self.reader = self.cutie = None
+                return finish_edges(self, self.tracks[1], report)
             return self._apply(report)
 
     def _apply(self, report):

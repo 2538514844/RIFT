@@ -33,6 +33,7 @@ const PrecisionBridge=(()=>{
  function desktop(file,config,old,notify,signal){
   return new Promise((resolve,reject)=>{
    const id=++serial,draft=config.edit||config.polish?null:Precision.draft(config,old),edits=new Map();
+   const edgeDraft=config.edgeMode==='AB'?Precision.draft(config):null;
    let pos=0,ended=false,report,started=false;
    const send=message=>native.postMessage({id,...message});
    function done(error){
@@ -52,7 +53,7 @@ const PrecisionBridge=(()=>{
       }
       const track=draft.finish();
       const inclusive=draft.inclusive.size?draft.finish(true):null;
-      resolve({track,inclusive,report})
+      resolve({track,inclusive,report,edgeB:edgeDraft?.finish()})
      }catch(e){reject(e)}
     }
    }
@@ -90,7 +91,14 @@ const PrecisionBridge=(()=>{
          !VM.validDetail(d,config.w,config.h))throw Error('重算图层无效');
        edits.set(n,d)
       }
-      if(e.sample)draft.add(e.sample,e.inclusive,e.detail);
+      if(e.sample){
+       draft.add(e.sample,e.inclusive,e.detail);
+       if(edgeDraft){
+        const layer=e.edgeB?.layers?.[0];
+        if(!layer||!e.detail||layer.base!==e.detail.layers[0].base)throw Error('A/B 缺帧或原始蒙版不一致');
+        edgeDraft.add([...e.sample.slice(0,3),layer.auto??layer.base],undefined,e.edgeB)
+       }
+      }
       if(e.report)report=e.report;
       notify(e)
      }else if(m.type==='exit')done()

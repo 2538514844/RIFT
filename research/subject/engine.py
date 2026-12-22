@@ -20,11 +20,14 @@ def validate_request(req):
     keys = {'w', 'h', 'fps', 'nativeFrames', 'origin', 'first', 'last'}
     if not isinstance(req, dict) or any(type(req.get(k)) is not int for k in keys):
         raise ValueError('分析参数不完整')
-    extra = set(req) - keys - {'still'}
+    extra = set(req) - keys - {'still', 'edgeMode'}
     if 'still' in req and (req['still'] is not True or req['nativeFrames'] != 1 or req['fps'] != 30):
         raise ValueError('静图参数无效')
     if len(extra) != 1 or not extra <= {'box', 'point', 'alpha', 'edit', 'polish'}:
         raise ValueError('请框选一个主体或指定起始轮廓')
+    if 'edgeMode' in req and (req['edgeMode'] not in ('A', 'B', 'AB')
+                              or not extra <= {'box', 'point'} or req['first'] == req['last']):
+        raise ValueError('边缘对比只支持新框选或点选的视频区间')
     w, h = req['w'], req['h']
     if not (16 <= w <= 8192 and 16 <= h <= 8192 and w*h <= 4096*2160):
         raise ValueError('仅支持不超过 4K 的原片')
@@ -60,6 +63,11 @@ def process(src, req, models, root, emit=dispatch, *, observe=None):
     req = validate_request(req)
     if 'edit' in req or 'polish' in req:
         raise ValueError('局部修正请使用独立入口')
+    if req.get('edgeMode') in ('B', 'AB'):
+        from object_appearance import local_pack
+        pack = local_pack(models)
+        if not pack or not (pack/'matte/model.safetensors').is_file():
+            raise ValueError('边缘 B 需要本机 ViTMatte 增强包，可改用 A')
     job = Finish(req, root, emit)
     report = track(src, req, models, root, job)
     if observe:

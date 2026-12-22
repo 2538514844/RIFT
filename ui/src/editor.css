@@ -934,6 +934,9 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 #dialog:has(#precisionView) { width:min(1100px,95vw); max-height:96vh; padding:15px 19px }
 #dialog .precision-tools,#dialog .precision-scrub,#dialog .precision-actions { gap:9px;justify-content:flex-start; font-size:12px; color:var(--mid); flex-wrap:wrap }
 .precision-tools { margin:8px 0 }
+#precisionPair { display:inline-flex; gap:4px }
+#precisionPair button { margin:0; font-size:12px }
+#precisionPair button[aria-pressed=true] { border-color:#3a826e; background:#163e34; color:var(--a) }
 #precisionMode { margin-left:auto }
 #precisionItems { display:flex; gap:5px; align-items:center; color:var(--font); cursor:pointer }
 #precisionInclude { width:14px; height:14px; margin:0; accent-color:var(--a) }

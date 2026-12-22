@@ -45,12 +45,17 @@ class MattePrior:
         # thick foreground, including the tip of a one-pixel tool.
         narrow = (signed > 0) & (cv2.dilate(signed,np.ones((5,5),np.uint8)) < 2.9)
         tri[narrow & (alpha > 232)] = 255
+        return self.estimate(image, tri, alpha.astype(np.float32)/255, edit)
+
+    def estimate(self, image, tri, fallback, edit=None):
+        """Share native tiles and blending between the two trimap policies."""
+        h,w = tri.shape
         zone = tri == 128
         if edit is not None:
             zone &= edit
         if not zone.any() or not (tri==255).any() or not (tri==0).any():
             return None
-        accum = np.zeros_like(alpha,dtype=np.float32)
+        accum = np.zeros_like(tri,dtype=np.float32)
         weight = np.zeros_like(accum)
         def axis(length):
             if length <= 640:
@@ -82,4 +87,4 @@ class MattePrior:
                 weight[sl] += wgt
         if not weight.any():
             return None
-        return np.divide(accum,weight,out=alpha.astype(np.float32)/255,where=weight>0)
+        return np.divide(accum,weight,out=fallback,where=weight>0)

@@ -51,6 +51,14 @@ async function fixture(t){
    const inclusive=VideoMatte.packAlpha(data);
    event({preview:[origin,'anchor',100,code],progress:.1});
    for(let i=first;i<=last;i++)if(i!==origin||reason!=='missing'){
+    if(job.cfg.edgeMode){
+     const detail={layers:[{base:code}]};
+     const edgeB={layers:[{base:code,auto:inclusive}],tint:[code,'','']};
+     const b=job.cfg.edgeMode==='B';
+     event({sample:[i,i===origin?'anchor':'auto',i===origin?100:75,b?inclusive:code],detail:b?edgeB:detail,
+       ...(job.cfg.edgeMode==='AB'&&!(reason==='partial'&&i===origin)?{edgeB}:{})});
+     continue
+    }
     if(reason==='scene'){
      const region=new Uint8Array(w*h);region.fill(255,66*w,120*w);
      const scene=VideoMatte.packAlpha(region);
@@ -90,6 +98,55 @@ async function fixture(t){
  }
  return {...ui,draw}
 }
+test('边缘对比 · 同帧切换只分析一次，独立强度，保留 B 的颜色，撤销和重开',async t=>{
+ const {draw,click,el,page,evaluate,save,load,key}=await fixture(t);
+ const original=await evaluate(()=>doc);
+ await click('#precisionOpen');
+ assert.equal(await el('#precisionEdges').inputValue(),'');
+ await el('#precisionEdges').selectOption('AB');
+ await draw(36);
+ assert.equal(await evaluate(()=>jobs[0].cfg.edgeMode),'AB');
+ await evaluate(()=>emitResult(1));
+ await click('#precisionRight');
+ await page.waitForFunction(()=>$('precisionCanvas').dataset.frame==='37');
+ await el('#precisionMode').selectOption('alpha');
+ const pixel=()=>evaluate(()=>$('precisionCanvas').getContext('2d').getImageData(5,30,1,1).data[0]);
+ assert.equal(await pixel(),0);
+ await el('#rfStrength').fill('43');
+ await click('#precisionEdgeB');
+ assert.equal(await pixel(),255);
+ await click('#rfCompare');assert.equal(await pixel(),0);
+ await click('#precisionEdgeA');
+ assert.equal(await el('#rfStrength').inputValue(),'43');
+ await click('#precisionBack');await click('#precisionDock');
+ await page.waitForFunction(()=>$('precisionCanvas').dataset.frame==='37');
+ await click('#precisionEdgeB');
+ assert.equal(await pixel(),255);
+ assert.equal(await evaluate(()=>jobs.length),1);
+ assert.deepEqual(await evaluate(()=>doc),original);
+ await click('#precisionGo');
+ const track=await evaluate(()=>doc.parts.at(-1).mask.track);
+ assert.ok(track.refine.frames.every((f,i)=>f.tint[0]&&f.layers[0].auto===track.samples[i][3]));
+ assert.equal(track.refine.strength,100);
+ const file=await save();
+ await key('Control+z');assert.deepEqual(await evaluate(()=>doc),original);
+ await load(file);
+ assert.deepEqual(await evaluate(()=>doc.parts.at(-1).mask.track),track)
+});
+test('边缘对比 · B 缺帧禁止应用，单独 A/B 可取消',async t=>{
+ const {draw,click,el,evaluate}=await fixture(t);
+ const original=await evaluate(()=>doc);
+ for(const [i,mode] of ['AB','A','B'].entries()){
+  await click('#precisionOpen');await el('#precisionEdges').selectOption(mode);
+  await draw(36);assert.equal(await evaluate(i=>jobs[i].cfg.edgeMode,i),mode);
+  await evaluate(i=>emitResult(i+1,'partial'),i);
+  if(i===0)assert.match(await el('#precisionStatus').innerText(),/缺帧/);
+  assert.equal(await el('#precisionPair').isVisible(),false);
+  assert.equal(await el('#precisionGo').isVisible(),i!==0);
+  await click('#precisionCancel')
+ }
+ assert.deepEqual(await evaluate(()=>doc),original)
+});
 test('原片交互 · 反向拖框、补框、单击、边界、撤回补框与一次提交',async t=>{
  const {draw,click,el,page,evaluate,key}=await fixture(t);
  const original=await evaluate(()=>doc);

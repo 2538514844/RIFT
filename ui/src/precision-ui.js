@@ -96,6 +96,15 @@ const PrecisionUI=(()=>{
    '框住完整主体，四周可以留白。松手后自动双向跟踪。'+(local?'也可以单击主体中心。':'')));
   $('precisionStatus').classList.toggle('warn',job.stage==='error');
   $('precisionRange').disabled=busy||ready;
+  toggle('precisionEdges',!!(local&&!old&&!ready&&job.limits.first<job.limits.last));
+  $('precisionEdges').disabled=busy;
+  $('precisionEdges').value=job.edgeMode||'';
+  toggle('precisionPair',!!(ready&&job.rf?.otherEdge));
+  for(const mode of ['A','B']){
+   const button=$('precisionEdge'+mode);
+   button.disabled=!!(job.rf?.busy||job.rf?.stroke);
+   button.setAttribute('aria-pressed',String(job.rf?.edge===mode))
+  }
   $('precisionSeek').disabled=busy;
   $('precisionSeek').value=job.n;
   rangePaint($('precisionSeek'));
@@ -202,7 +211,12 @@ const PrecisionUI=(()=>{
   j.minimized=false;$('precisionDock')?.remove();
   dialog(j.track?.v===3?'智能精修与附属物':j.limits.first===j.limits.last?'框选主体 · 原图精修':j.old?'原片轮廓 · 更新跟踪':local?'框选并跟踪 · 原片精细':'框选并跟踪 · 浏览器快速',
    '<div class="precision-tools row"><select id="precisionRange" aria-label="分析长度"><option value="0">整个片段</option>'+
-   [2,4,10].map(s=>'<option value="'+s+'">附近 '+s+' 秒</option>').join('')+'</select>'+
+   [2,3,4,10].map(s=>'<option value="'+s+'">附近 '+s+' 秒</option>').join('')+'</select>'+
+   '<select id="precisionEdges" aria-label="边缘处理" title="A/B 使用同一次 Cutie 结果，合为单层。创建时只保存当前选择。" hidden>'+
+   '<option value="">边缘 · 默认精修</option><option value="AB">边缘 A/B 对比</option>'+
+   '<option value="A">只算 A · 引导滤波</option><option value="B">只算 B · 窄带 ViTMatte</option></select>'+
+   '<span id="precisionPair" role="group" aria-label="切换边缘处理" hidden>'+
+   '<button id="precisionEdgeA">A · 引导滤波</button><button id="precisionEdgeB">B · 窄带 ViTMatte</button></span>'+
    '<span id="precisionSpan"></span><label id="precisionItems" title="同时保留独立识别到的手持物，无需重新分析" hidden>'+
    '<input type="checkbox" id="precisionInclude">包含附属物</label><select id="precisionMode" aria-label="显示方式">'+
    '<option value="tint">叠加轮廓</option><option value="cut">透明主体</option><option value="alpha">黑白检查</option><option value="image">原画面</option>'+
@@ -313,6 +327,22 @@ const PrecisionUI=(()=>{
   };
   $('precisionRange').value=j.seconds;
   $('precisionRange').onchange=e=>{j.seconds=+e.target.value;update(j)};
+  $('precisionEdges').onchange=e=>{j.edgeMode=e.target.value};
+  for(const mode of ['A','B'])click('precisionEdge'+mode,()=>{
+   const rf=j.rf,other=rf?.otherEdge;
+   if(!j.track||!other||rf.edge===mode||rf.busy||rf.stroke)return;
+   // Keep the two editable drafts separate, including undo and manual strokes.
+   pause();RefineUI.close(j);delete rf.otherEdge;
+   const track=j.track;
+   j.track=other.track;
+   if(other.rf)j.rf=other.rf;
+   else RefineUI.init(j,j.track);
+   j.rf.edge=mode;j.rf.otherEdge={track,rf};j.rf.before=false;
+   j.rf.bg=$('rfColor').value;
+   j.groups=Precision.checks(j.track);
+   j.message='正在看 '+mode+'，创建主体层时只保留这一版。';
+   v.palette();update(j);draw(j,v)
+  });
   $('precisionMode').value=j.view;
   $('precisionMode').onchange=e=>{j.view=e.target.value;toggle('rfColor',j.view==='custom');draw(j,v)};
   $('rfColor').value=j.rf?.bg||'#73777e';
@@ -403,6 +433,7 @@ const PrecisionUI=(()=>{
   if(current!==j||j.running||j.track)return;
   if(!valid(j)){j.message='所选片段已变化或被锁定，请重新选择';j.stage='error';update(j);return}
   const cfg=j.config={...plan(j),...prompt};
+  if(j.edgeMode&&!j.prior&&!j.old&&cfg.first<cfg.last)cfg.edgeMode=j.edgeMode;
   const control=j.control=new AbortController();
   j.running=true;j.stage='running';j.message='正在读取原片';j.progress=0;update(j);
   const live=()=>current===j&&j.control===control&&!control.signal.aborted;
@@ -422,6 +453,12 @@ const PrecisionUI=(()=>{
    j.undoRF=j.prior?j.rf:null;
    if(track.refine){RefineUI.init(j,track);if(pane)pane.palette()}
    else j.rf=null;
+   if(cfg.edgeMode){
+    j.view='black';
+    if(pane){$('precisionMode').value=j.view;toggle('rfColor',false)}
+    j.rf.edge=cfg.edgeMode[0];
+    if(result.edgeB)j.rf.otherEdge={track:result.edgeB}
+   }
    j.undoOptions=j.prior?j.options:null;
    j.options=inclusive?{base:track,inclusive}:null;
    j.undo=j.prior;j.track=track;j.prior=null;j.stage='done';j.groups=Precision.checks(track);j.progress=1;
@@ -429,6 +466,8 @@ const PrecisionUI=(()=>{
    j.message=report.device+' · 本次 '+Math.ceil(report.seconds)+' 秒 · '+count+' 处指定 · '+
     (j.groups.length?j.groups.length+' 处建议复核，可跳转检查。':'跟踪完成。')+'未分析或丢失的帧透明。';
    if(track.samples.length===1)j.message=report.device+' · 本次 '+Math.ceil(report.seconds)+' 秒 · 已完成原图精修。';
+   if(cfg.edgeMode)j.message=result.edgeB?'点 A 或 B 看同一帧。创建主体层时只保留当前版本，主体和物件合为一层。':
+    '边缘 '+cfg.edgeMode+' 已完成，主体和物件合为一层。';
     if(report.movingPast)j.message+=' 有 '+report.movingPast+' 帧已排除经过的物体，可用「恢复原始」找回。';
    if(j.minimized)tell('主体跟踪完成，点击右下角检查')
   }catch(e){
