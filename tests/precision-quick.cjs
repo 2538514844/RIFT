@@ -12,6 +12,7 @@ test('浏览器一框双向跟踪 · 取消、收起、复核、创建透明层�
  const original=await evaluate(()=>doc);
  async function draw(){
   await click('#precisionOpen');
+  assert.equal(await el('#precisionEdges').isVisible(),false);
   await page.waitForFunction(()=>$('precisionCanvas')?.dataset.frame==='36');
   const box=await el('#precisionCanvas').boundingBox();
   assert.ok(Math.abs(box.width/box.height-16/9)<.02);

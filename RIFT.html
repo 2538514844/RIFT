@@ -11925,8 +11925,9 @@ const PrecisionUI=(()=>{
   if(replace&&(!edit&&!local||old?.v!==3||ref.source.mask.follow!=='clip'))return tell('原片续算需使用本机版，跟随设为「所在画面」');
   const alpha=again?VM.at(old,origin)?.[3]:null;
   if(again&&!alpha)return tell('此帧透明，请先重新框选或涂抹纠正');
+  const limits=Precision.range(ref.source,a,origin);
   const job=current={ref:{...ref},timing:timing(ref.source),asset:a,file:a.file,old,origin,n:origin,seconds:0,progress:0,running:false,alpha,
-   limits:Precision.range(ref.source,a,origin),view:'tint',message:'',stage:'ready'};
+   limits,edgeMode:local&&!old&&limits.first<limits.last?'B':'',view:'tint',message:'',stage:'ready'};
   if(edit){
    job.track=old;job.stage='done';job.groups=Precision.checks(old);job.progress=1;job.view='cut';
    job.n=VM.at(old,origin)?origin:old.samples[0][0];
@@ -12104,9 +12105,9 @@ const PrecisionUI=(()=>{
   dialog(j.track?.v===3?'智能精修与附属物':j.limits.first===j.limits.last?'框选主体 · 原图精修':j.old?'原片轮廓 · 更新跟踪':local?'框选并跟踪 · 原片精细':'框选并跟踪 · 浏览器快速',
    '<div class="precision-tools row"><select id="precisionRange" aria-label="分析长度"><option value="0">整个片段</option>'+
    [2,3,4,10].map(s=>'<option value="'+s+'">附近 '+s+' 秒</option>').join('')+'</select>'+
-   '<select id="precisionEdges" aria-label="边缘处理" title="A/B 使用同一次 Cutie 结果，合为单层。创建时只保存当前选择。" hidden>'+
-   '<option value="">边缘 · 默认精修</option><option value="AB">边缘 A/B 对比</option>'+
-   '<option value="A">只算 A · 引导滤波</option><option value="B">只算 B · 窄带 ViTMatte</option></select>'+
+   '<select id="precisionEdges" aria-label="边缘处理" title="默认 B 处理轮廓内外各 3 px。A 和 B 将人物和手持物合为一层。" hidden>'+
+   '<option value="B">B · 窄带 ViTMatte（默认）</option><option value="A">A · 引导滤波</option>'+
+   '<option value="AB">边缘 A/B 对比</option><option value="">原有分层精修</option></select>'+
    '<span id="precisionPair" role="group" aria-label="切换边缘处理" hidden>'+
    '<button id="precisionEdgeA">A · 引导滤波</button><button id="precisionEdgeB">B · 窄带 ViTMatte</button></span>'+
    '<span id="precisionSpan"></span><label id="precisionItems" title="同时保留独立识别到的手持物，无需重新分析" hidden>'+
@@ -12359,7 +12360,7 @@ const PrecisionUI=(()=>{
     (j.groups.length?j.groups.length+' 处建议复核，可跳转检查。':'跟踪完成。')+'未分析或丢失的帧透明。';
    if(track.samples.length===1)j.message=report.device+' · 本次 '+Math.ceil(report.seconds)+' 秒 · 已完成原图精修。';
    if(cfg.edgeMode)j.message=result.edgeB?'点 A 或 B 看同一帧。创建主体层时只保留当前版本，主体和物件合为一层。':
-    '边缘 '+cfg.edgeMode+' 已完成，主体和物件合为一层。';
+    '边缘 '+cfg.edgeMode+' 已完成，主体和物件合为一层。遮挡缺口可在「高级调整」手动补好，再双向传播。';
     if(report.movingPast)j.message+=' 有 '+report.movingPast+' 帧已排除经过的物体，可用「恢复原始」找回。';
    if(j.minimized)tell('主体跟踪完成，点击右下角检查')
   }catch(e){

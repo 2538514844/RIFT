@@ -96,13 +96,52 @@ async function fixture(t){
   if(!point)await page.mouse.move(a.x+a.width*.15,a.y+a.height*.1,{steps:5});
   await page.mouse.up()
  }
- return {...ui,draw}
+ async function drawLayered(){
+  await click('#precisionOpen');
+  await el('#precisionEdges').selectOption('');
+  assert.equal(await el('#precisionEdges').inputValue(),'');
+  await draw(36)
+ }
+ return {...ui,draw,drawLayered}
 }
+test('抠图 V1 · 新建默认只算 B，手工修正后双向传播并重开',async t=>{
+ const {draw,click,el,page,evaluate,save,load}=await fixture(t);
+ await click('#precisionOpen');
+ assert.equal(await el('#precisionEdges').inputValue(),'B');
+ await draw(36,true);
+ assert.equal(await evaluate(()=>jobs[0].cfg.edgeMode),'B');
+ await evaluate(()=>emitResult(1));await click('#precisionCancel');
+ await click('#precisionOpen');await draw(36);
+ assert.equal(await evaluate(()=>jobs[1].cfg.edgeMode),'B');
+ await evaluate(()=>emitResult(2));
+ assert.equal(await el('#precisionPair').isVisible(),false);
+ await click('#rfAdvanced');
+ assert.equal(await el('#rfDirection').inputValue(),'both');
+ assert.equal(await el('#rfAuto').isChecked(),false);
+ await click('[data-brush="keep"]');
+ const rect=await el('#precisionCanvas').boundingBox();
+ await page.mouse.click(rect.x+rect.width/2,rect.y+rect.height*180/216);
+ await click('#rfPropagate');
+ await page.waitForFunction(()=>jobs.length===3);
+ assert.deepEqual(await evaluate(()=>{
+  const {first,origin,last,edit,edgeMode}=jobs[2].cfg;
+  return [first,origin,last,edit.mode,!!edgeMode]
+ }),[28,36,45,'propagate',false]);
+ await evaluate(()=>emitResult(3));
+ await click('#precisionGo');await el('#precisionView').waitFor({state:'detached'});
+ const track=await evaluate(()=>doc.parts.at(-1).mask.track);
+ assert.deepEqual(await evaluate(()=>{
+  const t=doc.parts.at(-1).mask.track;
+  return [35,36,37].map(n=>MatteRecipe.decode(t,VideoMatte.at(t,n)[3])[180*t.w+192])
+ }),[255,255,255]);
+ const file=await save();await page.reload();await load(file);
+ assert.deepEqual(await evaluate(()=>doc.parts.at(-1).mask.track),track)
+});
 test('边缘对比 · 同帧切换只分析一次，独立强度，保留 B 的颜色，撤销和重开',async t=>{
  const {draw,click,el,page,evaluate,save,load,key}=await fixture(t);
  const original=await evaluate(()=>doc);
  await click('#precisionOpen');
- assert.equal(await el('#precisionEdges').inputValue(),'');
+ assert.equal(await el('#precisionEdges').inputValue(),'B');
  await el('#precisionEdges').selectOption('AB');
  await draw(36);
  assert.equal(await evaluate(()=>jobs[0].cfg.edgeMode),'AB');
@@ -137,7 +176,8 @@ test('边缘对比 · B 缺帧禁止应用，单独 A/B 可取消',async t=>{
  const {draw,click,el,evaluate}=await fixture(t);
  const original=await evaluate(()=>doc);
  for(const [i,mode] of ['AB','A','B'].entries()){
-  await click('#precisionOpen');await el('#precisionEdges').selectOption(mode);
+  await click('#precisionOpen');assert.equal(await el('#precisionEdges').inputValue(),'B');
+  await el('#precisionEdges').selectOption(mode);
   await draw(36);assert.equal(await evaluate(i=>jobs[i].cfg.edgeMode,i),mode);
   await evaluate(i=>emitResult(i+1,'partial'),i);
   if(i===0)assert.match(await el('#precisionStatus').innerText(),/缺帧/);
@@ -148,9 +188,9 @@ test('边缘对比 · B 缺帧禁止应用，单独 A/B 可取消',async t=>{
  assert.deepEqual(await evaluate(()=>doc),original)
 });
 test('原片交互 · 反向拖框、补框、单击、边界、撤回补框与一次提交',async t=>{
- const {draw,click,el,page,evaluate,key}=await fixture(t);
+ const {drawLayered,draw,click,el,page,evaluate,key}=await fixture(t);
  const original=await evaluate(()=>doc);
- await click('#precisionOpen');await draw(36);
+ await drawLayered();
  assert.deepEqual(await evaluate(()=>window.jobs[0].cfg),{
   w:384,h:216,fps:60,nativeFrames:72,first:28,last:45,origin:36,box:[58,22,307,194]
  });
@@ -184,8 +224,8 @@ test('原片交互 · 反向拖框、补框、单击、边界、撤回补框与�
  await key('Control+z');assert.deepEqual(await evaluate(()=>doc),original)
 });
 test('原片交互 · 播放和跟随放大，保留独立物件无需重算，工程只保存选中版本',async t=>{
- const {draw,click,evaluate,el,page,key}=await fixture(t);
- await click('#precisionOpen');await draw(36);await evaluate(()=>emitResult(1,'part'));
+ const {drawLayered,click,evaluate,el,page,key}=await fixture(t);
+ await drawLayered();await evaluate(()=>emitResult(1,'part'));
  await click('#precisionPlay');
  await page.waitForFunction(()=>Number($('precisionCanvas').dataset.frame)>36);
  await page.waitForFunction(()=>$('precisionPlay').textContent==='播放');
@@ -244,9 +284,9 @@ test('原片交互 · 取消、晚到、失败、缺帧及背景剪辑冲突不�
 });
 
 test('精修 · 原始对照、附属物、局部画笔、保护、撤销、强度、保存与重开',async t=>{
- const {draw,click,el,page,evaluate,save,load,key}=await fixture(t);
+ const {drawLayered,click,el,page,evaluate,save,load,key}=await fixture(t);
  const original=await evaluate(()=>doc);
- await click('#precisionOpen');await draw(36);await evaluate(()=>emitResult(1,'refine'));
+ await drawLayered();await evaluate(()=>emitResult(1,'refine'));
  await el('#rfBar').waitFor();
  await el('#precisionMode').selectOption('alpha');
  const alpha=(x,y)=>evaluate(([x,y])=>$('precisionCanvas').getContext('2d').getImageData(x,y,1,1).data[0],[x,y]);
@@ -300,9 +340,9 @@ test('精修 · 原始对照、附属物、局部画笔、保护、撤销、强�
  assert.deepEqual(await evaluate(()=>doc),edited)
 });
 test('精修 · 取消传播、双向范围、锁定像素、已提交工程重选与撤回补框',async t=>{
- const {draw,click,el,page,evaluate,key}=await fixture(t);
+ const {drawLayered,draw,click,el,page,evaluate,key}=await fixture(t);
  const raw=await evaluate(()=>doc);
- await click('#precisionOpen');await draw(36);await evaluate(()=>emitResult(1,'refine'));
+ await drawLayered();await evaluate(()=>emitResult(1,'refine'));
  await click('#rfAdvanced');await el('#precisionMode').selectOption('alpha');
  const alpha=()=>evaluate(()=>$('precisionCanvas').getContext('2d').getImageData(145,111,1,1).data[0]);
  async function seek(n){
@@ -347,8 +387,8 @@ test('精修 · 取消传播、双向范围、锁定像素、已提交工程重�
  await key('Control+z');assert.deepEqual(await evaluate(()=>doc),raw)
 });
 test('精修 · 定位不在起始帧的物件，笔刷直径匹配缩放，中键平移不留下笔画',async t=>{
- const {draw,click,el,page,evaluate,key}=await fixture(t);
- await click('#precisionOpen');await draw(36);await evaluate(()=>emitResult(1,'sparse'));
+ const {drawLayered,click,el,page,evaluate,key}=await fixture(t);
+ await drawLayered();await evaluate(()=>emitResult(1,'sparse'));
  await click('#rfAdvanced');await el('#rfLayer').selectOption('1');
  await click('#rfLocate');
  await page.waitForFunction(()=>$('precisionCanvas').dataset.frame==='38');
@@ -384,9 +424,9 @@ test('精修 · 定位不在起始帧的物件，笔刷直径匹配缩放，中�
 })
 
 test('精修 · 从 0 开始定位选段内任一源帧，单帧微调与强度撤回不重新推理',async t=>{
- const {draw,click,el,page,evaluate,key}=await fixture(t);
+ const {drawLayered,click,el,page,evaluate,key}=await fixture(t);
  const original=await evaluate(()=>doc);
- await click('#precisionOpen');await draw(36);await evaluate(()=>emitResult(1,'refine'));
+ await drawLayered();await evaluate(()=>emitResult(1,'refine'));
  const offset=el('#precisionOffset');
  const check=async n=>{
   await page.waitForFunction(n=>+$('precisionCanvas').dataset.frame===n,n);
@@ -414,8 +454,8 @@ test('精修 · 从 0 开始定位选段内任一源帧，单帧微调与强度�
 });
 
 test('精修 · 从透明处取色找回，确认后可撤销、重做、重开与传播',async t=>{
- const {draw,click,el,page,evaluate,save,load}=await fixture(t);
- await click('#precisionOpen');await draw(36);await evaluate(()=>emitResult(1,'refine'));
+ const {drawLayered,click,el,page,evaluate,save,load}=await fixture(t);
+ await drawLayered();await evaluate(()=>emitResult(1,'refine'));
  await click('#rfAdvanced');
  const point=async brush=>{
   await click('[data-brush="'+brush+'"]');
@@ -443,8 +483,8 @@ test('精修 · 从透明处取色找回，确认后可撤销、重做、重开�
  assert.deepEqual(await inspect(),[1,0,255,true,255])
 });
 test('精修 · 双吸管与颜色净化结果在取消、撤销、重算、存档和重开后仍可独立编辑',async t=>{
- const {draw,click,el,page,evaluate,save,load}=await fixture(t);
- await click('#precisionOpen');await draw(36);await evaluate(()=>emitResult(1,'refine'));
+ const {drawLayered,click,el,page,evaluate,save,load}=await fixture(t);
+ await drawLayered();await evaluate(()=>emitResult(1,'refine'));
  await click('#rfAdvanced');
  const stamp=async(tool,x,y)=>{
   await click('[data-brush="'+tool+'"]');
@@ -488,8 +528,8 @@ test('精修 · 双吸管与颜色净化结果在取消、撤销、重算、存�
 });
 
 test('精修 · 双向场景复查写盘，重新精修保留场景分割和初始值',async t=>{
- const {draw,click,page,evaluate,save,load,el}=await fixture(t);
- await click('#precisionOpen');await draw(36);
+ const {drawLayered,click,page,evaluate,save,load,el}=await fixture(t);
+ await drawLayered();
  await evaluate(()=>emitResult(1,'scene'));
  await page.waitForFunction(()=>!$('precisionGo').disabled);
  const commit=async()=>{
