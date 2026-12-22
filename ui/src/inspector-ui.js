@@ -58,8 +58,8 @@ function inspect(){
  const visual=media&&(media.lane==='v'||Tracks.isOverlay(media.lane));
  const mask=visual&&mode==='edit'&&(!part||Tracks.isOverlay(part.lane))&&MaskUI.editing(media);
  if(!mask)MaskUI.reset();
- const composition=()=>mask?MaskUI.block(media):MaskUI.block(media)+FXUI.block(media)+Placement.block(media);
- const bindComposition=()=>{MaskUI.bind(media);if(!mask){FXUI.bind(media);Placement.bind(media)}};
+ const composition=()=>mask?MaskUI.block(media):SubjectCurveUI.block(media)+MaskUI.block(media)+FXUI.block(media)+Placement.block(media);
+ const bindComposition=()=>{MaskUI.bind(media);if(!mask){SubjectCurveUI.bind(media);FXUI.bind(media);Placement.bind(media)}};
  if(media&&Tracks.isMedia(media.lane)){
   const a=pool[media.source.asset];
   const badge=Tracks.isAudio(media.lane)?ico('Music2'):'<img class="mini-img" src="'+esc(a.src)+'">';
@@ -128,19 +128,28 @@ function syncParams(){
  on($('kg'),(view.keys[prop]||[]).some(p=>p[0]===local));cursorLine();CurveUI.sync()
 }
 function cursorLine(){if($('gc')){let {c,local}=current(),x=13+local/(c.d-1)*($('graph').clientWidth-26);$('gc').setAttribute('x1',x);$('gc').setAttribute('x2',x)}}
-function curvePath(c,k,x,y,width){
- const points=c.keys[k]||[],[,lo,hi]=PARAMS[k];
- let path='M0 '+y(at(c,k,0));
+function drawCurvePlot(el,points,x,y,{ease,min,max,unit,value,active,cursor,visible=()=>true,spacing=0}){
+ const w=el.clientWidth,h=el.clientHeight;
+ const area=cursor+'-area';
+ let path='M'+(points.length?Math.min(0,x(points[0][0])):0)+' '+y(points[0]?.[1]??value);
  for(const [i,p] of points.entries()){
-  const a=points[i-1],to=x(p[0]),next=y(p[1]),mode=a?.[2]?.mode||c.ease;
+  const a=points[i-1],to=x(p[0]),next=y(p[1]),mode=a?.[2]?.mode||ease;
   if(!a||mode==='linear')path+=' L'+to+' '+next;
   else if(mode==='hold')path+=' H'+to+' V'+next;
   else {
-   const [,b,d]=Curves.controls(a,p,c.ease,lo,hi);
+   const [,b,d]=Curves.controls(a,p,ease,min,max);
    path+=' C'+[x(b[0]),y(b[1]),x(d[0]),y(d[1]),to,next].join(' ')
   }
  }
- return path+' H'+width
+ path+=' H'+(points.length?Math.max(w,x(points.at(-1)[0])):w);
+ let grid='';
+ for(let n=1;n<6;n++)grid+='<path d="M'+w*n/6+' 0V'+h+' M0 '+h*n/6+'H'+w+'" stroke="#262933" stroke-width="1"/>';
+ const {svg,selected}=CurveUI.handles(points,x,y,active,ease,min,max,visible,spacing);
+ let dots=svg;
+ points.forEach(([t,v],i)=>{
+  if(visible(t))dots+='<circle data-p="'+i+'" cx="'+x(t)+'" cy="'+y(v)+'" r="4" fill="'+(selected.has(i)?'#73f5cf':'#16191c')+'" stroke="#73f5cf" stroke-width="2"><title>'+t+'f · '+v+unit+'</title></circle>'
+ });
+ el.innerHTML='<defs><linearGradient id="'+area+'" x2="0%" y2="100%"><stop offset="0%" stop-color="#55e5bb" stop-opacity=".23"/><stop offset="100%" stop-color="#55e5bb" stop-opacity="0"/></linearGradient></defs>'+grid+'<path d="'+path+' V'+h+'H0Z" fill="url(#'+area+')"/><path d="'+path+'" stroke="#6ef3cb" fill="none" stroke-width="2"/><line id="'+cursor+'" y1="0" y2="'+h+'" stroke="#ff826f" stroke-width="1" stroke-dasharray="3 3"/>'+dots
 }
 function graph(){
  const el=$('graph');if(!el)return;
@@ -156,14 +165,8 @@ function graph(){
  let low=Math.min(...values),high=Math.max(...values),b=Math.max((high-low)*.1,prop==='rot'?2:4);
  let lo=CurveUI.bounds?.lo??low-b,hi=CurveUI.bounds?.hi??high+b;el.bounds={lo,hi};
  const x=t=>13+t/(c.d-1)*(w-26),y=v=>h-13-(v-lo)/(hi-lo)*(h-26);
- let grid='',path=curvePath(c,prop,x,y,w);
- for(let n=1;n<6;n++)grid+='<path d="M'+w*n/6+' 0V'+h+' M0 '+h*n/6+'H'+w+'" stroke="#262933" stroke-width="1"/>';
- const {svg,selected}=CurveUI.handles(a,x,y);
- let points=svg;a.forEach(([t,v],i)=>{
-   let p=x(t),q=y(v);
-   points+='<circle data-p="'+i+'" cx="'+p+'" cy="'+q+'" r="4" fill="'+(selected.has(i)?'#73f5cf':'#16191c')+'" stroke="#73f5cf" stroke-width="2"><title>'+t+'f · '+v+PARAMS[prop][4]+'</title></circle>'
- });
- el.innerHTML='<defs><linearGradient id="area" x2="0%" y2="100%"><stop offset="0%" stop-color="#55e5bb" stop-opacity=".23"/><stop offset="100%" stop-color="#55e5bb" stop-opacity="0"/></linearGradient></defs>'+grid+'<path d="'+path+' V'+h+'H0Z" fill="url(#area)"/><path d="'+path+'" stroke="#6ef3cb" fill="none" stroke-width="2"/><line id="gc" y1="0" y2="'+h+'" stroke="#ff826f" stroke-width="1" stroke-dasharray="3 3"/>'+points;
+ const [,min,max,value,unit]=PARAMS[prop];
+ drawCurvePlot(el,a,x,y,{ease:c.ease,min,max,value,unit,active:CurveUI.active(),cursor:'gc'});
  cursorLine();CurveUI.sync()
 }
 function propose(q){

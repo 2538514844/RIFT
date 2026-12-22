@@ -180,6 +180,7 @@ function createTrackUI(){
   go(frame);
   if(Tracks.isTitle(p.lane)){tab='text';library()}
   if(Tracks.isTitle(p.lane)||p.lane==='fx'||Tracks.isMedia(p.lane)){panel='controls';inspect();buttons()}
+  if(Tracks.isOverlay(p.lane)&&p.source.mask)$('inspector').scrollTop=0;
   if(Tracks.isTitle(p.lane)||Tracks.isOverlay(p.lane))canvasUI.show(true)
   select(p);
  }

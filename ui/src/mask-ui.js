@@ -104,11 +104,11 @@ const MaskUI=(()=>{
    '<button id="maskImage" title="导入灰度图">'+ico('ImagePlus')+'灰度图</button></div>'+
    '<input type="file" id="imageMaskFile" hidden accept="image/png,image/webp,image/jpeg">'+
    (images?'<select id="maskSource" aria-label="已有灰度蒙版"><option value="">选用已有灰度图…</option>'+images+'</select>':'');
-  const extra=PrecisionUI.button(p)+'<div class="row mask-shapes pen-row"><button id="maskPick" title="本机 RITM 分割，左键指定人物，右键排除其他物体">指定主体 · 点击识别</button></div>'+
+  const extra='<div class="row mask-shapes pen-row"><button id="maskPick" title="本机 RITM 分割，左键指定人物，右键排除其他物体">指定主体 · 点击识别</button></div>'+
    '<div class="row mask-shapes pen-row"><button id="maskPen">钢笔多边形</button><button id="maskBrush">画笔</button><button id="maskReuse">复用</button></div>'+
    '<div class="row mask-shapes pen-row"><button id="maskAuto" title="本机识别画面主体，视频可结合相邻帧识别运动目标，素材不离开电脑">一键选主体</button>'+
    '<button id="maskBox" title="拖一次范围，在范围内用本机图割找轮廓">框选主体</button><button id="maskSmart" title="在前景或背景上点击或直接拖划">点选 / 划选</button></div>';
-  if(!mask)return head+shapes+extra+chips+'</div>';
+  if(!mask)return head+PrecisionUI.button(p)+shapes+extra+chips+'</div>';
   const options=Tracks.items(doc,false).filter(q=>q.lane==='fx').sort((a,b)=>a.start-b.start)
    .map(q=>'<option value="'+q.id+'">运镜 · '+q.start+' 帧 · '+esc(q.source.fx||'自定义')+'</option>').join('');
   function number(k,label,unit=''){
@@ -125,7 +125,7 @@ const MaskUI=(()=>{
   const keys='<div class="row shape-keys"><button class="subbtn" id="shapeKey">'+ico('Diamond')+(keyed?'删除形状帧':'记录形状')+'</button>'+
    '<select id="shapeJump" aria-label="形状关键帧"><option value="">'+(mask.frames?.length||0)+' 个形状帧</option>'+
    (mask.frames||[]).map(k=>k.t-(mask.phase||0)).filter(t=>t>=0&&t<p.d).map(t=>'<option value="'+t+'">片内 '+t+' 帧</option>').join('')+'</select></div>';
-  return head+(edit.flash?'':shapes+extra+keys+
+  return head+(edit.flash?'':PrecisionUI.button(p)+shapes+extra+keys+
     '<div class="row split-actions isolate"><button id="extractSubject" class="subbtn" title="恢复原画面，将选区复制到独立透明画面轨">提取主体</button>'+
     '<button id="separateSubject" class="subbtn" title="原层改用反选蒙版">主体与背景分层</button></div>')+
    '<label class="row follow-mask">'+ico('Link2')+'跟随<select id="maskFollow"><option value="clip">所在画面</option><option value="screen">固定在画布</option>'+options+'</select></label>'+
@@ -202,7 +202,7 @@ const MaskUI=(()=>{
     const result=EditModel.isolate(doc,p,LaneUI.layout(),pair);
     if(result.error)return tell(result.error);
     if(mutate(()=>{reset();doc=result.doc;trackUI.selection=result.item},p.lane)){
-     LaneUI.reveal(result.item.lane);canvasUI.show(true);tell(pair?'主体与反选背景已分层':'已创建透明主体层')
+     LaneUI.reveal(result.item.lane);canvasUI.show(true);$('inspector').scrollTop=0; tell(pair?'主体与反选背景已分层':'已创建透明主体层')
     }
    })
   }

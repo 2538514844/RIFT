@@ -143,6 +143,36 @@
   window.testResult={pass:!errors.length,operations,changed,protectedPixels,protectedChanges,reads,errors,frames:initial.length,
    bytes:blob.size,elapsed:(Date.now()-started)/1000}
  }
+ // Use an already analyzed project to exercise the actual desktop inspector.
+ async function curvesProject(started){
+  const project=await ProjectFile.load(new Blob(parts.splice(0)));
+  newDoc(project.doc,project.pool,project.frame);
+  await previewFrames.ready();
+  check(PrecisionBridge.local&&$('openSubjectCurves'),'未找到本机主体入口');
+  $('openSubjectCurves').click();
+  await previewFrames.ready();
+  const before=canvas.toDataURL(),source=selectedMedia().source;
+  check(source.mask.track.v===3&&!source.mix?.effects.length,'需要未添加特效的原片主体');
+  const pick=kind=>document.querySelector('[data-accent="'+kind+'"]').click();
+  pick('outline');pick('outer');
+  const value=$('scValue');
+  value.value='87';value.dispatchEvent(new Event('change'));
+  await previewFrames.ready();
+  const after=canvas.toDataURL(),p=selectedMedia();
+  check(p.source.mask===source.mask&&p.source.gain===source.gain,'原片蒙版或增益改变');
+  check(before!==after&&$('scPlot').querySelectorAll('[data-p]').length===3,'曲线或预览缺失');
+  const amount=()=>SceneFX.at(selectedMedia().source.mix.effects[1],'amount',f-p.start);
+  check(amount()===87,'峰值未保存');
+  $('undo').click();check(amount()===95,'调节撤销失败');
+  $('redo').click();check(amount()===87,'调节重做失败');
+  const {blob}=ProjectFile.save(doc,pool,f),loaded=await ProjectFile.load(blob);
+  newDoc(loaded.doc,loaded.pool,loaded.frame);
+  await previewFrames.ready();
+  check(canvas.toDataURL()===after,'本机重开预览像素不同');
+  window.testProject=blob;
+  window.testResult={pass:!errors.length,errors,frame:f,keys:p.source.mix.effects[1].keys.amount,
+   samples:source.mask.track.samples.length,bytes:blob.size,elapsed:(Date.now()-started)/1000}
+ }
  window.testStart=async raw=>{
   const started=Date.now();
   let report,dragged,previewSeconds,refine,reads=0;
@@ -150,6 +180,7 @@
   const operations=[];
   try{
    const cfg=JSON.parse(raw);
+   if(cfg.curves)return await curvesProject(started);
    if(cfg.project)return await recoverProject(cfg,started,operations);
    const asset=new File(parts.splice(0),cfg.still?'Subject.jpg':'Subject.mp4',{type:cfg.still?'image/jpeg':'video/mp4'});
    await importMedia([asset]);

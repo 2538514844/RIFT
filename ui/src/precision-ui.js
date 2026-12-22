@@ -456,8 +456,8 @@ const PrecisionUI=(()=>{
    trackUI.selection=result.item.lane==='v'?null:result.item;
    f=clamp(f,j.ref.start,j.ref.start+j.ref.d-1);panel='controls';mode='edit';raw=false
   },j.ref.lane)){
-   LaneUI.reveal(result.item.lane);canvasUI.show(true);
-   tell(j.old?'已更新主体层和精修设置':'已创建独立主体层，可加描边、发光或用于文字遮挡')
+   LaneUI.reveal(result.item.lane);canvasUI.show(true);$('inspector').scrollTop=0;
+   tell(j.old?'已更新主体层和精修设置':'已创建主体层，在「主体曲线」点发光、描边或闪色')
   }
  }
  return {button,open,close,reset}

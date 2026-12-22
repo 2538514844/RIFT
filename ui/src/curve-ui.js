@@ -38,19 +38,22 @@ const CurveUI=(()=>{
   for(const k of ['smooth','linear'])on($(k),mode===k);
   set('curveCount',indices.length>1?indices.length+' 点':segment<0?'至少两点':'第 '+(segment+1)+' 段')
  }
- function handles(points,x,y){
-  const {indices,pivot,segment}=active(),[,lo,hi]=PARAMS[prop];
+ function handles(points,x,y,{indices,pivot,segment},ease,lo,hi,visible,spacing){
   let svg='';
   for(const i of new Set([segment,pivot-1])){
    const a=points[i],b=points[i+1];
-   if(!a||!b)continue;
-   const mode=a[2]?.mode||sel().ease;
+   if(!a||!b||!visible(a[0])||!visible(b[0]))continue;
+   const mode=a[2]?.mode||ease;
    if(mode==='hold')continue;
-   const c=Curves.controls(a,b,sel().ease,lo,hi);
+   const c=Curves.controls(a,b,ease,lo,hi);
    for(const [side,j,p,q] of [['out',i,a,c[1]],['in',i+1,b,c[2]]]){
     if(i!==segment&&j!==pivot)continue;
-    svg+='<path d="M'+x(p[0])+' '+y(p[1])+' L'+x(q[0])+' '+y(q[1])+'" stroke="#baa3f6" stroke-width="1.25"/>'+
-     '<circle data-h="'+side+'" data-index="'+j+'" r="4" cx="'+x(q[0])+'" cy="'+y(q[1])+'" fill="#baa3f6" stroke="#181a1f"><title>'+(side==='in'?'左':'右')+'手柄 · 拖动自定义</title></circle>'
+    const px=x(p[0]),py=y(p[1]),hx=x(q[0]),hy=y(q[1]);
+    // Ease-in/out can place a control exactly on its key. Separate the hit
+    // target on short accents, keeping the underlying cubic unchanged.
+    const shift=Math.hypot(hx-px,hy-py)<spacing?px+(side==='out'?spacing:-spacing)-hx:0;
+    svg+='<path d="M'+px+' '+py+' L'+(hx+shift)+' '+hy+'" stroke="#baa3f6" stroke-width="1.25"'+(shift?' stroke-dasharray="2 2"':'')+'/>'+
+     '<circle data-h="'+side+'" data-index="'+j+'" data-shift="'+shift+'" r="4" cx="'+(hx+shift)+'" cy="'+hy+'" fill="#baa3f6" stroke="#181a1f"><title>'+(side==='in'?'左':'右')+'手柄 · 拖动自定义</title></circle>'
    }
   }
   return {svg,selected:new Set(indices)}

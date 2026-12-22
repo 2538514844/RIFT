@@ -290,6 +290,12 @@ console.log(result.count, result.selection.frames);
 - 每层最多 24 个特效。SceneFX.create(kind) 生成普通数据 {kind, enabled, params, keys}。SceneFX.specs 是参数名称、范围、默认值、步长和单位的唯一来源。grade 调整亮度、对比度、饱和度、色相、染色及混合量，fill 纯色覆盖，bars 四边框，outline 描边，inner、outer 内外发光。
 - SceneFX.put(effect,key,local,value,operation,mode) 返回副本。operation 为 key 时切换帧，其他操作在已有动画时写点，否则改默认值。颜色按 RGB 三通道插值。SceneFX.values(effect,local) 使用片内时间加可选 offset 读参数。切割和裁剪移动偏移，已应用的特效无需原定义。
 
+### 主体曲线预设 rift-subject-look/1
+
+这是编辑器本机预设，沿用既有图层效果，不修改外部工具的写入权限。每项含 `schema`、1 至 28 字符的 `name` 和 `effects`。最多 24 个已启用的 outer、inner、outline、fill，全部经过 SceneFX.validEffect。素材、图层引用和蒙版不进入预设。
+
+`SubjectCurves.pulse(kind,at,d,e)` 以 30 fps 片内整数帧 at 为峰值。省略 e 时新建，传入已有特效时保留其他点，冲突时拒绝。发光控制 amount，描边控制 width，闪色控制 fill.amount。`capture(list,at,d,name)` 将对齐帧加到每个效果副本的 offset，`apply(list,item,at,d)` 减去新对齐帧，返回追加效果后的列表。播放速度和手柄不变。宿主再用 EditModel.compose 校验、提交。已应用的工程使用原有 mix.effects 格式。
+
 ## 混剪 5 · 镜头与运动
 
 SceneFX.specs 新增 camera、shake、impact、motion、direction、radial、zoomBlur、echo、rgb、fisheye、warp。所有数值含种子、时长、采样、镜像开关均可打点。单位为工程像素、角度、帧、百分数或 Hz，详见参数描述。调整层的镜头作用于其下方已合成画面。

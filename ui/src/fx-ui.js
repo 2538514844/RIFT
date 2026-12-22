@@ -56,9 +56,9 @@ const FXUI=(()=>{
     mix.effects.map((e,i)=>row(e,i)+(activeIndex===i?fields(e):'')).join('')+
     (mix.effects.some(e=>e.kind==='motion')?'<p class="fx-help">先放镜头运动或震动，再放轨迹运动模糊。整组运动请在调整层添加。</p>':'')+'</details>'
  }
- function sync(){
+ function sync(initial=false){
   const root=$('fxBlock'),handle=root?.handle;
-  if(!handle||!root.open)return;
+  if(!handle||!initial&&!root.open)return;
   const {p,e}=handle;if(!e)return;
   const local=f-p.start,t=local+(e.offset||0),times=new Set();
   let mode;
@@ -88,7 +88,7 @@ const FXUI=(()=>{
   root.handle={p,e};root.ontoggle=()=>{if(root.isConnected){expanded=root.open;sync()}};
   click('layerOrder',layerOrder);click('addAdjustment',adjustment);
   if(doc.lock[p.lane]||proposal||toolPanel.pending){
-   root.querySelectorAll('input,button,select').forEach(el=>el.disabled=true);sync();return
+   root.querySelectorAll('input,button,select').forEach(el=>el.disabled=true);sync(true);return
   }
   const apply=(patch,preview=false)=>{
    if(blocked(p.lane)||toolPanel.pending||EditModel.item(doc,p)?.source!==p.source)return;
@@ -162,7 +162,7 @@ const FXUI=(()=>{
    }
    replace(next)
   };
-  sync()
+  sync(true)
  }
  return {block,bind,sync,adjustment,layerOrder}
 })();

@@ -31,12 +31,13 @@ function newDoc(newProject,assets,frame){
  stop();draft=true;thumbnails.clear();pool=pool.slice(0,8).concat(assets);doc=newProject;
  trackUI.selection=null;
  edits.clear();f=clamp(frame,0,span(doc)-1);proposal=null;mode='edit';zoom=1;$('zoom').value=0;$('arrange').scrollTop=0;
- prop='scale';tab='media';panel='controls';raw=false;$('filter').value='';closeDlg();render();dock('main')
+ prop='scale';tab='media';panel='controls';raw=false;$('filter').value='';closeDlg();render();$('inspector').scrollTop=0;dock('main')
 }
 function entry(id,n,text){return '<button class="entry" id="'+id+'">'+ico(n)+text+'</button>'}
 function help(){
  dialog('键盘与操作','<p>把恒定 30 或 60 fps 视频拖进窗口，或点左侧「导入」。点视频，选「用它开始剪辑」。按 Ctrl+S 保存含素材的工程，点左上角工程名重新打开。</p>'+
- '<p>选中视频，在「蒙版 → 框选并跟踪」框住主体，松手自动分析前后画面。用「收起」继续剪辑。检查轮廓后点「创建主体层」，即可添加描边、发光或遮挡文字。精细跟踪请用 RIFT-Local.exe。</p>'+
+ '<p>选中视频，在「蒙版 → 框选并跟踪」框住主体，松手自动分析前后画面。用「收起」继续剪辑。检查轮廓后点「创建主体层」。精细跟踪请用 RIFT-Local.exe。</p>'+
+ '<p>选主体层，在重拍处点「发光」「描边」或「闪色」。拖动曲线上的点调时间和数值，拖紫色手柄调缓动。用「＋卡点」再加一拍。「预设」能保存这组效果，下次按播放头位置套用。</p>'+
  '<p>在预览区输入工程帧号可直接跳转。拖动画面两端修剪，选中叠画、标题或运镜后同样可以拖动两端。按 S 分割选中的音视频。</p>'+
  '<p>点「＋轨道」叠放画面、音乐或文字，点轨道名可管理。Ctrl+D 复制到新轨道。时间轴用 +、− 或 Ctrl+滚轮缩放，按反斜杠查看全片，上下拖动分隔线调高度。</p>'+
  '<p>点预览上方「变换」拖动位置、四角和旋转柄。右侧可添加蒙版，拖时间轴的黄色圆点到运镜即可连接。选 1:1 检查细节。需保留完整 RGB 时选无损 MOV。</p>'+

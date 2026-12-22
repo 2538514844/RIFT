@@ -118,6 +118,8 @@ test('原片交互 · 反向拖框、补框、单击、边界、撤回补框与�
  await evaluate(()=>emitResult(4));
  assert.deepEqual(await evaluate(()=>doc),original);
  await click('#precisionGo');
+ assert.ok(await el('#subjectCurves').isVisible());
+ assert.equal(await evaluate(()=>$('inspector').scrollTop),0);
  const result=await evaluate(()=>doc.parts.at(-1).mask.track);
  assert.equal(result.v,3);
  assert.deepEqual(result.samples.filter(s=>s[1]==='anchor').map(s=>s[0]),[31,33,36]);

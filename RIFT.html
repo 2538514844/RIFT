@@ -1007,6 +1007,46 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
  #dialog:has(#rfPane:not([hidden])) .precision-actions { position:sticky; bottom:-16px; padding:6px 0; background:#1b1d23 }
  #dialog:has(#rfPane:not([hidden])) .precision-actions span { display:none }
 }
+/* Subject accents share the motion graph's coordinate and colour conventions. */
+.subject-jump { display:flex; gap:5px; padding:10px 15px; border-bottom:1px solid var(--line) }
+.subject-jump select { min-width:0; flex:1 }
+#openSubjectCurves { flex:auto; background:#1b3934; border:1px solid #2c5a50; color:var(--a); font-size:12px }
+#openSubjectCurves .ic:last-child { margin-left:auto }
+.subject-curves { font-size:12px; padding-block:10px }
+.subject-curves h3,.subject-curves .row { gap:6px }
+.subject-curves h3 .ic { color:var(--a) }
+.subject-curves button,.subject-curves select,.subject-curves input { height:26px; padding:0 6px; min-width:24px; gap:4px }
+.subject-curves select { flex:1; width:0 }
+.subject-curves button .ic { width:14px; height:14px }
+#scLibrary { font-size:11px; color:#c2c9d6 }
+#scPlay { font-size:11px; color:var(--a) }
+.sc-tabs { margin:7px 0 }
+.sc-tabs button { flex:1; background:var(--surface); height:29px; font-size:12px }
+.sc-tabs button[aria-pressed=true],#scBeat:enabled { color:var(--a); background:#1b3934 }
+.sc-tabs button[aria-pressed=true] { box-shadow:inset 0 0 0 1px #326757 }
+.sc-tabs button:hover:enabled,#scBeat:hover:enabled,#openSubjectCurves:hover { background:#275149; color:var(--a) }
+.sc-axis button { padding:0 4px }
+#scColor { width:27px; padding:2px; background:transparent; cursor:pointer }
+#scColor::-webkit-color-swatch-wrapper { padding:0 }
+#scColor::-webkit-color-swatch { border-radius:5px; border:1px solid #ffffff36 }
+.sc-values { margin:7px 0; color:var(--mid); font-size:11px }
+#scValue { width:53px; text-align:right; font:12px var(--mono); color:var(--a); padding-right:7px }
+#scAt { min-width:64px; font-variant-numeric:tabular-nums }
+#scBeat { font-size:11px; margin-left:auto }
+#scPlot { cursor:crosshair; height:clamp(110px,15vh,190px) }
+.sc-scale { justify-content:space-between; color:var(--dim); font:10px var(--mono) }
+#scZoom { height:22px; font:11px "Microsoft YaHei",sans-serif }
+#scZoom:disabled { opacity:1; color:var(--dim) }
+.sc-tools { margin-top:3px }
+.sc-tools button { background:var(--surface); width:31px }
+.sc-tools button:hover:enabled { background:#343844 }
+#scKey.on .ic { fill:var(--a); color:var(--a) }
+.sc-note { margin:7px 0 0; color:var(--mid); font-size:11px; line-height:1.55 }
+@media(max-height:800px) {
+ .subject-curves { padding-block:6px }
+ #scPlot { height:97px }
+ .sc-tabs,.sc-values { margin:5px 0 }
+}
 </style>
 </head>
 <body>
@@ -3033,6 +3073,79 @@ const SceneFX=(()=>{
  return {taps,specs,blends,mattes,order,field,read,validEffect,validMix,validSource,validStack,good,create,shift,at,values,put,reorder,moveTo}
 })();
 if(typeof module!=='undefined')module.exports=SceneFX;
+
+</script>
+<script>
+// Short accents use the same effects and local frame clock as the full inspector.
+const SubjectCurves=(()=>{
+ const fx=typeof module==='undefined'?SceneFX:require('./scene-fx.js');
+ const curves=typeof module==='undefined'?Curves:require('./curves.js');
+ const looks={
+  outer:{name:'发光',axis:'amount',peak:95,rise:4,fall:10},
+  outline:{name:'描边',axis:'width',peak:8,rise:3,fall:8},
+  fill:{name:'闪色',axis:'amount',peak:65,rise:2,fall:5},
+  inner:{name:'内发光',axis:'amount',peak:85,rise:4,fall:10}
+ };
+ const supports=e=>!!e&&Object.hasOwn(looks,e.kind);
+ const inside=(t,d)=>Number.isInteger(t)&&Number.isInteger(d)&&t>=0&&t<d;
+ const schema='rift-subject-look/1';
+ function pulse(kind,at,d,e){
+  if(!Object.hasOwn(looks,kind)||!inside(at,d))throw Error('请把播放头移入主体片段');
+  const {axis,peak,rise,fall}=looks[kind];
+  const next=e?structuredClone(e):fx.create(kind);
+  if(!e&&kind==='fill')next.params.color='#ffffff';
+  const offset=next.offset||0,points=next.keys[axis]||[],t=at+offset;
+  if(points.some(p=>p[0]===t))throw Error('这里已有关键帧，拖动它或换一帧卡点');
+  // Neighbouring accents keep their points, interpolation and handles.
+  const left=Math.max(offset,t-rise,(points.findLast(p=>p[0]<t)?.[0]??-Infinity)+1);
+  const right=Math.min(offset+d-1,t+fall,(points.find(p=>p[0]>t)?.[0]??Infinity)-1);
+  if(left<t)points.push([left,0,{mode:'smooth'}]);
+  points.push([t,peak,{mode:'smooth'}]);
+  if(right>t)points.push([right,0,{mode:'smooth'}]);
+  next.keys[axis]=points.sort((a,b)=>a[0]-b[0]);
+  if(!fx.validEffect(next))throw Error('卡点超出特效范围，请检查关键帧数量');
+  return next
+ }
+ function move(e,k,i,dt,dv,d){
+  const {min,max}=fx.specs[e.kind].params[k],offset=e.offset||0;
+  const points=e.keys[k],t=points[i][0]-offset;
+  if(!inside(t,d))throw Error('关键帧已在片段外');
+  // Trimming can leave neighbours on either side outside the visible clip.
+  const local=points.map(([time,...rest])=>[time-offset,...rest]);
+  const moved=curves.move(local,[i],Math.max(-t,Math.min(d-1-t,dt)),dv,d,min,max);
+  const result=points.slice();
+  result[i]=[moved[i][0]+offset,...moved[i].slice(1)];
+  return {...e,keys:{...e.keys,[k]:result}}
+ }
+ // Presets carry only enabled effect data. Frame zero is the saved playhead.
+ function valid(item){
+  return item?.schema===schema&&Object.keys(item).length===3&&
+   typeof item.name==='string'&&item.name.trim().length>0&&item.name.length<=28&&
+   Array.isArray(item.effects)&&item.effects.length>0&&item.effects.length<=24&&
+   item.effects.every(e=>supports(e)&&e.enabled&&fx.validEffect(e))
+ }
+ function align(e,delta){
+  const next=structuredClone(e),offset=(next.offset||0)+delta;
+  if(offset)next.offset=offset;else delete next.offset;
+  return next
+ }
+ function capture(list,at,d,name){
+  if(!inside(at,d))throw Error('请把播放头移到要对齐的那一帧');
+  const effects=list.filter(e=>supports(e)&&e.enabled).map(e=>align(e,at));
+  const item={schema,name,effects};
+  if(!valid(item))throw Error('请先启用主体效果，并检查名称和时间范围');
+  return item
+ }
+ function apply(list,item,at,d){
+  if(!valid(item)||!inside(at,d))throw Error('请检查预设或把播放头移入主体片段');
+  if(list.length+item.effects.length>24)throw Error('每层最多 24 个特效，请先移除不用的特效');
+  const added=item.effects.map(e=>align(e,-at));
+  if(!added.every(fx.validEffect))throw Error('预设超出时间范围');
+  return list.concat(added)
+ }
+ return {looks,supports,pulse,move,schema,valid,capture,apply}
+})();
+if(typeof module!=='undefined')module.exports=SubjectCurves;
 
 </script>
 <script>
@@ -8393,6 +8506,7 @@ function createTrackUI(){
   go(frame);
   if(Tracks.isTitle(p.lane)){tab='text';library()}
   if(Tracks.isTitle(p.lane)||p.lane==='fx'||Tracks.isMedia(p.lane)){panel='controls';inspect();buttons()}
+  if(Tracks.isOverlay(p.lane)&&p.source.mask)$('inspector').scrollTop=0;
   if(Tracks.isTitle(p.lane)||Tracks.isOverlay(p.lane))canvasUI.show(true)
   select(p);
  }
@@ -12223,8 +12337,8 @@ const PrecisionUI=(()=>{
    trackUI.selection=result.item.lane==='v'?null:result.item;
    f=clamp(f,j.ref.start,j.ref.start+j.ref.d-1);panel='controls';mode='edit';raw=false
   },j.ref.lane)){
-   LaneUI.reveal(result.item.lane);canvasUI.show(true);
-   tell(j.old?'已更新主体层和精修设置':'已创建独立主体层，可加描边、发光或用于文字遮挡')
+   LaneUI.reveal(result.item.lane);canvasUI.show(true);$('inspector').scrollTop=0;
+   tell(j.old?'已更新主体层和精修设置':'已创建主体层，在「主体曲线」点发光、描边或闪色')
   }
  }
  return {button,open,close,reset}
@@ -12338,11 +12452,11 @@ const MaskUI=(()=>{
    '<button id="maskImage" title="导入灰度图">'+ico('ImagePlus')+'灰度图</button></div>'+
    '<input type="file" id="imageMaskFile" hidden accept="image/png,image/webp,image/jpeg">'+
    (images?'<select id="maskSource" aria-label="已有灰度蒙版"><option value="">选用已有灰度图…</option>'+images+'</select>':'');
-  const extra=PrecisionUI.button(p)+'<div class="row mask-shapes pen-row"><button id="maskPick" title="本机 RITM 分割，左键指定人物，右键排除其他物体">指定主体 · 点击识别</button></div>'+
+  const extra='<div class="row mask-shapes pen-row"><button id="maskPick" title="本机 RITM 分割，左键指定人物，右键排除其他物体">指定主体 · 点击识别</button></div>'+
    '<div class="row mask-shapes pen-row"><button id="maskPen">钢笔多边形</button><button id="maskBrush">画笔</button><button id="maskReuse">复用</button></div>'+
    '<div class="row mask-shapes pen-row"><button id="maskAuto" title="本机识别画面主体，视频可结合相邻帧识别运动目标，素材不离开电脑">一键选主体</button>'+
    '<button id="maskBox" title="拖一次范围，在范围内用本机图割找轮廓">框选主体</button><button id="maskSmart" title="在前景或背景上点击或直接拖划">点选 / 划选</button></div>';
-  if(!mask)return head+shapes+extra+chips+'</div>';
+  if(!mask)return head+PrecisionUI.button(p)+shapes+extra+chips+'</div>';
   const options=Tracks.items(doc,false).filter(q=>q.lane==='fx').sort((a,b)=>a.start-b.start)
    .map(q=>'<option value="'+q.id+'">运镜 · '+q.start+' 帧 · '+esc(q.source.fx||'自定义')+'</option>').join('');
   function number(k,label,unit=''){
@@ -12359,7 +12473,7 @@ const MaskUI=(()=>{
   const keys='<div class="row shape-keys"><button class="subbtn" id="shapeKey">'+ico('Diamond')+(keyed?'删除形状帧':'记录形状')+'</button>'+
    '<select id="shapeJump" aria-label="形状关键帧"><option value="">'+(mask.frames?.length||0)+' 个形状帧</option>'+
    (mask.frames||[]).map(k=>k.t-(mask.phase||0)).filter(t=>t>=0&&t<p.d).map(t=>'<option value="'+t+'">片内 '+t+' 帧</option>').join('')+'</select></div>';
-  return head+(edit.flash?'':shapes+extra+keys+
+  return head+(edit.flash?'':PrecisionUI.button(p)+shapes+extra+keys+
     '<div class="row split-actions isolate"><button id="extractSubject" class="subbtn" title="恢复原画面，将选区复制到独立透明画面轨">提取主体</button>'+
     '<button id="separateSubject" class="subbtn" title="原层改用反选蒙版">主体与背景分层</button></div>')+
    '<label class="row follow-mask">'+ico('Link2')+'跟随<select id="maskFollow"><option value="clip">所在画面</option><option value="screen">固定在画布</option>'+options+'</select></label>'+
@@ -12436,7 +12550,7 @@ const MaskUI=(()=>{
     const result=EditModel.isolate(doc,p,LaneUI.layout(),pair);
     if(result.error)return tell(result.error);
     if(mutate(()=>{reset();doc=result.doc;trackUI.selection=result.item},p.lane)){
-     LaneUI.reveal(result.item.lane);canvasUI.show(true);tell(pair?'主体与反选背景已分层':'已创建透明主体层')
+     LaneUI.reveal(result.item.lane);canvasUI.show(true);$('inspector').scrollTop=0; tell(pair?'主体与反选背景已分层':'已创建透明主体层')
     }
    })
   }
@@ -12922,19 +13036,22 @@ const CurveUI=(()=>{
   for(const k of ['smooth','linear'])on($(k),mode===k);
   set('curveCount',indices.length>1?indices.length+' 点':segment<0?'至少两点':'第 '+(segment+1)+' 段')
  }
- function handles(points,x,y){
-  const {indices,pivot,segment}=active(),[,lo,hi]=PARAMS[prop];
+ function handles(points,x,y,{indices,pivot,segment},ease,lo,hi,visible,spacing){
   let svg='';
   for(const i of new Set([segment,pivot-1])){
    const a=points[i],b=points[i+1];
-   if(!a||!b)continue;
-   const mode=a[2]?.mode||sel().ease;
+   if(!a||!b||!visible(a[0])||!visible(b[0]))continue;
+   const mode=a[2]?.mode||ease;
    if(mode==='hold')continue;
-   const c=Curves.controls(a,b,sel().ease,lo,hi);
+   const c=Curves.controls(a,b,ease,lo,hi);
    for(const [side,j,p,q] of [['out',i,a,c[1]],['in',i+1,b,c[2]]]){
     if(i!==segment&&j!==pivot)continue;
-    svg+='<path d="M'+x(p[0])+' '+y(p[1])+' L'+x(q[0])+' '+y(q[1])+'" stroke="#baa3f6" stroke-width="1.25"/>'+
-     '<circle data-h="'+side+'" data-index="'+j+'" r="4" cx="'+x(q[0])+'" cy="'+y(q[1])+'" fill="#baa3f6" stroke="#181a1f"><title>'+(side==='in'?'左':'右')+'手柄 · 拖动自定义</title></circle>'
+    const px=x(p[0]),py=y(p[1]),hx=x(q[0]),hy=y(q[1]);
+    // Ease-in/out can place a control exactly on its key. Separate the hit
+    // target on short accents, keeping the underlying cubic unchanged.
+    const shift=Math.hypot(hx-px,hy-py)<spacing?px+(side==='out'?spacing:-spacing)-hx:0;
+    svg+='<path d="M'+px+' '+py+' L'+(hx+shift)+' '+hy+'" stroke="#baa3f6" stroke-width="1.25"'+(shift?' stroke-dasharray="2 2"':'')+'/>'+
+     '<circle data-h="'+side+'" data-index="'+j+'" data-shift="'+shift+'" r="4" cx="'+(hx+shift)+'" cy="'+hy+'" fill="#baa3f6" stroke="#181a1f"><title>'+(side==='in'?'左':'右')+'手柄 · 拖动自定义</title></circle>'
    }
   }
   return {svg,selected:new Set(indices)}
@@ -13449,9 +13566,9 @@ const FXUI=(()=>{
     mix.effects.map((e,i)=>row(e,i)+(activeIndex===i?fields(e):'')).join('')+
     (mix.effects.some(e=>e.kind==='motion')?'<p class="fx-help">先放镜头运动或震动，再放轨迹运动模糊。整组运动请在调整层添加。</p>':'')+'</details>'
  }
- function sync(){
+ function sync(initial=false){
   const root=$('fxBlock'),handle=root?.handle;
-  if(!handle||!root.open)return;
+  if(!handle||!initial&&!root.open)return;
   const {p,e}=handle;if(!e)return;
   const local=f-p.start,t=local+(e.offset||0),times=new Set();
   let mode;
@@ -13481,7 +13598,7 @@ const FXUI=(()=>{
   root.handle={p,e};root.ontoggle=()=>{if(root.isConnected){expanded=root.open;sync()}};
   click('layerOrder',layerOrder);click('addAdjustment',adjustment);
   if(doc.lock[p.lane]||proposal||toolPanel.pending){
-   root.querySelectorAll('input,button,select').forEach(el=>el.disabled=true);sync();return
+   root.querySelectorAll('input,button,select').forEach(el=>el.disabled=true);sync(true);return
   }
   const apply=(patch,preview=false)=>{
    if(blocked(p.lane)||toolPanel.pending||EditModel.item(doc,p)?.source!==p.source)return;
@@ -13555,9 +13672,314 @@ const FXUI=(()=>{
    }
    replace(next)
   };
-  sync()
+  sync(true)
  }
  return {block,bind,sync,adjustment,layerOrder}
+})();
+
+</script>
+<script>
+// The inspector holds only a selection and a temporary gesture. Saved projects
+// continue to use ordinary SceneFX entries, including the original trim offset.
+const SubjectCurveUI=(()=>{
+ const SC=SubjectCurves,FX=SceneFX;
+ let choice=null,drag=null,items=null;
+ const tag=p=>p.lane+':'+p.id;
+ function playState(){
+  const b=$('scPlay');
+  if(b)b.innerHTML=playing?ico('Pause')+'暂停':ico('Play')+'试播'
+ }
+ const options=(values,current)=>Object.entries(values).map(([v,s])=>'<option value="'+v+'" '+(current===v?'selected':'')+'>'+s+'</option>').join('');
+ const iconButton=(id,icon,label)=>'<button id="'+id+'" title="'+label+'" aria-label="'+label+'">'+ico(icon)+'</button>';
+ function block(p){
+  if(p.source.mask&&!p.source.mask.invert)return '<div id="subjectCurves" class="block subject-curves"></div>';
+  if(p.lane==='v'&&doc.parts?.some(q=>q.mask&&!q.mask.invert&&Tracks.isOverlay(q.lane)))
+   return '<div class="subject-jump" id="subjectJump" hidden></div>';
+  return ''
+ }
+ function jump(){
+  const root=$('subjectJump');if(!root)return;
+  const layers=SceneFX.order(doc).filter(id=>Tracks.isOverlay(id)&&!doc.hide[id])
+   .map(id=>Tracks.active(doc,id,f)).filter(p=>p?.source.mask&&!p.source.mask.invert).reverse();
+  const ids=layers.map(tag).join(',');
+  if(root.dataset.ids===ids)return;
+  root.dataset.ids=ids;root.hidden=!layers.length;
+  if(!layers.length){root.replaceChildren();return}
+  root.innerHTML=(layers.length>1?'<select id="subjectTarget" aria-label="已有主体层">'+layers.map((p,i)=>
+   '<option value="'+i+'">'+esc(LaneUI.label(p.lane))+' · '+esc(pool[p.source.asset].name)+'</option>').join('')+'</select>':'')+
+   '<button id="openSubjectCurves">'+ico('Spline')+'编辑主体曲线'+ico('ArrowRight')+'</button>';
+  click('openSubjectCurves',()=>{
+   const p=layers[+$('subjectTarget')?.value||0];
+   if(!p||blocked()||toolPanel.pending||EditModel.item(doc,p)?.source!==p.source)return;
+   stop();MaskUI.reset();trackUI.select(p);mode='edit';raw=false;inspect();buttons();paint();
+   $('inspector').scrollTop=0;LaneUI.reveal(p.lane);canvasUI.show(true)
+  })
+ }
+ function bind(p){
+  jump();
+  const root=$('subjectCurves');if(!root)return;
+  const mix=FX.read(p),list=mix.effects;
+  const s=root.entry={root,p,mix,list,project:doc,all:choice?.id===tag(p)&&choice.all};
+  const match=choice?.id===tag(p)&&choice.i>=0&&list[choice.i]?.kind===choice.kind;
+  select(s,match?choice.i:list.findIndex(SC.supports),match?choice.key:null)
+ }
+ function select(s,i,key){
+  const {p,root,list}=s,e=list[i],kind=e?.kind;
+  const k=key||SC.looks[kind]?.axis;
+  choice={id:tag(p),i,key:k,kind,all:s.all};
+  Object.assign(s,{i,e,k,view:null});
+  const readOnly=doc.lock[p.lane]||doc.hide[p.lane]||proposal||toolPanel.pending;
+  const tabs=['outer','outline','fill'].map(id=>{
+   const added=list.some(q=>q.kind===id);
+   return '<button data-accent="'+id+'" aria-pressed="'+(kind===id)+'" '+(readOnly&&!added?'disabled':'')+'>'+
+    (added?'':ico('Plus'))+SC.looks[id].name+'</button>'
+  }).join('');
+  const axes={};
+  list.forEach((effect,index)=>{
+   if(!SC.supports(effect))return;
+   const name=SC.looks[effect.kind].name+(list.filter(q=>q.kind===effect.kind).length>1?' '+(index+1):'');
+   for(const [attr,param] of Object.entries(FX.specs[effect.kind].params))
+    if(!param.color)axes[index+'-'+attr]=name+' · '+param.label
+  });
+  root.innerHTML='<div class="row bt"><h3>'+ico('Spline')+'主体曲线</h3><div class="row">'+
+   (e?'<button id="scPlay" title="试听当前帧前后，每侧最多 18 帧，播完返回"></button>':'')+
+   '<button id="scLibrary" title="保存或套用一组主体效果">'+ico('Layers3')+'预设</button></div></div>'+
+   '<div class="row sc-tabs">'+tabs+'</div>'+
+   (e?'<div class="row sc-axis"><select id="scAxis" aria-label="主体曲线参数">'+options(axes,i+'-'+k)+'</select>'+
+    '<input type="color" id="scColor" aria-label="效果颜色" title="效果颜色">'+
+    iconButton('scEnable',e.enabled?'Eye':'EyeOff',e.enabled?'停用此效果':'启用此效果')+
+    iconButton('scDelete','Trash2','移除此效果')+'</div>'+
+    '<div class="row sc-values"><span id="scAt"></span><input id="scValue" type="number" step="0.1" aria-label="当前帧数值"><span id="scUnit"></span>'+
+    '<button id="scBeat" title="在播放头再加一次'+SC.looks[kind].name+'">'+ico('Plus')+'卡点</button></div>'+
+    '<div class="graph"><svg id="scPlot" aria-label="主体效果曲线" xmlns="http://www.w3.org/2000/svg"></svg></div>'+
+    '<div class="row sc-scale"><span id="scStart"></span><button id="scZoom" '+(p.d<=37?'disabled':'')+'></button><span id="scEnd"></span></div>'+
+    '<div class="row sc-tools"><select id="scMode" aria-label="当前曲线段插值">'+options(Curves.modes)+'</select>'+
+    iconButton('scPrev','ChevronLeft','上一个关键帧')+iconButton('scKey','Diamond','添加或删除关键帧 · K')+iconButton('scNext','ChevronRight','下一个关键帧')+'</div>':'')+
+   '<div class="sc-note">'+(readOnly?'请先显示并解锁主体层，结束其他预览':!e?'把播放头移到重拍，点上方效果生成曲线':!e.enabled?'效果已停用，点眼睛可重新启用':'横拖调时间，上下调数值，紫色手柄调缓动')+'</div>';
+  $('scLibrary').disabled=!!readOnly;
+  click('scLibrary',()=>library(s));
+  for(const b of root.querySelectorAll('[data-accent]'))b.onclick=()=>{
+   const name=b.dataset.accent,n=kind===name?i:list.findIndex(q=>q.kind===name);
+   stop();
+   if(n>=0)return select(s,n);
+   if(!ready(s))return;
+   try{write(s,[...list,SC.pulse(name,f-p.start,p.d)],list.length)}
+   catch(error){tell(error.message)}
+  };
+  if(!e)return;
+  playState();
+  click('scPlay',()=>{
+   if(playing)return stop();
+   if(blocked()||toolPanel.pending)return;
+   raw=false;buttons();
+   play(false,{start:Math.max(p.start,f-18),end:Math.min(p.start+p.d,f+19)})
+  });
+  $('scAxis').onchange=ev=>{
+   const [index,axis]=ev.target.value.split('-');stop();select(s,+index,axis)
+  };
+  click('scZoom',()=>{choice.all=s.all=!s.all;s.view=null;sync()});
+  click('scPrev',()=>seek(s,-1));click('scNext',()=>seek(s,1));
+  if(!readOnly){
+   click('scEnable',()=>replace(s,{...e,enabled:!e.enabled}));
+   click('scDelete',()=>{const next=list.filter((_,index)=>index!==i);write(s,next,next.findIndex(SC.supports))});
+   click('scBeat',()=>{
+    try{replace(s,SC.pulse(kind,f-p.start,p.d,e),SC.looks[kind].axis)}catch(error){tell(error.message)}
+   });
+   click('scKey',()=>put(s,k,FX.at(e,k,f-p.start),'key'));
+   $('scMode').onchange=ev=>{
+    const a=structuredClone(e.keys[k]),j=s.segment;
+    if(j<0)return;
+    const {min,max}=FX.specs[kind].params[k];
+    if(ev.target.value==='bezier')Curves.assign(a[j],a[j+1],Curves.controls(a[j],a[j+1],'linear',min,max));
+    else Curves.set(a,j,ev.target.value);
+    replace(s,{...e,keys:{...e.keys,[k]:a}})
+   };
+   for(const [id,attr] of [['scColor','color'],['scValue',k]]){
+    const field=$(id),spec=FX.specs[kind].params[attr];
+    if(!spec.color){field.min=spec.min;field.max=spec.max}
+    field.onfocus=()=>stop();
+    field.onchange=()=>put(s,attr,spec.color?field.value:field.valueAsNumber);
+    field.onkeydown=ev=>{
+     if(ev.key==='Enter')field.blur();
+     if(ev.key==='Escape'){ev.stopPropagation();field.value=FX.at(e,attr,f-p.start);field.blur()}
+    }
+   }
+   bindPlot(s)
+  }
+  sync()
+ }
+ function ready(s){
+  const {p}=s;
+  return !blocked(p.lane)&&!toolPanel.pending&&!doc.hide[p.lane]&&s.root.isConnected&&s.project===doc&&
+   selectedMedia()?.source===p.source&&EditModel.item(doc,p)?.source===p.source
+ }
+ function write(s,list,i,key,frame=f){
+  if(!ready(s))return;
+  const {p,mix}=s;
+  const result=EditModel.compose(doc,p,{...mix,effects:list});
+  if(result.error)return tell(result.error);
+  mutate(()=>{
+   choice={id:tag(p),i,key,kind:list[i]?.kind,all:s.all};doc=result.doc;f=frame;raw=false
+  },p.lane)
+ }
+ function changed(s,next){return s.list.map((q,i)=>i===s.i?next:q)}
+ function replace(s,next,k=s.k,frame=f){
+  if(JSON.stringify(s.e)===JSON.stringify(next))return;
+  write(s,changed(s,next),s.i,k,frame)
+ }
+ function put(s,attr,value,op='value'){
+  const t=f-s.p.start;
+  if(t<0||t>=s.p.d)return tell('请把播放头移入主体片段');
+  try{replace(s,FX.put(s.e,attr,t,value,op))}
+  catch(err){tell(err.message);$(attr==='color'?'scColor':'scValue').value=FX.at(s.e,attr,t)}
+ }
+ function seek(s,dir){
+  const {p,e,k}=s,offset=e.offset||0,at=f-p.start;
+  const times=(e.keys[k]||[]).map(q=>q[0]-offset).filter(t=>t>=0&&t<p.d);
+  const t=dir>0?times.find(t=>t>at):times.findLast(t=>t<at);
+  if(t!==undefined){stop();go(p.start+t)}
+ }
+ function sync(){
+  jump();
+  const s=$('subjectCurves')?.entry;
+  if(!s?.e)return;
+  const {p,k}=s,e=drag?.s===s&&drag.next||s.e,spec=FX.specs[e.kind].params[k];
+  const t=f-p.start,inside=t>=0&&t<p.d,offset=e.offset||0,points=e.keys[k]||[];
+  const pivot=Math.max(0,points.findLastIndex(q=>q[0]<=t+offset));
+  const segment=s.segment=points.length<2?-1:Math.min(pivot,points.length-2);
+  const locked=!!(doc.lock[p.lane]||doc.hide[p.lane]||proposal||toolPanel.pending);
+  $('scPlay').disabled=!inside||!!doc.hide[p.lane];
+  const hit=points[pivot]?.[0]===t+offset;
+  set('scAt',inside?'第 '+t+' 帧':'片段外');set('scUnit',spec.unit);
+  if(document.activeElement!==$('scValue'))$('scValue').value=+FX.at(e,k,t).toFixed(2);
+  if(document.activeElement!==$('scColor'))$('scColor').value=FX.at(e,'color',t);
+  for(const id of ['scValue','scColor','scBeat','scKey'])$(id).disabled=locked||!inside;
+  $('scEnable').disabled=$('scDelete').disabled=locked;
+  $('scMode').disabled=locked||segment<0||!inside;
+  $('scMode').value=points[segment]?.[2]?.mode||'linear';
+  $('scBeat').disabled||=!!e.keys[SC.looks[e.kind].axis]?.some(q=>q[0]===t+offset);
+  $('scPrev').disabled=!points.some(q=>q[0]>=offset&&q[0]-offset<Math.min(p.d,t));
+  $('scNext').disabled=!points.some(q=>q[0]-offset>Math.max(-1,t)&&q[0]-offset<p.d);
+  on($('scKey'),hit);
+  const el=$('scPlot'),w=el.clientWidth,h=el.clientHeight;
+  if(w<30||h<30)return;
+  const span=s.all?p.d-1:Math.min(p.d-1,36),local=clamp(t,0,p.d-1);
+  if(!s.view||!drag&&(local<s.view.from||local>s.view.to)){
+   const from=clamp(local-Math.floor(span/2),0,p.d-1-span);
+   const max=k==='amount'?100:Math.min(spec.max,Math.max(k==='width'?16:48,e.params[k]*1.3,...points.map(q=>q[1]*1.3)));
+   s.view={from,to:from+span,max};
+   set('scStart',from+'f');set('scEnd',s.view.to+'f');
+   set('scZoom',p.d<=37?'整段':s.all?'放大局部':'查看整段');
+   s.plot=null
+  }
+  const {from,to,max}=s.view;
+  const x=n=>13+(n-from)/Math.max(1,to-from)*(w-26),y=v=>h-13-v/max*(h-26);
+  if(!s.plot||e!==s.plot.e||w!==s.plot.w||h!==s.plot.h||pivot!==s.plot.pivot){
+   const active={pivot,indices:[pivot],segment};
+   drawCurvePlot(el,points.map(([n,...rest])=>[n-offset,...rest]),x,y,{
+    ...spec,value:e.params[k],ease:'linear',active,cursor:'scCursor',visible:n=>n>=from&&n<=to,spacing:11
+   });
+   s.plot={e,w,h,pivot}
+  }
+  const cursor=$('scCursor');cursor.setAttribute('x1',x(t));cursor.setAttribute('x2',x(t));
+  cursor.style.display=inside?'':'none'
+ }
+ function bindPlot(s){
+  const el=$('scPlot'),{p,e,k}=s,offset=e.offset||0;
+  const {min,max}=FX.specs[e.kind].params[k];
+  el.onpointerdown=ev=>{
+   if(ev.button!==0||drag||!s.view||!ready(s))return;
+   ev.preventDefault();stop();
+   if(raw){raw=false;buttons();paint()}
+   const {p:point,h:side,index}=ev.target.dataset;
+   const box=el.getBoundingClientRect(),{from,to,max:top}=s.view;
+   const dx=(to-from)/(box.width-26),dy=top/(box.height-26);
+   if(point==null&&!side){
+    const t=clamp(Math.round(from+(ev.clientX-box.left-13)*dx),from,to);
+    go(p.start+t);
+    return
+   }
+   const i=+(point??index);
+   drag={el,s,i,side,id:ev.pointerId,x:ev.clientX,y:ev.clientY,dx,dy,box,frame:f,shift:+ev.target.dataset.shift||0};
+   el.setPointerCapture(ev.pointerId);
+   if(!side){f=p.start+e.keys[k][i][0]-offset;updateTime();paintDraft(doc)}
+  };
+  el.onpointermove=ev=>{
+   const g=drag;
+   if(g?.s!==s||g.id!==ev.pointerId)return;
+   const {i,side,x,y,dx,dy,box}=g;
+   if(!g.next&&Math.hypot(ev.clientX-x,ev.clientY-y)<2)return;
+   if(side){
+    const a=structuredClone(e.keys[k]);
+    Curves.handle(a,i,side,offset+s.view.from+(ev.clientX-box.left-13-g.shift)*dx,
+     (box.bottom-13-ev.clientY)*dy,'linear',min,max);
+    g.next={...e,keys:{...e.keys,[k]:a}}
+   }else{
+    g.next=SC.move(e,k,i,(ev.clientX-x)*dx,(y-ev.clientY)*dy,p.d);
+    f=p.start+g.next.keys[k][i][0]-offset
+   }
+   const result=EditModel.compose(doc,p,{...s.mix,effects:changed(s,g.next)});
+   if(result.error){cancel();return tell(result.error)}
+   updateTime();paintDraft(result.doc)
+  };
+  el.onpointerup=ev=>{if(drag?.s===s&&drag.id===ev.pointerId)finish(true)};
+  el.onpointercancel=el.onlostpointercapture=ev=>{if(drag?.s===s&&drag.id===ev.pointerId)cancel()}
+ }
+ function finish(commit){
+  if(!drag)return;
+  const {el,id,s,frame,next}=drag,target=f;
+  drag=null;
+  if(el.hasPointerCapture(id))el.releasePointerCapture(id);
+  if(doc!==s.project)return;
+  f=frame;
+  if(commit&&ready(s)){
+   if(next&&JSON.stringify(next)!==JSON.stringify(s.e))return replace(s,next,s.k,target);
+   go(target);return
+  }
+  updateTime();paint()
+ }
+ function cancel(){finish(false)}
+ function library(s){
+  if(!ready(s))return;
+  if(!items){
+   items=[];
+   try{
+    const data=JSON.parse(localStorage.getItem(SC.schema));
+    if(Array.isArray(data))items=data.slice(0,40).filter(SC.valid)
+   }catch{}
+  }
+  const save=next=>{
+   items=next;
+   try{localStorage.setItem(SC.schema,JSON.stringify(next));tell('主体预设已更新')}
+   catch{tell('无法写入本机存储，预设仅本次可用')}
+  };
+  const names=list=>list.filter(q=>SC.supports(q)&&q.enabled).map(q=>SC.looks[q.kind].name).join(' + ');
+  const name=names(s.list);
+  dialog('主体曲线预设','<p>保存本层已启用的发光、描边和闪色。套用时按当前播放头对齐，追加到已有特效之后，片段外的点不显示。</p>'+
+   '<div class="row lane-name"><input id="scName" aria-label="主体预设名" placeholder="'+(name||'先添加一个主体效果')+'" maxlength="28">'+
+   '<button class="subbtn" id="scSave" '+(!name?'disabled':'')+'>保存当前</button></div>'+
+   items.map((item,i)=>'<div class="row curve-item"><button data-look="'+i+'" title="套用到当前主体">'+esc(item.name)+'</button>'+
+    '<span class="dim">'+item.effects.length+' 个效果</span><button aria-label="删除预设" data-remove-look="'+i+'">'+ico('Trash2')+'</button></div>').join(''));
+  click('scSave',()=>{
+   try{
+    const item=SC.capture(s.list,f-s.p.start,s.p.d,$('scName').value.trim()||name.slice(0,28));
+    if(items.some(q=>q.name===item.name))return tell('同名预设已存在，请换个名字');
+    if(items.length>=40)return tell('已有 40 个预设，请先删除不用的预设');
+    save([item,...items]);closeDlg()
+   }catch(error){tell(error.message)}
+  });
+  for(const b of all('[data-look]'))b.onclick=()=>{
+   try{
+    const list=SC.apply(s.list,items[+b.dataset.look],f-s.p.start,s.p.d);
+    closeDlg();write(s,list,s.list.length)
+   }catch(error){tell(error.message)}
+  };
+  for(const b of all('[data-remove-look]'))b.onclick=()=>{
+   save(items.filter((_,i)=>i!==+b.dataset.removeLook));library(s)
+  }
+ }
+ window.addEventListener('blur',cancel);
+ return {block,bind,sync,playState,cancel,get dragging(){return !!drag}}
 })();
 
 </script>
@@ -13769,8 +14191,8 @@ function inspect(){
  const visual=media&&(media.lane==='v'||Tracks.isOverlay(media.lane));
  const mask=visual&&mode==='edit'&&(!part||Tracks.isOverlay(part.lane))&&MaskUI.editing(media);
  if(!mask)MaskUI.reset();
- const composition=()=>mask?MaskUI.block(media):MaskUI.block(media)+FXUI.block(media)+Placement.block(media);
- const bindComposition=()=>{MaskUI.bind(media);if(!mask){FXUI.bind(media);Placement.bind(media)}};
+ const composition=()=>mask?MaskUI.block(media):SubjectCurveUI.block(media)+MaskUI.block(media)+FXUI.block(media)+Placement.block(media);
+ const bindComposition=()=>{MaskUI.bind(media);if(!mask){SubjectCurveUI.bind(media);FXUI.bind(media);Placement.bind(media)}};
  if(media&&Tracks.isMedia(media.lane)){
   const a=pool[media.source.asset];
   const badge=Tracks.isAudio(media.lane)?ico('Music2'):'<img class="mini-img" src="'+esc(a.src)+'">';
@@ -13839,19 +14261,28 @@ function syncParams(){
  on($('kg'),(view.keys[prop]||[]).some(p=>p[0]===local));cursorLine();CurveUI.sync()
 }
 function cursorLine(){if($('gc')){let {c,local}=current(),x=13+local/(c.d-1)*($('graph').clientWidth-26);$('gc').setAttribute('x1',x);$('gc').setAttribute('x2',x)}}
-function curvePath(c,k,x,y,width){
- const points=c.keys[k]||[],[,lo,hi]=PARAMS[k];
- let path='M0 '+y(at(c,k,0));
+function drawCurvePlot(el,points,x,y,{ease,min,max,unit,value,active,cursor,visible=()=>true,spacing=0}){
+ const w=el.clientWidth,h=el.clientHeight;
+ const area=cursor+'-area';
+ let path='M'+(points.length?Math.min(0,x(points[0][0])):0)+' '+y(points[0]?.[1]??value);
  for(const [i,p] of points.entries()){
-  const a=points[i-1],to=x(p[0]),next=y(p[1]),mode=a?.[2]?.mode||c.ease;
+  const a=points[i-1],to=x(p[0]),next=y(p[1]),mode=a?.[2]?.mode||ease;
   if(!a||mode==='linear')path+=' L'+to+' '+next;
   else if(mode==='hold')path+=' H'+to+' V'+next;
   else {
-   const [,b,d]=Curves.controls(a,p,c.ease,lo,hi);
+   const [,b,d]=Curves.controls(a,p,ease,min,max);
    path+=' C'+[x(b[0]),y(b[1]),x(d[0]),y(d[1]),to,next].join(' ')
   }
  }
- return path+' H'+width
+ path+=' H'+(points.length?Math.max(w,x(points.at(-1)[0])):w);
+ let grid='';
+ for(let n=1;n<6;n++)grid+='<path d="M'+w*n/6+' 0V'+h+' M0 '+h*n/6+'H'+w+'" stroke="#262933" stroke-width="1"/>';
+ const {svg,selected}=CurveUI.handles(points,x,y,active,ease,min,max,visible,spacing);
+ let dots=svg;
+ points.forEach(([t,v],i)=>{
+  if(visible(t))dots+='<circle data-p="'+i+'" cx="'+x(t)+'" cy="'+y(v)+'" r="4" fill="'+(selected.has(i)?'#73f5cf':'#16191c')+'" stroke="#73f5cf" stroke-width="2"><title>'+t+'f · '+v+unit+'</title></circle>'
+ });
+ el.innerHTML='<defs><linearGradient id="'+area+'" x2="0%" y2="100%"><stop offset="0%" stop-color="#55e5bb" stop-opacity=".23"/><stop offset="100%" stop-color="#55e5bb" stop-opacity="0"/></linearGradient></defs>'+grid+'<path d="'+path+' V'+h+'H0Z" fill="url(#'+area+')"/><path d="'+path+'" stroke="#6ef3cb" fill="none" stroke-width="2"/><line id="'+cursor+'" y1="0" y2="'+h+'" stroke="#ff826f" stroke-width="1" stroke-dasharray="3 3"/>'+dots
 }
 function graph(){
  const el=$('graph');if(!el)return;
@@ -13867,14 +14298,8 @@ function graph(){
  let low=Math.min(...values),high=Math.max(...values),b=Math.max((high-low)*.1,prop==='rot'?2:4);
  let lo=CurveUI.bounds?.lo??low-b,hi=CurveUI.bounds?.hi??high+b;el.bounds={lo,hi};
  const x=t=>13+t/(c.d-1)*(w-26),y=v=>h-13-(v-lo)/(hi-lo)*(h-26);
- let grid='',path=curvePath(c,prop,x,y,w);
- for(let n=1;n<6;n++)grid+='<path d="M'+w*n/6+' 0V'+h+' M0 '+h*n/6+'H'+w+'" stroke="#262933" stroke-width="1"/>';
- const {svg,selected}=CurveUI.handles(a,x,y);
- let points=svg;a.forEach(([t,v],i)=>{
-   let p=x(t),q=y(v);
-   points+='<circle data-p="'+i+'" cx="'+p+'" cy="'+q+'" r="4" fill="'+(selected.has(i)?'#73f5cf':'#16191c')+'" stroke="#73f5cf" stroke-width="2"><title>'+t+'f · '+v+PARAMS[prop][4]+'</title></circle>'
- });
- el.innerHTML='<defs><linearGradient id="area" x2="0%" y2="100%"><stop offset="0%" stop-color="#55e5bb" stop-opacity=".23"/><stop offset="100%" stop-color="#55e5bb" stop-opacity="0"/></linearGradient></defs>'+grid+'<path d="'+path+' V'+h+'H0Z" fill="url(#area)"/><path d="'+path+'" stroke="#6ef3cb" fill="none" stroke-width="2"/><line id="gc" y1="0" y2="'+h+'" stroke="#ff826f" stroke-width="1" stroke-dasharray="3 3"/>'+points;
+ const [,min,max,value,unit]=PARAMS[prop];
+ drawCurvePlot(el,a,x,y,{ease:c.ease,min,max,value,unit,active:CurveUI.active(),cursor:'gc'});
  cursorLine();CurveUI.sync()
 }
 function propose(q){
@@ -13928,12 +14353,13 @@ function newDoc(newProject,assets,frame){
  stop();draft=true;thumbnails.clear();pool=pool.slice(0,8).concat(assets);doc=newProject;
  trackUI.selection=null;
  edits.clear();f=clamp(frame,0,span(doc)-1);proposal=null;mode='edit';zoom=1;$('zoom').value=0;$('arrange').scrollTop=0;
- prop='scale';tab='media';panel='controls';raw=false;$('filter').value='';closeDlg();render();dock('main')
+ prop='scale';tab='media';panel='controls';raw=false;$('filter').value='';closeDlg();render();$('inspector').scrollTop=0;dock('main')
 }
 function entry(id,n,text){return '<button class="entry" id="'+id+'">'+ico(n)+text+'</button>'}
 function help(){
  dialog('键盘与操作','<p>把恒定 30 或 60 fps 视频拖进窗口，或点左侧「导入」。点视频，选「用它开始剪辑」。按 Ctrl+S 保存含素材的工程，点左上角工程名重新打开。</p>'+
- '<p>选中视频，在「蒙版 → 框选并跟踪」框住主体，松手自动分析前后画面。用「收起」继续剪辑。检查轮廓后点「创建主体层」，即可添加描边、发光或遮挡文字。精细跟踪请用 RIFT-Local.exe。</p>'+
+ '<p>选中视频，在「蒙版 → 框选并跟踪」框住主体，松手自动分析前后画面。用「收起」继续剪辑。检查轮廓后点「创建主体层」。精细跟踪请用 RIFT-Local.exe。</p>'+
+ '<p>选主体层，在重拍处点「发光」「描边」或「闪色」。拖动曲线上的点调时间和数值，拖紫色手柄调缓动。用「＋卡点」再加一拍。「预设」能保存这组效果，下次按播放头位置套用。</p>'+
  '<p>在预览区输入工程帧号可直接跳转。拖动画面两端修剪，选中叠画、标题或运镜后同样可以拖动两端。按 S 分割选中的音视频。</p>'+
  '<p>点「＋轨道」叠放画面、音乐或文字，点轨道名可管理。Ctrl+D 复制到新轨道。时间轴用 +、− 或 Ctrl+滚轮缩放，按反斜杠查看全片，上下拖动分隔线调高度。</p>'+
  '<p>点预览上方「变换」拖动位置、四角和旋转柄。右侧可添加蒙版，拖时间轴的黄色圆点到运镜即可连接。选 1:1 检查细节。需保留完整 RGB 时选无损 MOV。</p>'+
@@ -14063,7 +14489,7 @@ const rangePaint=el=>el.style.setProperty('--pct',100*(el.value-el.min)/(el.max-
 const volume=()=>doc.mute?0:Number($('gain').value)/100;
 function blocked(...lanes){
  if(LayerPanel.dragging)return true;
- if(CurveUI.dragging||trackUI.dragging||trimUI.dragging||canvasUI.dragging||Connections.dragging)return true;
+ if(CurveUI.dragging||SubjectCurveUI.dragging||trackUI.dragging||trimUI.dragging||canvasUI.dragging||Connections.dragging)return true;
  if(toolPanel.dragging){tell('请先松手或按 Esc 取消拖动');return true}
  if(proposal){tell('请先应用或放弃 AI 提案');return true}
  if(lanes.some(l=>doc.lock[l])){tell('相关轨道已锁定');return true}return false
@@ -14183,7 +14609,7 @@ pointer($('wipe'),()=>true,e=>{let r=canvas.getBoundingClientRect();wipe=clamp((
 function updateTime(){
  if($('orbitHint')&&!playing)OrbitUI.sync();
  if(panel==='layers')LayerPanel.sync();
- toolPanel.syncTime();FXUI.sync();
+ toolPanel.syncTime();FXUI.sync();SubjectCurveUI.sync();
  const jump=$('jumpFrame');
  jump.max=span(doc)-1;
  if(document.activeElement!==jump)jump.value=f;
@@ -14219,24 +14645,27 @@ $('jumpFrame').onchange=e=>{
  else tell('请输入 0 到 '+(span(doc)-1)+' 之间的整数帧');
  e.target.value=f
 };
-let animFrame;
+let animFrame,auditionFrame=null;
 function stop(){
  const restore=playing&&fastPlayback;
  playing=false;cancelAnimationFrame(animFrame);Music.stop();icon('play','Play');canvasUI.refresh();
+ auditionFrame=null;SubjectCurveUI.playState();
  if(restore)paint()
 }
-function play(scope){
+function play(scope,range){
  if(playing){stop();return}
- if(span(doc)-1===f&&!loop&&!scope&&!toolPanel.pending)go(0);
+ if(span(doc)-1===f&&!loop&&!scope&&!toolPanel.pending&&!range)go(0);
  const p=scope||toolPanel.pending?current():loop?picture():null;
- seqStart=p?p.start:0;seqEnd=p?p.start+p.c.d:span(doc);
- if(scope)go(seqStart);
- playing=true;canvasUI.refresh();icon('play','Pause');base=f;if(!Music.play(f,volume(),doc,pool,seqEnd))tell('当前无法播放声音，请检查浏览器音频权限');ts=performance.now();animFrame=requestAnimationFrame(animate)
+ seqStart=range?range.start:p?p.start:0;seqEnd=range?range.end:p?p.start+p.c.d:span(doc);
+ if(range)auditionFrame=f;
+ if(scope||range)go(seqStart);
+ playing=true;SubjectCurveUI.playState();canvasUI.refresh();icon('play','Pause');base=f;if(!Music.play(f,volume(),doc,pool,seqEnd))tell('当前无法播放声音，请检查浏览器音频权限');ts=performance.now();animFrame=requestAnimationFrame(animate)
 }
 function animate(t){
  if(!playing)return;const seconds=Music.elapsed()??Math.max(0,t-ts)/1000;
  let dst=base+Math.floor(seconds*FPS);
  if(dst>=seqEnd){
+  if(auditionFrame!==null){const back=auditionFrame;stop();go(back);return}
   if(loop){ts=t;base=dst=seqStart;Music.play(dst,volume(),doc,pool,seqEnd)}
   else{stop();go(seqEnd-1);return}
  }
@@ -14323,7 +14752,7 @@ click('markers',()=>{bpm=!bpm;buttons();timeline()});click('mark',markFrame);
 click('original',()=>{raw=!raw;buttons();paint()});click('safe',()=>{toggle('guides',$('guides').hidden);on($('safe'),!$('guides').hidden)});
 click('expand',()=>{main.classList.toggle('focus');icon('expand',main.classList.contains('focus')?'Minimize2':'Maximize2');fit()});
 click('play',()=>play(false));click('next',()=>{stop();go(f+1)});click('back',()=>{stop();go(f-1)});
-click('addKey',()=>key(prop));
+click('addKey',()=>{if($('scKey'))$('scKey').click();else key(prop)});
 click('loop',()=>{stop();loop=!loop;buttons();tell(loop?'循环选段 · 按空格播放':'循环已关闭')});
 click('mute',()=>{if(!blocked('a')){checkpoint();doc.mute=!doc.mute;buttons();timeline()}});
 bindAudioControls();
@@ -14335,6 +14764,7 @@ document.onkeydown=e=>{
  if(OrbitUI.dragging){e.preventDefault();if(e.key==='Escape')OrbitUI.cancel();return}
  if(LayerPanel.dragging){e.preventDefault();if(e.key==='Escape')LayerPanel.cancel();return}
  if(CurveUI.dragging){e.preventDefault();if(e.key==='Escape')CurveUI.cancel();return}
+ if(SubjectCurveUI.dragging){e.preventDefault();if(e.key==='Escape')SubjectCurveUI.cancel();return}
  if(zoomUI.resizing){e.preventDefault();if(e.key==='Escape')zoomUI.cancel();return}
  if(Connections.dragging){e.preventDefault();if(e.key==='Escape')Connections.cancel();return}
  if(canvasUI.dragging){e.preventDefault();if(e.key==='Escape')canvasUI.cancel();return}
@@ -14375,10 +14805,10 @@ document.onkeydown=e=>{
  const id=editorKeys[e.key.toLowerCase()];
  if(id){e.preventDefault();$(id).click()}
 };
-window.onresize=()=>{CurveUI.cancel();Connections.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
+window.onresize=()=>{CurveUI.cancel();SubjectCurveUI.cancel();Connections.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph();SubjectCurveUI.sync()};
 window.addEventListener('blur',trackUI.cancel);
 window.addEventListener('blur',toolPanel.cancel);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){CurveUI.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();stop()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){CurveUI.cancel();SubjectCurveUI.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();stop()}});
 render();
 
 </script>

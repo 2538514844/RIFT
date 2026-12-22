@@ -1,6 +1,40 @@
 # RIFT 本地验证
 
+## edit.24 主体曲线
+
+1. 离线打开 edit.23 的 `pvp.rift`，在工程第 54 帧进入主体曲线。另测「框选并跟踪 → 创建主体层」和手工「提取主体」。打开面板不改工程，不触发识别。选中主体后常用曲线在属性区顶部。
+2. 在 54 帧点发光，检查峰值位于当前帧，前后回到零。添加描边和闪色，分别改时机、强度、颜色和贝塞尔手柄。拖动中有临时预览，松开一次撤销。Esc、失焦、取消和锁轨不能写入工程。验证切换参数、增删点、片头片尾、裁剪偏移及短片段。
+3. 把组合存为本机预设，换一个主体在不同播放头处套用。检查锚点、颜色和曲线，原素材、蒙版、音频及其他特效保持不变。一次撤销还原。保存重开并对照无损 MOV 与预览。回归原有运镜曲线、特效栈和精修入口。
+
+在仓库目录按顺序运行。最后一个用例使用本机素材，未设置 `RIFT_SUBJECT_PROJECT` 时跳过。设置 `RIFT_SUBJECT_TARGET` 可追加换工程复用验证。试播前打开循环，确认自动回到原帧且循环开关保留。两个真实样片分别在第 54 和第 30 帧按同一个预设峰值检查无损 RGB。
+
+```powershell
+node build.mjs
+node --test --test-concurrency=1 tests/*.test.cjs
+$env:NODE_PATH = (Resolve-Path node_modules/verify/vos/node_modules).Path
+$env:RIFT_FFMPEG = (Resolve-Path node_modules/verify/node_modules/@ffmpeg-installer/win32-x64/ffmpeg.exe).Path
+$env:RIFT_SUBJECT_PROJECT = (Resolve-Path ../RIFT-Matte-23/projects/pvp.rift).Path
+$env:RIFT_SUBJECT_TARGET = (Resolve-Path ../RIFT-Matte-23/projects/held-block.rift).Path
+foreach ($browser in 'C:\Program Files\Google\Chrome\Application\chrome.exe','C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe') {
+    $env:RIFT_BROWSER = $browser
+    node --test --test-concurrency=1 tests/subject-curves.e2e.cjs tests/curves.e2e.cjs tests/precision.e2e.cjs tests/scene-fx.e2e.cjs
+}
+```
+
 视频抠像专项从 [edit.19 基准](docs/VIDEO-MATTE-CHECKS.md)开始，独立检查渲染、自动及手动处理、真实素材和未见片段。
+
+本机版在同一 PowerShell 会话使用已准备好的测试宿主，读取现有主体，不运行推理。检查返回的 pass、峰值、帧数和已保存工程。原片、模型和测试宿主运行库均不入库。
+
+```powershell
+& ./desktop/build.ps1 -Test
+$env:RIFT_HOST_TEST_MEDIA = $env:RIFT_SUBJECT_PROJECT
+$env:RIFT_HOST_TEST_CONFIG = '{"curves":true}'
+Start-Process -FilePath (Resolve-Path ./RIFT-HostCheck.exe) -WorkingDirectory (Get-Location).Path -WindowStyle Hidden -Wait
+$run = (Get-Content 'desktop/.build/latest-test.txt' -Raw).Trim()
+$check = Get-Content -LiteralPath "desktop/.build/host-$run.json" -Raw | ConvertFrom-Json
+if (!$check.pass) { throw ($check | ConvertTo-Json -Depth 8) }
+Get-Item -LiteralPath "desktop/.build/test-$run.rift"
+```
 
 ## edit.23 前景恢复与编辑器验证
 

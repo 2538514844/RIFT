@@ -1000,3 +1000,43 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
  #dialog:has(#rfPane:not([hidden])) .precision-actions { position:sticky; bottom:-16px; padding:6px 0; background:#1b1d23 }
  #dialog:has(#rfPane:not([hidden])) .precision-actions span { display:none }
 }
+/* Subject accents share the motion graph's coordinate and colour conventions. */
+.subject-jump { display:flex; gap:5px; padding:10px 15px; border-bottom:1px solid var(--line) }
+.subject-jump select { min-width:0; flex:1 }
+#openSubjectCurves { flex:auto; background:#1b3934; border:1px solid #2c5a50; color:var(--a); font-size:12px }
+#openSubjectCurves .ic:last-child { margin-left:auto }
+.subject-curves { font-size:12px; padding-block:10px }
+.subject-curves h3,.subject-curves .row { gap:6px }
+.subject-curves h3 .ic { color:var(--a) }
+.subject-curves button,.subject-curves select,.subject-curves input { height:26px; padding:0 6px; min-width:24px; gap:4px }
+.subject-curves select { flex:1; width:0 }
+.subject-curves button .ic { width:14px; height:14px }
+#scLibrary { font-size:11px; color:#c2c9d6 }
+#scPlay { font-size:11px; color:var(--a) }
+.sc-tabs { margin:7px 0 }
+.sc-tabs button { flex:1; background:var(--surface); height:29px; font-size:12px }
+.sc-tabs button[aria-pressed=true],#scBeat:enabled { color:var(--a); background:#1b3934 }
+.sc-tabs button[aria-pressed=true] { box-shadow:inset 0 0 0 1px #326757 }
+.sc-tabs button:hover:enabled,#scBeat:hover:enabled,#openSubjectCurves:hover { background:#275149; color:var(--a) }
+.sc-axis button { padding:0 4px }
+#scColor { width:27px; padding:2px; background:transparent; cursor:pointer }
+#scColor::-webkit-color-swatch-wrapper { padding:0 }
+#scColor::-webkit-color-swatch { border-radius:5px; border:1px solid #ffffff36 }
+.sc-values { margin:7px 0; color:var(--mid); font-size:11px }
+#scValue { width:53px; text-align:right; font:12px var(--mono); color:var(--a); padding-right:7px }
+#scAt { min-width:64px; font-variant-numeric:tabular-nums }
+#scBeat { font-size:11px; margin-left:auto }
+#scPlot { cursor:crosshair; height:clamp(110px,15vh,190px) }
+.sc-scale { justify-content:space-between; color:var(--dim); font:10px var(--mono) }
+#scZoom { height:22px; font:11px "Microsoft YaHei",sans-serif }
+#scZoom:disabled { opacity:1; color:var(--dim) }
+.sc-tools { margin-top:3px }
+.sc-tools button { background:var(--surface); width:31px }
+.sc-tools button:hover:enabled { background:#343844 }
+#scKey.on .ic { fill:var(--a); color:var(--a) }
+.sc-note { margin:7px 0 0; color:var(--mid); font-size:11px; line-height:1.55 }
+@media(max-height:800px) {
+ .subject-curves { padding-block:6px }
+ #scPlot { height:97px }
+ .sc-tabs,.sc-values { margin:5px 0 }
+}

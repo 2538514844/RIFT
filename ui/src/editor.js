@@ -74,7 +74,7 @@ const rangePaint=el=>el.style.setProperty('--pct',100*(el.value-el.min)/(el.max-
 const volume=()=>doc.mute?0:Number($('gain').value)/100;
 function blocked(...lanes){
  if(LayerPanel.dragging)return true;
- if(CurveUI.dragging||trackUI.dragging||trimUI.dragging||canvasUI.dragging||Connections.dragging)return true;
+ if(CurveUI.dragging||SubjectCurveUI.dragging||trackUI.dragging||trimUI.dragging||canvasUI.dragging||Connections.dragging)return true;
  if(toolPanel.dragging){tell('请先松手或按 Esc 取消拖动');return true}
  if(proposal){tell('请先应用或放弃 AI 提案');return true}
  if(lanes.some(l=>doc.lock[l])){tell('相关轨道已锁定');return true}return false
@@ -194,7 +194,7 @@ pointer($('wipe'),()=>true,e=>{let r=canvas.getBoundingClientRect();wipe=clamp((
 function updateTime(){
  if($('orbitHint')&&!playing)OrbitUI.sync();
  if(panel==='layers')LayerPanel.sync();
- toolPanel.syncTime();FXUI.sync();
+ toolPanel.syncTime();FXUI.sync();SubjectCurveUI.sync();
  const jump=$('jumpFrame');
  jump.max=span(doc)-1;
  if(document.activeElement!==jump)jump.value=f;
@@ -230,24 +230,27 @@ $('jumpFrame').onchange=e=>{
  else tell('请输入 0 到 '+(span(doc)-1)+' 之间的整数帧');
  e.target.value=f
 };
-let animFrame;
+let animFrame,auditionFrame=null;
 function stop(){
  const restore=playing&&fastPlayback;
  playing=false;cancelAnimationFrame(animFrame);Music.stop();icon('play','Play');canvasUI.refresh();
+ auditionFrame=null;SubjectCurveUI.playState();
  if(restore)paint()
 }
-function play(scope){
+function play(scope,range){
  if(playing){stop();return}
- if(span(doc)-1===f&&!loop&&!scope&&!toolPanel.pending)go(0);
+ if(span(doc)-1===f&&!loop&&!scope&&!toolPanel.pending&&!range)go(0);
  const p=scope||toolPanel.pending?current():loop?picture():null;
- seqStart=p?p.start:0;seqEnd=p?p.start+p.c.d:span(doc);
- if(scope)go(seqStart);
- playing=true;canvasUI.refresh();icon('play','Pause');base=f;if(!Music.play(f,volume(),doc,pool,seqEnd))tell('当前无法播放声音，请检查浏览器音频权限');ts=performance.now();animFrame=requestAnimationFrame(animate)
+ seqStart=range?range.start:p?p.start:0;seqEnd=range?range.end:p?p.start+p.c.d:span(doc);
+ if(range)auditionFrame=f;
+ if(scope||range)go(seqStart);
+ playing=true;SubjectCurveUI.playState();canvasUI.refresh();icon('play','Pause');base=f;if(!Music.play(f,volume(),doc,pool,seqEnd))tell('当前无法播放声音，请检查浏览器音频权限');ts=performance.now();animFrame=requestAnimationFrame(animate)
 }
 function animate(t){
  if(!playing)return;const seconds=Music.elapsed()??Math.max(0,t-ts)/1000;
  let dst=base+Math.floor(seconds*FPS);
  if(dst>=seqEnd){
+  if(auditionFrame!==null){const back=auditionFrame;stop();go(back);return}
   if(loop){ts=t;base=dst=seqStart;Music.play(dst,volume(),doc,pool,seqEnd)}
   else{stop();go(seqEnd-1);return}
  }
@@ -334,7 +337,7 @@ click('markers',()=>{bpm=!bpm;buttons();timeline()});click('mark',markFrame);
 click('original',()=>{raw=!raw;buttons();paint()});click('safe',()=>{toggle('guides',$('guides').hidden);on($('safe'),!$('guides').hidden)});
 click('expand',()=>{main.classList.toggle('focus');icon('expand',main.classList.contains('focus')?'Minimize2':'Maximize2');fit()});
 click('play',()=>play(false));click('next',()=>{stop();go(f+1)});click('back',()=>{stop();go(f-1)});
-click('addKey',()=>key(prop));
+click('addKey',()=>{if($('scKey'))$('scKey').click();else key(prop)});
 click('loop',()=>{stop();loop=!loop;buttons();tell(loop?'循环选段 · 按空格播放':'循环已关闭')});
 click('mute',()=>{if(!blocked('a')){checkpoint();doc.mute=!doc.mute;buttons();timeline()}});
 bindAudioControls();
@@ -346,6 +349,7 @@ document.onkeydown=e=>{
  if(OrbitUI.dragging){e.preventDefault();if(e.key==='Escape')OrbitUI.cancel();return}
  if(LayerPanel.dragging){e.preventDefault();if(e.key==='Escape')LayerPanel.cancel();return}
  if(CurveUI.dragging){e.preventDefault();if(e.key==='Escape')CurveUI.cancel();return}
+ if(SubjectCurveUI.dragging){e.preventDefault();if(e.key==='Escape')SubjectCurveUI.cancel();return}
  if(zoomUI.resizing){e.preventDefault();if(e.key==='Escape')zoomUI.cancel();return}
  if(Connections.dragging){e.preventDefault();if(e.key==='Escape')Connections.cancel();return}
  if(canvasUI.dragging){e.preventDefault();if(e.key==='Escape')canvasUI.cancel();return}
@@ -386,8 +390,8 @@ document.onkeydown=e=>{
  const id=editorKeys[e.key.toLowerCase()];
  if(id){e.preventDefault();$(id).click()}
 };
-window.onresize=()=>{CurveUI.cancel();Connections.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph()};
+window.onresize=()=>{CurveUI.cancel();SubjectCurveUI.cancel();Connections.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph();SubjectCurveUI.sync()};
 window.addEventListener('blur',trackUI.cancel);
 window.addEventListener('blur',toolPanel.cancel);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){CurveUI.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();stop()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){CurveUI.cancel();SubjectCurveUI.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();stop()}});
 render();
