@@ -227,7 +227,7 @@
     clientX:r.left+r.width*(.5+(cfg.spot[0]-a.width/2)*k/el.width),
     clientY:r.top+r.height*(.5+(cfg.spot[1]-a.height/2)*k/el.height)}))
   }
-  if(cfg.facing)$('spFacing').click();
+  check(!$('spFacing'),'新建悬空不应提供旧版转向开关');
   $('spCheck').click();
   await wait(()=>!$('spApply').disabled,20000);
   summary.check=$('spFrame').textContent;
@@ -237,6 +237,7 @@
   await previewFrames.ready();
   const b=binding();
   check(b?.v===3&&b.mode==='pin'&&Anchor25.valid(b,pool[b.asset]),'相机绑定无效');
+  check(b.air.card?.v===1&&!b.air.facing,'新建悬空必须固定世界朝向');
   const placed=JSON.stringify(doc);
   $('undo').click();
   check(JSON.stringify(doc)===original,'相机撤销错误');

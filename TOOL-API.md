@@ -2,15 +2,29 @@
 
 自定义工具的制作、示例验收、离线检查命令与变更规则见 [工具开发规范](./TOOL-DEVELOPMENT.md)。
 
-## 锚点轨迹与编辑器内部接口 · edit.29
+## 锚点轨迹与编辑器内部接口 · edit.30
 
-### 第二轮试用接口
+### 空间摆放与镜头
 
 - 可选 `anchor25` v3 为 `{v:3,asset,mode,base,wall,air,cover}`。base 可为空或为同素材的 v1/v2 完整绑定。mode 取 plane 或 pin，分别选择 wall 或 air，当前项必须存在。两种几何共存时必须同尺寸、同帧率、同源帧区间。cover 为按原片帧号递增的 `{frame,polygon}` 数组，每帧最多一个 3–100 点多边形，两种模式共用，在图层特效后遮住对应区域。它独立于 v1 主体蒙版。
-- `wall={frame,ruler,ratio,aspect,center,height,angle}` 依赖 base 中的 plane 轨迹。ruler 为指定帧上同面矩形依左上、右上、右下、左下排序的原片像素坐标，ratio 为实际宽高比。标尺高为一单位。angle 用顺时针角度，aspect 为字面宽高比。超出采样区域会标记 extrapolated。
-- `air={camera,center,height,aspect,angle,depth,facing}`。center 和 height 为参考帧像素，depth 为相对于场景深度中位数的参考相机 Z 值，允许 0.05–50。facing 为真时随镜头正对画面，否则保持参考帧朝向。仅转动时 depth 固定为 1，界面不提供距离。
+- `wall={frame,ruler,ratio,aspect,center,height,angle,blur?,fix?}` 依赖 base 中的 plane 轨迹。ruler 为指定帧上同面矩形依左上、右上、右下、左下排序的原片像素坐标，ratio 为实际宽高比。标尺高为一单位。angle 用顺时针角度，aspect 为字面宽高比。超出采样区域会标记 extrapolated。
+- `air={camera,center,height,aspect,angle,depth,facing,blur?,card?,fix?,lensFix?}`。center 是旋转中心在参考帧上的像素坐标，height 是未旋转的参考像素高度。depth 为参考相机坐标系中的相对深度 Z，范围 0.05–50。仅转动时固定为 1。无 card 的旧工程保持原有显示，只有原来存有 facing=true 的图层能沿用随镜头转向。新建和复用时默认固定朝向。
+- `card={v:1,pitch,yaw,wide,pivot:[u,v],lock}` 要求 facing=false。固定方向为 `Ry(yaw) Rx(pitch) Rz(angle)`，三角度均以度计，保存范围 ±360°。wide 是宽度相对原始比例的倍率，范围 0.0001–10000。lock 为布尔值，控制后续宽高编辑是否联动。pivot 为归一化字面坐标，左上为 [0,0]，右下为 [1,1]，分量允许 −100 至 100。面板中旋转中心用百分比输入，缩放 100% 对应图层在 Z=1 时的原始尺寸。
+- 参考帧焦距为 f0，主点为 C。旋转中心 O 的前两维为 `(center-C) * depth/f0`，第三维为 depth。字高 `h=height*depth/f0`，宽为 `h*最新图层宽高比*wide`。世界点为 O 加沿旋转矩阵前两列方向的局部偏移。三轴移动保持世界尺寸。沿视线调距会同时调整尺寸，保留参考帧投影。移动旋转中心先换算 O，原字面不动。建议朝向仅点击时计算一次。
+- `Anchor25.spatial.card` 提供 fixed、position、place、axes、geometry、pivot、suggest、sample 等纯计算。刚性字面使用带符号的投影，允许背面镜像。穿过相机时按近裁面裁切，clipped=true 时 corners 是可见多边形，matrix 仍映射原 UV 且末项不保证为 1。恰好侧对相机或完全在后方时该帧无投影，仍可保存。曝光不跨裁切或翻面帧。
+- 可选 `blur` 分模式保存，限 0–200 的有限数值，百分比。缺省或 0 均关闭。新建标定或新解算的界面初值为 65。旧工程打开、切换、调整其他项不自动启用。含此字段的工程请用本轮或更新版打开。交换轨迹与相机 JSON 不带模糊。
+- `Anchor25.spatial.distortion(b)` 按整段检查固定字面的对边比例，悬空兼查角度与宽高比，返回最需复核的原片帧和风险，无可见帧时为空。`fitWall(b)` 对可投影的贴墙返回全段统一缩小系数，目标为对边比不超过 1.5，仅由用户点选并应用草稿后写入高度。两个辅助函数均不改变播放姿态。
+- `AnchorExposure.plan(b,pose,aspect)` 用当前和相邻原片帧的投影估计曝光。`field(plan,nativeToPixel)` 将其变换到实际画布像素，第二个参数为行优先 3×3 仿射矩阵。`filter(imageData,left,top,field)` 在透明层上对预乘颜色做对称积分，后续图层效果和前景仍由原合成器处理。草稿、主预览与导出共用。
 - `PrecisionBridge.anchor` 使用 `{engine:'camera',source,reference,alpha,fov,rotationOnly}` 调用本机解算。最多 600 源帧、4096×2160 像素。fov 为 null 时估计可变焦距，给出 12–155 度水平视场角时为固定焦距。仅转动须提供角度。桥接结果为 `{tracks,report}`，其中 tracks 为 `{version:'rift.camera/1',source,reference,model,lens,frames,samples}`。model 可为 perspective 或 rotation，lens 可为 auto 或 fixed。每帧保存 `{frame,r,t,f,points,error,confidence}`。以参考相机为世界坐标系，x 向右、y 向下、z 向前，r 是行优先 3×3 旋转，先旋转后加 t。投影使用像素焦距 f 和画面中心主点。error 是内点重投影残差中位数，samples 为参考帧可取样的 [x,y,z]，仅转动时为空。相机 JSON 不含原片标识，导入须由使用者确认确为同一镜头。
-- `Anchor25.sample(binding,n,aspect)` 接受最新图层宽高比。v3 用 `Anchor25.spatial` 构建草稿，存入前校验所有帧。导出轨迹时两模式都烘焙为标准四角，独立的相机文件保留解算结果。完整双模式、遮挡与额外参数保存在工程。旧版 place/setKey 仍限 v1/v2。
+- `Anchor25.sample(binding,n,aspect)` 接受最新图层宽高比。v3 用 `Anchor25.spatial` 构建草稿。保存检查相机、范围和各参数，固定字面的逐帧可见性不影响保存。轨迹导出只在全段可表示为 v1 四角时可用。遇到背面、裁切、退化或不可见帧，`Anchor25.exported` 返回 null，界面提示保存完整工程。独立相机文件保留解算结果。完整双模式、遮挡与额外参数保存在工程。旧版 place/setKey 仍限 v1/v2。
+
+### 手动修正
+
+- `wall.fix` 和 `air.fix` 分别保存本层贴墙与悬空的修正。可选的 `air.lensFix` 只用于含固定 card 的悬空图层。三者均为 `{v:1,keys:[...]}`。无修正时字段缺省，拒收空数组、重复或乱序键、未知版本和多余字段。
+- 单层键为 `{frame,radius,dx,dy,scale,roll}`，镜头键另含 `pitch,yaw`。frame 是在 `[source.start,source.end)` 内严格递增的整数源帧，radius 为 0 至两倍源帧率的整数，表示每侧受影响的源帧数。其余值为有限数。dx、dy 以原片像素计，绝对值上限分别为四倍画宽和画高。scale 为 1–10000 的百分比，中性值 100。roll、pitch、yaw 用度，范围 ±360°，正 roll 在原图中顺时针。
+- `Anchor25.spatial.correction` 提供 valid、put、replace、at、camera、apply 等纯计算。put 按帧插入、替换或传 null 删除，删完返回 undefined。replace 在没有键时移除对应字段。at 精确命中时取键，0 半径仅覆盖当帧，未命中时忽略这些单帧键。非零半径按距最近左右键的距离 d 计算，跨度 L 取半径加一与两键间距的较小值。权重为 `1 - 3(d/L)^2 + 2(d/L)^3`，到达跨度后为零。左右相对中性值的偏差加权相加。贴墙在 `base.tracks.breaks` 处断开。变速、倒放和重复帧由 TimeMap 映射到同一源帧。
+- 镜头修正先令 `Q = Ry(yaw) Rx(pitch)`，临时使用 `QR, Qt` 投影，保持世界坐标下的相机中心。再绕原片主点等比缩放、旋转和平移。单层修正最后绕投影后的旋转中心做等比缩放和旋转，再平移。整段移位反算时抵消已有修正。移动方向用相邻投影估计，动态模糊的两次取样使用同一组当前修正，单帧调整不污染邻帧。
+- 编辑窗口独立取帧，使用主合成器。按选中的作用范围对比前后。同机位要求同素材、同相机内容，在当前主片段中时间重叠且均为固定悬空，镜头修正值须一致。提交时复查选区、时间、锁和绑定，一次写入所有相关图层，原相机和各层空间参数保持原值。复用跟踪继承镜头修正，清除单层修正。可表示为四角的导出轨迹含修正后的采样，原始相机 JSON 不含修正。完整修正随工程保存。
 
 ### 原有轨迹与本机跟踪
 

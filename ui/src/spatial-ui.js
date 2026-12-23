@@ -30,7 +30,7 @@ const SpatialUI=(()=>{
    closeDlg();run({fov,rotationOnly})
   })
  }
- function open(p,initial,kind,apply,editable){
+ function open(p,initial,kind,apply,editable,newAir=false){
   const owner=doc,when=f,{c,local}=picture(),asset=pool[c.asset],file=asset.file;
   const wall=kind==='wall',cover=kind==='cover',air=!wall&&!cover;
   const source=A.active(initial).source,n0=TimeMap.frame(c,local,asset);
@@ -47,30 +47,44 @@ const SpatialUI=(()=>{
   }
   if(air)b=S.withParams(b,{aspect});
   const spin=air&&b.air.camera.model==='rotation';
-  const title=cover?'补前景遮挡 · 仅此源帧':wall?'贴墙 · 标定矩形':'悬空 · 三维位置';
+  const title=cover?'补前景遮挡 · 仅此源帧':wall?'贴墙 · 标定矩形':'悬空 · 三维摆放';
   const help=cover?'沿遮挡物轮廓点出多边形，确认后同时遮住图层和发光。':
    wall?'在同一平面上依次点击已知矩形的左上、右上、右下、左下，再填写实际宽高比。':
-   '点击空处摆放。改变深度会保持参考帧位置，请在另一帧检查视差。';
-  const controls=wall?number('spRatio','标尺宽高比',known?b.wall.ratio:1,.02,50,.01):
-   air&&!spin?number('spDepth','相对深度',b.air.depth,.05,50,.05)+button('spPickZ','取参照深度'):'';
-  const opts=cover?'':number('spSize','大小 %',100,1,2000,5)+number('spAngle','旋转 °',air?b.air.angle:known?b.wall.angle:0,-360,360,1);
+   '同一字面固定在空间中。先摆放，再拖动时间轴检查不同机位。';
+  const controls=wall?number('spRatio','标尺宽高比',known?b.wall.ratio:1,.02,50,.01):'';
+  const opts=air?CardEditor.toolsHTML():wall?number('spSize','大小 %',100,1,2000,5)+
+   number('spAngle','旋转 °',known?b.wall.angle:0,-360,360,1):'';
   const preserve=wall&&!known?'<label class="spCheck"><input type="checkbox" id="spKeep">沿用原字位</label>':'';
   const texture=AnchorRender.titleGuide(p,doc,f,pool,source);
   const show=texture&&!cover?'<label><input type="checkbox" id="spText" checked>显示字形</label>':'';
-  const facing=air?'<label class="spCheck"><input type="checkbox" id="spFacing" '+(b.air.facing?'checked':'')+'>始终正对镜头</label>':'';
-  dialog(title,'<section id="perspectiveDesk"><p>'+help+'</p>'+
+  const peers=air?Tracks.items(doc,false).filter(other=>other.source!==p.source&&Tracks.isTitle(other.lane)&&
+   !doc.hide[other.lane]&&other.start<=f&&f<other.start+other.d&&other.source.anchor25?.asset===c.asset&&
+   A.active(other.source.anchor25).mode!=='pin').map(other=>{
+    const size=AnchorRender.bounds(g,other,pool);
+    return {b:other.source.anchor25,draw:AnchorRender.titleGuide(other,doc,f,pool,source),aspect:size.w/size.h}
+   }):[];
+  const others=peers.length?'<label><input id="spOthers" type="checkbox" checked>其他字面</label>':'';
+  const blur=cover?0:newAir||wall&&!known?65:S.parameter(b).blur??0;
+  const motion=cover?'':'<div class="spMotion">'+number('spMotion','动态模糊 %',blur,0,200,5)+
+   '<input type="range" aria-label="动态模糊强度" id="spStrength" min="0" max="200" value="'+blur+'">'+
+   '<span>跟随原片运动，仅作用于此图层。0 为关闭。</span></div>';
+  dialog(title,'<section id="perspectiveDesk"><p>'+help+'</p>'+(air?'<div class="cardDesk"><div class="cardView">':'')+
    '<div class="spStage"><canvas id="spCanvas" width="1080" height="568"></canvas></div>'+
    '<div class="row spNav"><span id="spFrame"></span>'+(!cover?'<input id="spSeek" type="range" min="'+source.start+'" max="'+(source.end-1)+'" step="1" value="'+frame+'">'+
-   button('spRef','参考帧')+button('spCheck','换角度'):'')+button('spZoom','放大')+button('spFit','全图')+'</div>'+
-   '<div class="row spOptions">'+controls+opts+facing+preserve+show+
+   button('spRef','参考帧')+button('spCheck','换角度')+button('spWorst',air?'看最斜帧':'检查形变')+
+   (wall?button('spReduce','等比减小透视差'):''):'')+button('spZoom','放大')+button('spFit','全图')+'</div>'+
+   '<div class="row spOptions">'+controls+opts+preserve+show+others+
    (!air?button('spPop','退一点')+button('spReset',cover?'清除遮挡':'重选标尺'):'')+'</div>'+
-   '<div id="spInfo" role="status"></div><div class="row spEnd">'+button('spCancel','取消')+
+   (air?'</div>'+CardEditor.panel(b.air)+'</div>':'')+
+   '<div id="spInfo" role="status"></div><div class="row spEnd">'+motion+button('spCancel','取消')+
    '<button id="spApply" class="accent" disabled>应用</button></div></section>');
   const canvas=$('spCanvas'),ctx=canvas.getContext('2d'),reader=createVideoReader(false);
   const w=canvas.width,h=canvas.height,s=source;
   const root=$('perspectiveDesk'),fit=Math.min(w/s.width,h/s.height);
   let zoom=fit,ox=(w-s.width*fit)/2,oy=(h-s.height*fit)/2,image,loading=false,requested,anchorHeight;
   let action,moveDepth=false,candidate,ready=false;
+  let review,reviewKey,poseNow;
+  const editor=air&&CardEditor.controls(b.air,draw,box.h*s.width/Geometry.base(asset,false).w);
   const active=()=>session===job&&root===$('perspectiveDesk')&&!$('shade').hidden;
   const valid=()=>owner===doc&&when===f&&picture().c===c&&asset===pool[c.asset]&&file===asset.file&&editable(p);
   const job=session={close(){if(!loading)reader.close().catch(()=>{})}};
@@ -108,11 +122,12 @@ const SpatialUI=(()=>{
   function grid(pose){
    const proj=(u,v)=>A.project(pose.matrix,u,v);
    line(pose.corners,'#61f1ce',true,2,'#2beab51c');
+   if(pose.clipped)return;
    for(let i=1;i<4;i++){
     line([proj(i/4,0),proj(i/4,1)],'#9decdcaa',false,1);
     line([proj(0,i/4),proj(1,i/4)],'#9decdcaa',false,1)
    }
-   dot(proj(.5,.5),'#b5fff2',6)
+   if(!air)dot(proj(.5,.5),'#b5fff2',6)
   }
   function inform(msg,warning=false){
    set('spInfo',msg);$('spInfo').classList.toggle('warn',warning)
@@ -123,18 +138,21 @@ const SpatialUI=(()=>{
    const next=S.wall(initial,markFrame,picked.map(p=>p.slice()),input('spRatio'),aspect,$('spKeep')?.checked);
    b=next||initial;
    anchorHeight=next?.wall.height;
+   reviewKey=null;
    ready=!!next;
    changed=false
   }
-  if(known&&picked.length===4){ready=true;anchorHeight=b.wall.height}
-  if(air)anchorHeight=b.air.height;
+  if(known){ready=true;anchorHeight=b.wall.height}
   function draw(){
    if(!active())return;
    ctx.clearRect(0,0,w,h);
    if(image)ctx.drawImage(image,ox,oy,s.width*zoom,s.height*zoom);
    set('spFrame','源帧 '+frame+'　'+Math.round(zoom/fit*100)+'%');
    $('spApply').disabled=true;
-   candidate=null;
+   if(!cover)$('spWorst').disabled=true;
+   if(wall)$('spReduce').disabled=true;
+   candidate=null;poseNow=null;
+   if(air)editor.clear();
    if(loading||!image)return;
    if(wall){
     calibrate();
@@ -173,27 +191,58 @@ const SpatialUI=(()=>{
     inform(picked.length?'已选 '+picked.length+' 点。拖动圆点可调整轮廓，滚轮缩放。':'绿色框为字面。请选择要遮挡字面的前景区域。');
     return
    }
-   const size=input('spSize'),angle=input('spAngle');
-   const depth=air&&!spin?input('spDepth'):1;
-   if(!(size>=1&&size<=2000&&angle>=-360&&angle<=360&&depth>=.05&&depth<=50)){
-    inform('请检查大小、角度或相对深度的范围。',true);return
+   const blur=input('spMotion');
+   if(!(blur>=0&&blur<=200)){inform('动态模糊强度范围为 0 到 200%。',true);return}
+   const motion=blur||S.parameter(b).blur!==undefined?{blur}:{};
+   if(air){
+    const params=editor.current();
+    if(!params){inform('请检查标记的三维参数。',true);return}
+    candidate={...b,air:{...params,...motion}};
+    if($('spOthers')?.checked)for(const other of peers){
+     if(other.frame!==frame){
+      const peer=A.sample(other.b,frame,other.aspect);
+      other.image=peer?.matrix&&other.draw?.(peer,other.b);
+      other.frame=frame
+     }
+     if(other.image)ctx.drawImage(other.image,ox,oy,s.width*zoom,s.height*zoom)
+    }
+   }else{
+    const size=input('spSize'),angle=input('spAngle');
+    if(!(size>=1&&size<=2000&&angle>=-360&&angle<=360)){
+     inform('请检查大小或角度的范围。',true);return
+    }
+    candidate=S.withParams(b,{height:anchorHeight*size/100,aspect,angle,...motion})
    }
-   candidate=S.withParams(b,{height:anchorHeight*size/100,aspect,angle,
-    ...(air?{depth,facing:$('spFacing').checked}:{})});
-   const pose=A.sample(candidate,frame);
-   if(!pose){inform('字面穿过镜头或投影极点，请移近画面中心、缩小或增加深度。',true);return}
-   if(moveDepth){
-    for(const pt of b.air.camera.samples)dot(pt,'#ffd080',3)
+   const params=S.parameter(candidate);
+   const key=JSON.stringify([params.center,params.depth,params.height,params.angle,params.card]);
+   if(key!==reviewKey){
+    reviewKey=key;
+    review=S.distortion(candidate)
    }
-   if(texture&&$('spText').checked)ctx.drawImage(texture(pose),ox,oy,s.width*zoom,s.height*zoom);
-   grid(pose);
-   const center=A.project(pose.matrix,.5,.5);
+   $('spWorst').disabled=!review;
+   if(wall)$('spReduce').disabled=!review?.risk||!!review.invalid;
+   const pose=poseNow=A.sample(candidate,frame);
+   if(moveDepth)for(const pt of b.air.camera.samples)dot(pt,'#ffd080',3);
+   if(!pose){
+    if(air&&candidate.air.card){
+     if(!moveDepth)editor.paint(ctx,frame,view,zoom);
+     inform('本帧正好侧对镜头或字面在镜头后方。可换帧或继续调整三维参数。',true);
+     $('spApply').disabled=moveDepth
+    }else inform('字面穿过镜头或投影极点，请移近画面中心、缩小或增加深度。',true);
+    return
+   }
+   if(texture&&$('spText').checked)ctx.drawImage(texture(pose,candidate),ox,oy,s.width*zoom,s.height*zoom);
+   if(!air||$('spHandles').checked&&!moveDepth)grid(pose);
+   if(air&&!moveDepth)editor.paint(ctx,frame,view,zoom);
+   const center=A.project(pose.matrix,...(params.card?.pivot||[.5,.5]));
    const outside=center[0]<0||center[1]<0||center[0]>s.width||center[1]>s.height;
    const tip=wall?'橙色为标尺，蓝虚线为跟踪区。拖动绿色网格移动，缩放保持比例。':
-    moveDepth?'点选橙色背景点，只取它的相对深度。':spin?'仅跟随转动，镜头距离未知。':
-    '深度 1 为场景中位数。较小更近，较大更远。点击空处可移位。';
-   inform([pose.reason,outside?'中心已出画':'',pose.extrapolated?'字面超出跟踪区，需复核':'',tip].filter(Boolean).join('　'),
-    !!(pose.reason||pose.extrapolated||outside));
+    moveDepth?'点选橙色背景点，只取它的相对深度。':editor.hint();
+   const hint=wall&&review?(review.invalid?'源帧 '+review.frame+' 无法投影，请缩小字面。':
+    '源帧 '+review.frame+' 的对边长度比最大，约 '+review.taper.toFixed(2)+' 倍。'+(review.risk?'可等比缩小。':'')):
+    pose.clipped?'字面穿过镜头，仅显示镜头前的部分。':pose.back?'当前看到字面背面。':'';
+   inform([pose.reason,outside?'中心已出画':'',pose.extrapolated?'字面超出跟踪区，需复核':'',hint,tip].filter(Boolean).join('　'),
+    !!(pose.reason||pose.extrapolated||outside||wall&&review?.risk));
    $('spApply').disabled=moveDepth
   }
   async function seek(n){
@@ -216,11 +265,11 @@ const SpatialUI=(()=>{
   function bestView(){
    const t=A.active(candidate),ref=t.reference;
    const left=A.sample(candidate,ref);
-   if(!left)return;
+   if(!left&&!air)return;
    let best=ref,score=-1;
    for(let n=s.start;n<s.end;n++){
     const pose=A.sample(candidate,n);
-    if(!pose||pose.hold||n===ref)continue;
+    if(!pose||pose.clipped||pose.hold||n===ref)continue;
     const xy=A.project(pose.matrix,.5,.5);
     if(xy[0]<0||xy[0]>s.width||xy[1]<0||xy[1]>s.height)continue;
     let value=0;
@@ -230,7 +279,7 @@ const SpatialUI=(()=>{
       const [a,c]=A.project(other.matrix,.5,.5);
       value=Math.hypot(a-xy[0],c-xy[1])
      }
-    }else value=pose.corners.reduce((v,[x,y],i)=>v+Math.hypot(x-left.corners[i][0],y-left.corners[i][1]),0);
+    }else value=left&&!left.clipped?pose.corners.reduce((v,[x,y],i)=>v+Math.hypot(x-left.corners[i][0],y-left.corners[i][1]),0):Math.abs(n-ref);
     value*=pose.confidence;
     if(value>score){best=n;score=value}
    }
@@ -260,11 +309,17 @@ const SpatialUI=(()=>{
      const dist=v=>Math.hypot(v[0]-pt[0],v[1]-pt[1]);
      const target=b.air.camera.samples.reduce((a,c)=>dist(a)<dist(c)?a:c);
      if(dist(target)*zoom>22)return inform('请点击可见的橙色参照点。',true);
-     $('spDepth').value=target[2];moveDepth=false;on($('spPickZ'),false);draw();return
+     $('spDepth').value=target[2];moveDepth=false;on($('spPickZ'),false);$('spDepth').oninput();return
+    }
+    if(air){
+     const card=editor.begin(xy,poseNow);
+     if(!card)return;
+     action={card,id:e.pointerId};canvas.setPointerCapture(e.pointerId);
+     editor.move(card,xy,pt,frame,e.shiftKey);draw();return
     }
     const near=picked.findIndex(v=>Math.hypot(v[0]-pt[0],v[1]-pt[1])*zoom<11);
     if(!air&&frame===markFrame&&near>=0)action={index:near};
-    else if(cover||wall&&picked.length<4){
+    else if(cover||wall&&!ready&&picked.length<4){
      if(picked.length>=100)return;
      if(!picked.length)markFrame=frame;
      action={index:picked.length}
@@ -277,9 +332,13 @@ const SpatialUI=(()=>{
    if(!action||action.id!==e.pointerId)return;
    const xy=localPoint(e);
    if(action.pan){ox=action.ox+xy[0]-action.pan[0];oy=action.oy+xy[1]-action.pan[1];draw()}
+   else if(action.card){editor.move(action.card,xy,native(xy),frame,e.shiftKey);draw()}
    else change(native(xy))
   };
-  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>{action=null};
+  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>{
+   if(action?.card){editor.drop();draw()}
+   action=null
+  };
   click('spCancel',closeDlg);
   click('spZoom',()=>magnify(zoom*1.8,[w/2,h/2]));
   click('spFit',()=>magnify(fit,[w/2,h/2]));
@@ -291,6 +350,18 @@ const SpatialUI=(()=>{
    $('spSeek').oninput=e=>{moveDepth=false;if($('spPickZ'))on($('spPickZ'),false);seek(+e.target.value)};
    click('spRef',()=>{moveDepth=false;if($('spPickZ'))on($('spPickZ'),false);seek(wall?markFrame:b.air.camera.reference)});
    click('spCheck',()=>{moveDepth=false;if($('spPickZ'))on($('spPickZ'),false);if(candidate)bestView()});
+   click('spWorst',()=>{
+    moveDepth=false;if($('spPickZ'))on($('spPickZ'),false);
+    if(review)seek(review.frame)
+   });
+   if(wall)click('spReduce',()=>{
+    if(!candidate||!review?.risk)return;
+    const k=S.fitWall(candidate),n=review.frame,size=Math.floor(input('spSize')*k*10)/10;
+    if(!(size>=1))return inform('当前角度过斜，请尝试移到墙面其他位置。',true);
+    $('spSize').value=size;seek(n)
+   });
+   $('spMotion').oninput=()=>{$('spStrength').value=input('spMotion');draw()};
+   $('spStrength').oninput=()=>{$('spMotion').value=input('spStrength');draw()};
    for(const el of root.querySelectorAll('.spOptions input'))el.oninput=()=>{
     if(el.id==='spRatio'||el.id==='spKeep')changed=true;
     draw()

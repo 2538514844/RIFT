@@ -16,10 +16,21 @@ const AnchorUI=(()=>{
  const aspectOf=p=>{const r=R.bounds(g,p,pool);return r.w/r.h};
  const current=(p,b=p.source.anchor25)=>b&&f>=p.start&&f<p.start+p.d&&R.current(doc,f,pool,b,b.v===3?aspectOf(p):undefined);
  const btn=(id,title)=>'<button class="subbtn" id="'+id+'">'+title+'</button>';
- function reusable(p){
-  const source=Tracks.items(doc,false).find(q=>q.source!==p.source&&R.binding(q)&&
-   q.start<=f&&f<q.start+q.d&&R.current(doc,f,pool,q.source.anchor25));
-  return source?.source.anchor25
+ function reusable(p,mode='pin'){
+  // A card can be edge-on or behind the camera. Its solve is still usable.
+  const {c,local}=picture(),asset=pool[c.asset];
+  if(asset?.kind!=='video')return;
+  const n=TimeMap.frame(c,local,asset);
+  let fallback;
+  for(const q of Tracks.items(doc,false)){
+   const b=R.binding(q);
+   if(!b||q.source===p.source||b.asset!==c.asset||f<q.start||f>=q.start+q.d)continue;
+   const {source}=A.active(b);
+   if(n<source.start||n>=source.end)continue;
+   if(b.v===3&&(mode==='pin'?b.air:b.wall))return b;
+   if(!fallback&&R.current(doc,f,pool,b))fallback=b
+  }
+  return fallback
  }
  function block(p){
   const video=pool[picture().c.asset]?.kind==='video';
@@ -37,12 +48,12 @@ const AnchorUI=(()=>{
    '<p class="fx-help" id="anchorState"></p>'+
    '<div class="row sp-tools">'+
     (S.base(b)?btn('anchorCalibrate','标定墙面'):'')+
-    (PrecisionBridge.local||b?.air?btn('anchorCamera',b?.air?'调整悬空深度':'解算相机'):'')+
+    (PrecisionBridge.local||b?.air?btn('anchorCamera',b?.air?'三维摆放':'解算相机'):'')+
     (sp?btn('anchorCover','补遮挡'):'')+'</div>'+
-   (sp?'<div class="row anchor-actions">'+btn('anchorMove','点选移位')+btn('anchorNext','下处预警')+
-    (b.base?btn('anchorLegacy','还原旧轨迹'):'')+'</div>'+
+   (sp?'<div class="row anchor-actions">'+btn('anchorCorrect','手动修正')+btn('anchorMove','整段移位')+btn('anchorNext','下处预警')+'</div>'+
+    (b.base?'<div class="row anchor-actions">'+btn('anchorLegacy','还原旧轨迹')+'</div>':'')+
     '<div class="row anchor-review">'+btn('anchorReviewOpen','逐帧试播')+
-    (b.air?btn('anchorSaveCamera','导出相机'):'')+'</div>':
+    (b.air?btn('anchorSaveCamera','导出原始相机'):'')+'</div>':
     b?'<div class="row anchor-scope">'+btn('anchorWhole','整段摆放')+btn('anchorFine','局部修偏')+'</div>'+
     '<div class="row anchor-options">'+(b.mode==='pin'?btn('anchorLevel','保持水平')+btn('anchorFixed','锁定大小'):btn('anchorFit','按原比例铺开'))+
     btn('anchorReset','重置摆放')+'</div>'+
@@ -194,11 +205,15 @@ const AnchorUI=(()=>{
    if($('anchorSpot'))click('anchorSpot',()=>arm(p,'spot'))
   }
   if($('anchorReuse'))click('anchorReuse',()=>{
-   const source=reusable(p);
+   const source=reusable(p,root.mode);
    if(!source)return tell('没有覆盖这一帧的同源跟踪');
    if(source.v===3){
     const mode=root.mode==='plane'&&source.wall?'plane':root.mode==='pin'&&source.air?'pin':source.mode;
-    return edit({...source,mode},mode==='plane'?'wall':'air')
+    const next={...source,mode};
+    // Reuse the solve and its shared correction, never another layer's nudges.
+    for(const name of ['wall','air'])if(next[name])next[name]=S.correction.replace(next[name],'fix');
+    if(mode==='pin'&&next.air.facing)next.air=S.card.fixed(next.air);
+    return edit(next,mode==='plane'?'wall':'air')
    }
    apply(p,A.reuse(source,root.mode),true)
   });
@@ -209,6 +224,10 @@ const AnchorUI=(()=>{
    click('anchorReviewOpen',()=>{cancel();AnchorReview.open(p)});
    if(b.v===3){
     click('anchorCover',()=>edit(b,'cover'));
+    click('anchorCorrect',()=>{
+     cancel();
+     if(editable(p))AnchorFixUI.open(p,editable)
+    });
     if($('anchorLegacy'))click('anchorLegacy',()=>apply(p,b.base,true));
     if(b.air)click('anchorSaveCamera',()=>{
      const url=URL.createObjectURL(new Blob([JSON.stringify(b.air.camera)],{type:'application/json'}));
@@ -245,7 +264,9 @@ const AnchorUI=(()=>{
    click('anchorExport',()=>{
     const data=b.v===3?S.withParams(b,{aspect:aspectOf(p)}):b;
     if(!A.valid(data,pool[b.asset]))return tell('当前字面超出投影范围，请调整大小');
-    const url=URL.createObjectURL(new Blob([JSON.stringify(A.exported(data))],{type:'application/json'}));
+    const track=A.exported(data);
+    if(!track)return tell('旧版四角轨迹不能记录背面、侧边或不可见帧。请保存完整工程。');
+    const url=URL.createObjectURL(new Blob([JSON.stringify(track)],{type:'application/json'}));
     download(url,'RIFT-'+b.mode+'-'+A.active(b).reference+'.json');
     setTimeout(()=>URL.revokeObjectURL(url),30000)
    });
@@ -275,9 +296,10 @@ const AnchorUI=(()=>{
   if(pose){
    const t=A.active(b),points=b.tracks?.support?.[pose.frame-t.source.start];
    status='源帧 '+pose.frame+' · '+Math.round(100*pose.confidence)+'%'+(points?' · '+points[0]+' 点':'')+
-    (pose.edited?' · 已手调':'')+(pose.reason?' · '+pose.reason:'')
-  }else if(b)status='当前帧不在同源轨迹内，锚点层已隐藏';
+    (pose.edited?' · 已手调':pose.corrected?' · 修正过渡':'')+(pose.reason?' · '+pose.reason:'')
+  }else if(b)status=b.mode==='pin'&&b.air?.card?'本帧不可见，请用三维摆放调整或换帧':'当前帧不在同源轨迹内，锚点层已隐藏';
   else status=mode==='pin'?'解算相机可调远近，跟随背景只做二维移动':'先框同面纹理，再用已知比例矩形标定墙面';
+  if(b?.v===3&&pose&&S.parameter(b).blur)status+=' · 动态模糊 '+S.parameter(b).blur+'%';
   set('anchorState',status);
   $('anchorState').classList.toggle('warn',!!b&&(!pose||!!pose.reason));
   if(b){
@@ -307,6 +329,13 @@ const AnchorUI=(()=>{
   for(let t=p.start;t<p.start+p.d;t++){
    const pose=R.current(doc,t,pool,b,ratio);
    if(pose?.edited)keys.push(t);
+   else if(!pose&&b.v===3){
+    const {c,local}=locate(doc,t);
+    if(c.asset===b.asset){
+     const n=TimeMap.frame(c,local,pool[c.asset]);
+     if(S.fixes(b,n).some(k=>k?.frame===n))keys.push(t)
+    }
+   }
    if(!pose||pose.reason){
     if(red.at(-1)?.[1]===t)red.at(-1)[1]++;
     else red.push([t,t+1]);
@@ -363,7 +392,7 @@ const AnchorUI=(()=>{
   sync();refresh();paint()
  }
  function abort(){
-  AnchorReview.stop();SpatialUI.stop();
+  AnchorReview.stop();SpatialUI.stop();AnchorFixUI.stop();
   if(!job)return;
   job.controller.abort();job=null
  }
@@ -373,7 +402,7 @@ const AnchorUI=(()=>{
   const rect=R.bounds(g,p,pool),s=camera.source;
   if(p.start>f||p.start+p.d<=f||doc.hide.v)throw Error('请停在图层与主视频重叠处');
   const b=S.air(old,id,camera,[s.width/2,s.height/2],rect.h*s.width/Geometry.base(pool[id],false).w,rect.w/rect.h);
-  SpatialUI.open(p,b,'air',apply,editable)
+  SpatialUI.open(p,b,'air',apply,editable,true)
  }
  async function analyze(p,region,spot,camera=null,forceWall=false){
   const {c,start,local}=picture(),a=pool[c.asset],origin=TimeMap.frame(c,local,a);
@@ -439,6 +468,7 @@ const AnchorUI=(()=>{
    return [(q.x+960)*k,(q.y+540)*k]
   };
   function handle(pt,id,label){
+   if(!pt.every(Number.isFinite))return '';
    return '<button type="button" data-anchor-handle="'+id+'" title="'+label+'" aria-label="'+label+
     '" style="left:'+pt[0]+'px;top:'+pt[1]+'px"></button>'
   }
@@ -446,7 +476,8 @@ const AnchorUI=(()=>{
   if(pose.corners){
    points=pose.corners.map(screen);
    if(p.source.anchor25?.v!==3)out=points.map((pt,i)=>handle(pt,i,'拖动'+['左上','右上','右下','左下'][i]+'角')).join('');
-   out+=handle(screen(p.source.anchor25?.v===3?A.project(pose.matrix,.5,.5):A.center(pose.corners)),'move','移动四角')
+   const b=p.source.anchor25,pivot=b.mode==='pin'&&b.air?.card?.pivot||[.5,.5];
+   out+=handle(screen(b.v===3?A.project(pose.matrix,...pivot):A.center(pose.corners)),'move','移动字面')
   }else{
    const pt=screen(pose.position);
    const rad=pose.rotation*Math.PI/180;
@@ -489,6 +520,9 @@ const AnchorUI=(()=>{
   if(e.button!==0||drag||!p||!editable(p)||(!handle&&!armed))return;
   e.preventDefault();e.stopPropagation();
   const pose=current(p),box=mainBox(doc,f,pool),r=canvas.getBoundingClientRect();
+  if(armed?.action==='move'&&!pose){
+   cancel();return tell('请换到字面可见的帧，或在三维摆放中修改坐标')
+  }
   const a=pool[picture().c.asset],s={width:a.width,height:a.height};
   const d=drag={p,pose,box,r,s,k:1920/r.width,id:e.pointerId,frame:f,owner:doc,handle,action:armed?.action};
   d.from=native(e,d);
@@ -514,7 +548,8 @@ const AnchorUI=(()=>{
    return
   }
   if(p.source.anchor25?.v===3){
-   const center=A.project(pose.matrix,.5,.5);
+   const b=p.source.anchor25,pivot=b.mode==='pin'&&b.air?.card?.pivot||[.5,.5];
+   const center=A.project(pose.matrix,...pivot);
    const at=d.action==='move'?to:center.map((v,i)=>v+to[i]-from[i]);
    d.next=S.move(p.source.anchor25,pose.frame,at);
    const next=d.next&&A.sample(d.next,pose.frame,aspectOf(p));
@@ -568,7 +603,8 @@ const AnchorUI=(()=>{
    if(region[1][0]-region[0][0]<12||region[2][1]-region[1][1]<12)return tell('请在背景上拖出更大的矩形');
    analyze(p,region,spot,null,action==='wall').catch(e=>tell(e.message));return
   }
-  if(invalid)tell('四角不能交叉或翻面');
+  if(invalid)tell(p.source.anchor25?.air?.card&&p.source.anchor25.mode==='pin'?
+   '这个位置在本帧不可见，请在三维摆放中调整。':'四角不能交叉或翻面');
   if(!next||invalid||!apply(p,next))paint()
  }
  function init(){

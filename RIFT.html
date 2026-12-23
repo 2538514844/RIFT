@@ -1101,7 +1101,36 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 #perspectiveDesk input[type=checkbox]{accent-color:var(--a)}
 #spInfo{font-size:12px;line-height:18px;min-height:18px;margin:10px 0;color:#afc5cb}
 #spInfo.warn{color:#ffbe88}
-#dialog .spEnd{justify-content:flex-end;gap:10px}
+#dialog .spEnd{justify-content:flex-end;gap:10px;flex-wrap:wrap}
+#dialog .spMotion{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-right:auto;color:#afc5cb;font-size:12px}
+#dialog .spMotion input[type=range]{width:156px;accent-color:var(--a)}
+#dialog:has(#perspectiveDesk .cardDesk){width:min(1440px,95vw)}
+.cardDesk{display:grid;grid-template-columns:minmax(0,1fr) 315px;gap:16px;align-items:start}
+.cardView{min-width:0}
+.cardView .subbtn,#spTransform .subbtn{height:29px;padding:0 10px;font-size:12px}
+.cardView .subbtn[aria-pressed=true]{background:#22413c;color:#92f6db;box-shadow:inset 0 0 0 1px #487e72}
+.cardView #spCanvas{width:min(100%,calc((89vh - 305px)*1.9))}
+#spTransform{border:1px solid #363d49;background:#191e26;border-radius:9px;padding:0 13px}
+#spTransform fieldset{border:0;min-width:0;margin:0;padding:0}
+.cardGroup{padding:12px 0;border-bottom:1px solid #323a46}
+.cardHeading,.cardValues,.cardRay{display:flex;align-items:center;gap:8px}
+.cardHeading{min-height:26px;font-size:12px;color:#abb6c6}
+.cardHeading strong{margin-right:auto;color:#eef3fa;font-size:13px}
+.cardValues{margin-top:8px}
+#spTransform .cardField{flex:1;min-width:0;gap:5px;color:#b9c4d2;font-variant-numeric:tabular-nums}
+#spTransform .axisX{color:#ff8888}
+#spTransform .axisY{color:#69e8b0}
+#spTransform .axisZ{color:#73bfff}
+#spTransform input[type=number]{flex:1;width:0;min-width:0;font:12px/18px ui-monospace,Consolas,monospace;padding-inline:5px}
+#spTransform input[type=number]:focus{outline:1px solid var(--a)}
+#spTransform input[aria-invalid=true]{border-color:#fa876b}
+#spTransform input[type=number]::-webkit-inner-spin-button{display:none}
+#spTransform #spLegacy{margin:12px 0 0;color:#ffc58c}
+#spTransform fieldset:disabled{opacity:.55}
+.cardRay{font-size:12px;color:#abb6c6;padding-top:10px}
+.cardFoot{font-size:12px;line-height:1.8;color:#a2b2c4;padding:11px 0}
+@media(max-width:1040px){.cardDesk{grid-template-columns:1fr}#spTransform fieldset{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.cardFoot{display:none}}
+@media(max-width:660px){#spTransform fieldset{display:block}}
 #cameraSettings select{min-width:180px}
 #cameraSettings #cameraAngleRow:not([hidden]){display:flex;margin-top:12px}
 #anchorBlock .sp-tools{margin:8px 0}
@@ -1117,6 +1146,46 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 #anchorReview .ar-controls { justify-content:flex-start; flex-wrap:wrap; gap:6px }
 #anchorReview button,#anchorReview select { height:30px; padding:0 11px; font-size:12px }
 #arLocate { margin-left:auto }
+/* Native-frame manual corrections. The guides are a display-only overlay. */
+#anchorBlock #anchorCorrect{border-color:#417c6e;color:var(--a)}
+#dialog:has(#fixDesk){width:min(1500px,96vw);padding:14px 18px;max-height:96vh}
+#fixDesk{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:14px 18px;align-items:start;margin-top:12px;color:var(--mid);font-size:12px}
+.fixMain{min-width:0}
+#afCanvas{display:block;width:min(100%,calc((95vh - 250px)*16/9));min-width:min(100%,380px);height:auto;touch-action:none;cursor:move}
+#afCanvas.loading{opacity:.4;cursor:progress}
+#fixDesk aside{min-width:0;padding:14px;background:#171b22;border:1px solid #343c47;border-radius:10px}
+.fixLine,.fixScope{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.fixLine{margin-top:10px}
+.fixLine>span{margin-right:auto}
+.fixLine>strong{font-variant-numeric:tabular-nums;color:var(--font)}
+#fixDesk button{padding:0 11px;font-size:12px;height:30px}
+#fixDesk button.on{color:var(--a);border-color:#396e62;background:#203e38}
+.fixScope{padding:3px;gap:4px;background:#101218;border-radius:7px}
+#fixDesk .fixScope button{flex:1;border-color:transparent}
+#fixDesk .fixScope button:not(.on){background:none}
+#afScope{margin:12px 0 14px;color:var(--font);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fixFields{display:grid;grid-template-columns:1fr 1fr;gap:9px 12px;margin-top:9px}
+#fixDesk label,#fixDesk label span{display:flex;align-items:center;justify-content:space-between;gap:5px}
+#fixDesk label span{padding:0 6px;border-radius:5px;border:1px solid #39414c;color:#91a3b3;background:#10151c}
+#fixDesk label span:focus-within{border-color:var(--a)}
+#fixDesk label span:has(:invalid){border-color:#ff8672}
+#fixDesk input[type=number]{width:62px;padding:0 1px;height:29px;color:var(--font);background:transparent;outline:0;font:13px var(--mono)}
+#fixDesk input[type=number]::-webkit-inner-spin-button{display:none}
+.fixRadius{padding:13px 0;margin:14px 0;border-block:1px solid #343c47}
+#afRange,#afInfo{line-height:1.7;color:#9eb2c1;margin-top:8px}
+#afInfo{min-height:41px}
+#afInfo.warn{color:#ffbe88}
+#afState,#afStatus{color:var(--a)}
+#fixDesk #afState{margin-left:auto;margin-right:0}
+.fixRail{position:relative;margin:12px 0 10px;padding-bottom:5px}
+#afSeek{display:block}
+#afMarks{position:absolute;left:6px;right:6px;bottom:0;pointer-events:none}
+#afMarks i{position:absolute;display:block;width:6px;height:6px;background:var(--a);transform:translate(-50%,-50%) rotate(45deg)}
+#fixDesk footer{grid-column:1/-1;border-top:1px solid #363a44;padding-top:12px;margin-top:0}
+#fixDesk #afApply{padding-inline:21px}
+#fixDesk #afApply:disabled{color:var(--mid);background:var(--surface);opacity:.65}
+@media(max-width:925px){#fixDesk{grid-template-columns:1fr}#fixDesk aside{display:grid;grid-template-columns:1fr 1fr;gap:8px 15px}.fixRadius{margin:0}#fixDesk .fixLine{margin-top:6px}}
+@media(max-width:670px){#fixDesk aside{display:block}.fixRadius{margin-top:10px}}
 </style>
 </head>
 <body>
@@ -3414,9 +3483,237 @@ if(typeof module!=='undefined')module.exports=TimeMap;
 
 </script>
 <script>
+// Sparse corrections are in native source frames. They never replace the
+// solve, the tracked wall, or a card's immutable world transform.
+const AnchorCorrection=(()=>{
+ const fields=['dx','dy','scale','roll'],lensFields=[...fields,'pitch','yaw'];
+ const names=lens=>lens?lensFields:fields;
+ const zero=(lens=false)=>({dx:0,dy:0,scale:100,roll:0,...(lens?{pitch:0,yaw:0}:{})});
+ const blank=(v,lens=false)=>names(lens).every(k=>v[k]===(k==='scale'?100:0));
+ const between=(v,a,b)=>Number.isFinite(v)&&v>=a&&v<=b;
+ const exact=(o,keys)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
+ function valid(track,s,lens=false){
+  if(!s||!exact(track,['v','keys'])||track.v!==1||!Array.isArray(track.keys)||
+   !track.keys.length||track.keys.length>s.end-s.start)return false;
+  let previous=s.start-1;
+  for(const k of track.keys){
+   if(!exact(k,['frame','radius',...names(lens)])||!Number.isSafeInteger(k.frame)||
+    k.frame<=previous||k.frame>=s.end||!Number.isSafeInteger(k.radius)||!between(k.radius,0,s.fps*2)||
+    !between(k.dx,-4*s.width,4*s.width)||!between(k.dy,-4*s.height,4*s.height)||
+    !between(k.scale,1,10000)||!between(k.roll,-360,360)||
+    lens&&(!between(k.pitch,-360,360)||!between(k.yaw,-360,360)))return false;
+   previous=k.frame
+  }
+  return true
+ }
+ function index(keys,n){
+  let l=0,r=keys.length;
+  while(l<r){
+   const m=(l+r)>>1;
+   if((keys[m].frame??keys[m])<n)l=m+1;else r=m
+  }
+  return l
+ }
+ function put(track,n,value){
+  const keys=track?track.keys.slice():[],i=index(keys,n);
+  keys.splice(i,keys[i]?.frame===n?1:0,...(value?[{...value,frame:n}]:[]));
+  return keys.length?{v:1,keys}:undefined
+ }
+ function replace(p,name,track){
+  const next={...p};
+  if(track)next[name]=track;else delete next[name];
+  return next
+ }
+ const weight=x=>x>=1?0:1-x*x*(3-2*x);
+ // Exactly the requested number of frames on each side. The next one is
+ // untouched. Interpolate deltas only, and never cross a tracking break.
+ function at(track,n,breaks){
+  if(!track)return;
+  const keys=track.keys,i=index(keys,n);
+  if(keys[i]?.frame===n)return keys[i];
+  // Single-frame overrides must not shorten another key's falloff.
+  let left=i-1,right=i;
+  // At the supported 30/60 fps nothing more than 120 frames away can
+  // contribute to a sample or shorten the opposite ramp.
+  while(keys[left]?.radius===0&&n-keys[left].frame<=120)left--;
+  while(keys[right]?.radius===0&&keys[right].frame-n<=120)right++;
+  const a=keys[left],b=keys[right];
+  const allowed=k=>k&&k.radius&&(!breaks?.length||
+   index(breaks,k.frame+1)===index(breaks,n+1));
+  const prev=allowed(a),next=allowed(b),gap=prev&&next?b.frame-a.frame:Infinity;
+  const l=prev?weight((n-a.frame)/Math.min(a.radius+1,gap)):0;
+  const r=next?weight((b.frame-n)/Math.min(b.radius+1,gap)):0;
+  if(!l&&!r)return;
+  const out=zero(Object.hasOwn(a||b,'yaw'));
+  for(const k of Object.keys(out)){
+   const start=out[k];
+   out[k]+=(l?l*(a[k]-start):0)+(r?r*(b[k]-start):0)
+  }
+  return out
+ }
+ function camera(frame,key){
+  if(!frame||!key||!key.pitch&&!key.yaw)return frame;
+  // A single optical rotation acts on the whole camera, including t. The
+  // world-space camera centre -R^T t is therefore invariant.
+  const a=key.pitch*Math.PI/180,b=key.yaw*Math.PI/180;
+  const x=Math.cos(a),y=Math.sin(a),u=Math.cos(b),v=Math.sin(b);
+  const rows=[[u,v*y,v*x],[0,x,-y],[-v,u*y,u*x]];
+  const times=([i,j,k],m,col,step)=>i*m[col]+j*m[col+step]+k*m[col+step*2];
+  return {...frame,r:rows.flatMap(row=>[0,1,2].map(i=>times(row,frame.r,i,3))),
+   t:rows.map(row=>times(row,frame.t,0,1))}
+ }
+ const middle=s=>[s.width/2,s.height/2];
+ function affine(key,[x,y]){
+  if(!key||blank(key))return;
+  const angle=key.roll*Math.PI/180,a=key.scale*.01*Math.cos(angle),b=key.scale*.01*Math.sin(angle);
+  return [a,b,x+key.dx-a*x+b*y,y+key.dy-b*x-a*y]
+ }
+ const point=(m,[x,y])=>m?[m[0]*x-m[1]*y+m[2],m[1]*x+m[0]*y+m[3]]:[x,y];
+ function undoCenter(pt,s,local,lens){
+  // A local rotation and uniform scale pivot around the layer itself.
+  const x=pt[0]-(local?.dx||0),y=pt[1]-(local?.dy||0);
+  const m=affine(lens,middle(s));
+  if(!m)return [x,y];
+  const [a,b,tx,ty]=m,d=a*a+b*b;
+  return [(a*(x-tx)+b*(y-ty))/d,(a*(y-ty)-b*(x-tx))/d]
+ }
+ function transform(pose,m){
+  if(!m)return pose;
+  const [a,b,x,y]=m,v=pose.matrix,out=v.slice();
+  for(let i=0;i<3;i++){
+   out[i]=a*v[i]-b*v[i+3]+x*v[i+6];
+   out[i+3]=b*v[i]+a*v[i+3]+y*v[i+6]
+  }
+  return {...pose,matrix:out,corners:pose.corners.map(pt=>point(m,pt))}
+ }
+ function apply(pose,s,pivot,local,lens){
+  if(!pose||!local&&!lens)return pose;
+  const group=affine(lens,middle(s));
+  const origin=pivot?.every(Number.isFinite)?point(group,pivot):middle(s);
+  const next=transform(transform(pose,group),affine(local,origin));
+  return {...next,corrected:true,edited:!!pose.edited||local?.frame===pose.frame||lens?.frame===pose.frame}
+ }
+ return {names,zero,blank,valid,put,replace,at,camera,middle,affine,point,undoCenter,apply}
+})();
+if(typeof module!=='undefined')module.exports=AnchorCorrection;
+
+</script>
+<script>
+// A floating card in reference camera coordinates. +X right, +Y down,
+// +Z away. A single local-to-world transform is shared by all source frames.
+const SpaceCard=(()=>{
+ const correction=typeof module!=='undefined'?require('./anchor-correction.js'):AnchorCorrection;
+ const rad=Math.PI/180;
+ const unit=[[0,0],[1,0],[1,1],[0,1]];
+ const defaults=()=>({v:1,pitch:0,yaw:0,wide:1,pivot:[.5,.5],lock:true});
+ const finite=Number.isFinite;
+ const reference=p=>p.camera.frames[p.camera.reference-p.camera.source.start];
+ const at=(p,n,fixAt=n)=>correction.camera(p.camera.frames[n-p.camera.source.start],correction.at(p.lensFix,fixAt));
+ const add=(a,b,k=1)=>[a[0]+k*b[0],a[1]+k*b[1],a[2]+k*b[2]];
+ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+ function rotate(r,[x,y,z]){
+  return [r[0]*x+r[1]*y+r[2]*z,r[3]*x+r[4]*y+r[5]*z,r[6]*x+r[7]*y+r[8]*z]
+ }
+ function fixed(p){return {...p,facing:false,card:p.card||defaults()}}
+ function position(p){
+  const {width,height}=p.camera.source,k=p.depth/reference(p).f;
+  return [(p.center[0]-width/2)*k,(p.center[1]-height/2)*k,p.depth]
+ }
+ const worldHeight=p=>p.height*p.depth/reference(p).f;
+ function place(p,[x,y,z],h=worldHeight(p)){
+  const {width,height}=p.camera.source,f=reference(p).f;
+  if(![x,y,z,h].every(finite)||z<=0||h<=0)return null;
+  // Rotation-only solves have no scale. Keep their conventional Z of one.
+  const depth=p.camera.model==='rotation'?1:z;
+  return {...p,center:[width/2+f*x/z,height/2+f*y/z],depth,height:h*f/z}
+ }
+ // Intrinsic Y-X-Z rotation, including roll around the actual card normal.
+ function axes(p){
+  const {yaw,pitch}=p.card||defaults(),cy=Math.cos(rad*yaw),sy=Math.sin(rad*yaw);
+  const cx=Math.cos(rad*pitch),sx=Math.sin(rad*pitch),cz=Math.cos(rad*p.angle),sz=Math.sin(rad*p.angle);
+  const x=[cy,0,-sy],y=[sy*sx,cx,cy*sx],z=[sy*cx,-sx,cy*cx];
+  return {right:x.map((v,i)=>v*cz+y[i]*sz),down:y.map((v,i)=>v*cz-x[i]*sz),normal:z,
+   // The three ring axes are the derivatives of this rotation order.
+   rings:[x,[0,1,0],z]}
+ }
+ function geometry(p,aspect=p.aspect){
+  const {right,down,normal}=axes(p),{pivot,wide}=p.card||defaults(),h=worldHeight(p);
+  const origin=position(p),u=right.map(v=>v*h*aspect*wide),v=down.map(v=>v*h);
+  const corner=add(add(origin,u,-pivot[0]),v,-pivot[1]);
+  return {origin,normal,corner,u,v,point:(x,y)=>add(add(corner,u,x),v,y)}
+ }
+ function pivot(p,uv,aspect=p.aspect){
+  const center=geometry(p,aspect).point(...uv),next=place(p,center);
+  return next&&{...next,card:{...p.card,pivot:uv.slice()}}
+ }
+ function cameraPoint(p,n,point){
+  const frame=at(p,n);
+  return frame&&add(rotate(frame.r,point),frame.t)
+ }
+ function screen(p,n,point){
+  const q=cameraPoint(p,n,point);
+  if(!q||q[2]<=1e-8)return;
+  const {width,height}=p.camera.source,k=at(p,n).f/q[2];
+  return [q[0]*k+width/2,q[1]*k+height/2]
+ }
+ // Clip in homogeneous coordinates before the perspective divide. Keep
+ // the original UV mapping, including when the first corner is behind us.
+ function projected(matrix,back){
+  const near=1e-7;
+  const points=unit.map(([x,y])=>[0,3,6].map(i=>matrix[i]*x+matrix[i+1]*y+matrix[i+2]));
+  const clipped=points.some(p=>p[2]<near),corners=[];
+  for(let i=0;i<4;i++){
+   const a=points[i],b=points[(i+1)%4];
+   if(a[2]>=near)corners.push([a[0]/a[2],a[1]/a[2]]);
+   if((a[2]<near)===(b[2]<near))continue;
+   const t=(near-a[2])/(b[2]-a[2]);
+   corners.push([(a[0]+t*(b[0]-a[0]))/near,(a[1]+t*(b[1]-a[1]))/near])
+  }
+  if(corners.length<3||!corners.every(q=>q.every(finite)))return;
+  return {matrix:clipped?matrix:matrix.map(x=>x/matrix[8]),corners,back,clipped}
+ }
+ // Build K[R|t] times the fixed plane directly. This preserves signed
+ // foreshortening and back faces without fitting a quad at a grazing angle.
+ function sample(p,n,aspect,fixAt=n){
+  const frame=at(p,n,fixAt);
+  if(!frame)return;
+  const {corner,u,v,normal}=geometry(p,aspect),{width,height}=p.camera.source;
+  const a=rotate(frame.r,u),b=rotate(frame.r,v),c=add(rotate(frame.r,corner),frame.t);
+  const side=dot(rotate(frame.r,normal),c);
+  if(Math.abs(side)<1e-12)return;
+  const m=[];
+  for(let i=0;i<2;i++)for(const pt of [a,b,c])m.push(pt[i]*frame.f+pt[2]*(i?height:width)/2);
+  const face=projected([...m,a[2],b[2],c[2]],side<0);
+  if(!face)return;
+  return {frame:n,...face,confidence:frame.confidence,held:false,hold:false,occluded:false,
+   edited:false,extrapolated:false,reason:frame.confidence<.7?'相机参照偏弱':''}
+ }
+ // A one-shot placement suggestion only. The orientation is the mean
+ // direction from the shot's camera centres toward the fixed world pivot.
+ function suggest(p){
+  const o=position(p),sum=[0,0,0];
+  for(const frame of p.camera.frames){
+   const {r,t}=frame;
+   const ray=o.map((v,i)=>v+r[i]*t[0]+r[3+i]*t[1]+r[6+i]*t[2]);
+   const length=Math.hypot(...ray);
+   if(length>1e-8&&dot(ray,r.slice(6))>0)
+    for(let i=0;i<3;i++)sum[i]+=frame.confidence*ray[i]/length
+  }
+  const [x,y,z]=sum;
+  if(Math.hypot(...sum)<1e-8)return;
+  return {yaw:Math.atan2(x,z)/rad,pitch:Math.atan2(-y,Math.hypot(x,z))/rad}
+ }
+ return {defaults,fixed,position,place,worldHeight,axes,geometry,pivot,screen,cameraPoint,projected,sample,suggest}
+})();
+if(typeof module!=='undefined')module.exports=SpaceCard;
+
+</script>
+<script>
 // Geometric placements use native source coordinates. The original binding
 // stays untouched, including any legacy pin or manual corrections.
 function createSpatial(A){
+ const card=typeof module!=='undefined'?require('./space-card.js'):SpaceCard;
+ const correction=typeof module!=='undefined'?require('./anchor-correction.js'):AnchorCorrection;
  const finite=Number.isFinite,int=Number.isSafeInteger;
  const keys=(o,s)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&
   Object.keys(o).length===s.split(' ').length&&s.split(' ').every(k=>Object.hasOwn(o,k));
@@ -3486,8 +3783,10 @@ function createSpatial(A){
    !ruler.every(p=>bounded(p,original.tracks.plane.source))||!A.sample({...original,mode:'plane'},n))return null;
   const b=foundation(old,original.asset,'plane');
   b.wall={ruler,frame:n,ratio,aspect,center:[ratio/2,.5],height:Math.min(.8,.8*ratio/aspect),angle:0};
+  if(old?.wall?.blur!==undefined)b.wall.blur=old.wall.blur;
+  if(old?.wall?.fix)b.wall.fix=old.wall.fix;
   if(old?.wall||preserve){
-   const prev=old?.wall?sample({...old,mode:'plane'},n):A.sample({...original,mode:'plane'},n);
+   const prev=old?.wall?projected({...old,mode:'plane'},n):A.sample({...original,mode:'plane'},n);
    const m=wallMatrix(b,n);
    if(prev?.corners&&m){
     const points=prev.corners.map(pt=>inverse(m,pt));
@@ -3503,7 +3802,8 @@ function createSpatial(A){
   return b
  }
  function airMatrix(p,n){
-  const {camera:c,depth}=p,{source:s}=c,v=c.frames[n-s.start],r=c.frames[c.reference-s.start];
+  const {camera:c,depth}=p,{source:s}=c,r=c.frames[c.reference-s.start];
+  const v=correction.camera(c.frames[n-s.start],correction.at(p.lensFix,n));
   if(!v)return null;
   const x=s.width/2,y=s.height/2,k=depth/r.f;
   // Transform [x,y,1] on a fixed reference-depth plane into the new camera.
@@ -3517,9 +3817,10 @@ function createSpatial(A){
   return m
  }
  function map(b,n){return b.mode==='pin'?airMatrix(b.air,n):wallMatrix(b,n)}
- function sample(b,n,aspect){
+ function projected(b,n,aspect,fixAt=n){
   const t=active(b);
   if(!t||!int(n)||n<t.source.start||n>=t.source.end)return;
+  if(b.mode==='pin'&&b.air.card)return card.sample(b.air,n,aspect,fixAt);
   const p=parameter(b),m=map(b,n),wall=b.mode==='plane';
   if(!m)return;
   let q;
@@ -3537,14 +3838,75 @@ function createSpatial(A){
    occluded:!!obs.occluded,edited:!!obs.edited,extrapolated:outside,
    reason:obs.reason||(obs.confidence<.7?'相机参照偏弱':'')}
  }
+ function fixes(b,n){
+  const p=parameter(b);
+  return [correction.at(p.fix,n,b.mode==='plane'?b.base.tracks.breaks:undefined),correction.at(p.lensFix,n)]
+ }
+ function sample(b,n,aspect,fixAt=n){
+  const pose=projected(b,n,aspect,fixAt);
+  if(!pose)return;
+  const p=parameter(b);
+  if(!p.fix&&!p.lensFix)return pose;
+  return correction.apply(pose,active(b).source,transform(pose.matrix,p.card?.pivot||[.5,.5]),...fixes(b,fixAt))
+ }
  function withParams(b,changes){
   const key=b.mode==='plane'?'wall':'air';
   return {...b,[key]:{...b[key],...changes}}
  }
+ const ratio=(x,y)=>Math.max(x/y,y/x);
+ const sides=q=>q.map(([x,y],i)=>[q[(i+1)%4][0]-x,q[(i+1)%4][1]-y]);
+ const lengths=v=>v.map(e=>Math.hypot(...e));
+ const taper=d=>Math.max(ratio(d[0],d[2]),ratio(d[1],d[3]));
+ // Inspect the fixed plane across the shot. These are placement aids only.
+ // Never animate the size, orientation or perspective to meet a threshold.
+ function distortion(b){
+  const wall=b.mode==='plane',fixed=wall?b:withParams(b,{facing:false});
+  const p=parameter(fixed),aspect=p.aspect*(p.card?.wide??1),t=active(fixed),{width,height}=t.source;
+  let worst;
+  for(const {frame} of t.frames){
+   const pose=sample(fixed,frame);
+   if(!pose){
+    if(p.card)continue;
+    return {frame,risk:true,invalid:true}
+   }
+   if(pose.clipped)continue;
+   const q=pose.corners;
+   if([0,1].some(i=>q.every(pt=>pt[i]<0)||q.every(pt=>pt[i]>(i?height:width))))continue;
+   const v=sides(q),d=lengths(v),edge=taper(d);
+   const stretch=ratio((d[0]+d[2])/(d[1]+d[3]),aspect);
+   const skew=Math.max(...v.map(([x,y],i)=>{
+    const j=(i+1)%4;
+    return Math.abs(x*v[j][0]+y*v[j][1])/(d[i]*d[j])
+   }));
+   // For a wall the oblique angle is intentional. For free type also
+   // flag 25% taper, 20% stretch or 12° shear in fixed orientation.
+   const score=wall?(edge-1)/.5:Math.max((edge-1)/.25,(stretch-1)/.2,skew/Math.sin(Math.PI/15));
+   if(!worst||score>worst.score)worst={frame,taper:edge,stretch,skew,score,risk:score>1}
+  }
+  return worst
+ }
+ // A single uniform reduction in wall coordinates brings opposite sides
+ // closer in apparent length while keeping vanishing points and position.
+ function fitWall(b){
+  if(b.mode!=='plane')return;
+  const matrices=active(b).frames.map(p=>sample(b,p.frame)?.matrix);
+  if(matrices.some(m=>!m))return;
+  function fits(scale){
+   const pts=corners.map(([u,v])=>[.5+scale*u,.5+scale*v]);
+   return matrices.every(m=>taper(lengths(sides(pts.map(pt=>transform(m,pt)))))<=1.5)
+  }
+  if(fits(1))return 1;
+  let low=0,high=1;
+  for(let i=0;i<12;i++){
+   const k=(low+high)/2;
+   if(fits(k))low=k;else high=k
+  }
+  return low
+ }
  function move(b,n,pt){
   const m=map(b,n);
   if(!m)return null;
-  const center=inverse(m,pt);
+  const center=inverse(m,correction.undoCenter(pt,active(b).source,...fixes(b,n)));
   if(!point(center)||!point(transform(m,center)))return null;
   return withParams(b,{center})
  }
@@ -3553,19 +3915,38 @@ function createSpatial(A){
      !asset||!parameter(b)||!Array.isArray(b.cover))return false;
   const {base,wall,air}=b;
   if(base!==null&&(![1,2].includes(base?.v)||base.asset!==b.asset||!A.valid(base,asset)))return false;
+  const fields=(p,names,s)=>{
+   if(!p)return false;
+   if(Object.hasOwn(p,'fix')){
+    if(!correction.valid(p.fix,s))return false;
+    names+=' fix'
+   }
+   if(Object.hasOwn(p,'lensFix')){
+    if(p!==air||!p.card||!correction.valid(p.lensFix,s,true))return false;
+    names+=' lensFix'
+   }
+   return keys(p,names)||(keys(p,names+' blur')&&within(p.blur,0,200))
+  };
   const geometry=p=>point(p.center)&&p.center.every(x=>Math.abs(x)<1e6)&&within(p.angle,-360,360)&&
     within(p.height,1e-5,1e6)&&within(p.aspect,.001,1000);
   if(wall!==null){
-   if(!base||!keys(wall,'frame ruler ratio aspect center height angle')||!int(wall.frame)||
+   if(!base||!fields(wall,'frame ruler ratio aspect center height angle',base.tracks.plane.source)||!int(wall.frame)||
     !geometry(wall)||!within(wall.ratio,.02,50)||!A.matrix(wall.ruler)||
     !wall.ruler.every(pt=>bounded(pt,base.tracks.plane.source))||
     !A.sample({...base,mode:'plane'},wall.frame))return false
   }
   if(air!==null){
-   if(!keys(air,'camera center height aspect angle depth facing')||!geometry(air)||
+   const hasCard=!!air&&Object.hasOwn(air,'card');
+   if(!fields(air,'camera center height aspect angle depth facing'+(hasCard?' card':''),air?.camera?.source)||!geometry(air)||
     !validCamera(air.camera,asset)||!within(air.depth,.05,50)||typeof air.facing!=='boolean'||
     air.camera.model==='rotation'&&air.depth!==1||
     base&&!sameSource(base.tracks.plane.source,air.camera.source))return false
+   if(hasCard){
+    const c=air.card;
+    if(air.facing||!keys(c,'v pitch yaw wide pivot lock')||c.v!==1||typeof c.lock!=='boolean'||
+     !within(c.pitch,-360,360)||!within(c.yaw,-360,360)||!within(c.wide,.0001,10000)||
+     !point(c.pivot)||!c.pivot.every(x=>within(x,-100,100)))return false
+   }
   }
   const {source:s}=active(b);
   if(b.cover.length>s.end-s.start||!b.cover.every((item,i)=>keys(item,'frame polygon')&&
@@ -3574,21 +3955,27 @@ function createSpatial(A){
   for(const mode of ['pin','plane']){
    const target={...b,mode};
    if(!parameter(target))continue;
+   // Visibility is per frame. A rigid card can turn edge-on or leave the
+   // camera frustum without invalidating its transform or the project.
+   if(mode==='pin'&&air?.card)continue;
    for(let n=s.start;n<s.end;n++)if(!sample(target,n))return false
   }
   return true
  }
  function exportTrack(b){
   const t=active(b);
-  const frames=t.frames.map(({frame})=>{
-   const {corners,matrix,held,occluded,confidence}=sample(b,frame);
-   return {frame,corners,matrix,held,occluded,confidence}
-  });
+  const frames=[];
+  for(const {frame} of t.frames){
+   const pose=sample(b,frame);
+   if(!pose||pose.clipped||pose.back||!A.matrix(pose.corners))return null;
+   const {corners,matrix,held,occluded,confidence}=pose;
+   frames.push({frame,corners,matrix,held,occluded,confidence})
+  }
   return {version:'rift.anchor/1',mode:'plane',engine:t.engine||'lk',source:t.source,
    reference:t.reference,frames,manual:[]}
  }
- return {valid,validCamera,sameSource,active,parameter,base,wall,air,wallMatrix,airMatrix,map,
-  sample,move,withParams,rectangle,exportTrack}
+ return {valid,validCamera,sameSource,active,parameter,base,wall,air,wallMatrix,airMatrix,map,card,correction,fixes,
+  sample,move,withParams,distortion,fitWall,rectangle,exportTrack}
 }
 if(typeof module!=='undefined')module.exports=createSpatial;
 
@@ -3945,7 +4332,7 @@ const Anchor25=(()=>{
   return sample(b,TM.frame(clip,local,asset),aspect)
  }
  const spatial=(typeof module!=='undefined'?require('./spatial.js'):createSpatial)({valid,matrix,project,center,uv,sample,count:TM.count});
- return {matrix,project,center,validTrack,valid,active,imported,fromFile,setKey,sample,frame,defaults,place,resetPlacement,reuse,exported,spatial}
+ return {matrix,project,uv,center,validTrack,valid,active,imported,fromFile,setKey,sample,frame,defaults,place,resetPlacement,reuse,exported,spatial}
 })();
 if(typeof module!=='undefined')module.exports=Anchor25;
 
@@ -8326,6 +8713,125 @@ const TypeRender=(()=>{
 
 </script>
 <script>
+// Center the exposure on the displayed pose. Directions come from native
+// adjacent frames, never the last frame the player happened to draw.
+const AnchorExposure=(()=>{
+ const A=typeof module!=='undefined'?require('./anchor.js'):Anchor25;
+ const distance=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
+ const peak=(p,q)=>Math.max(...p.corners.map((pt,i)=>distance(pt,q.corners[i])));
+ const safe=p=>p&&!p.clipped&&!p.hold&&!p.held&&p.confidence>=.3;
+ function plan(b,pose,aspect){
+  if(b?.v!==3||!safe(pose))return;
+  const strength=A.spatial.parameter(b).blur;
+  if(!(Number.isFinite(strength)&&strength>0&&strength<=200))return;
+  const s=A.active(b).source,n=pose.frame,size=Math.max(s.width,s.height);
+  const breaks=b.mode==='plane'?b.base.tracks.breaks:null;
+  function adjacent(frame){
+   if(frame<s.start||frame>=s.end||breaks?.includes(Math.max(frame,n)))return;
+   // Measure the underlying camera motion in the current correction.
+   // A one-frame repair must not add a trail to its untouched neighbour.
+   const p=A.spatial.sample(b,frame,aspect,n);
+   if(safe(p)&&!!p.back===!!pose.back&&peak(p,pose)<size*.32)return p
+  }
+  // Backwards differences follow the exposure visible on a recorded frame.
+  // A forward sample is safe only at the start of the tracked shot.
+  let other=adjacent(n===s.start?n+1:n-1);
+  if(!other)return;
+  const still=size/3840;
+  if(peak(other,pose)<still){
+   // A single duplicated source frame between moves must keep the same
+   // exposure as its twin. A stationary interval has no trail.
+   if(n<=s.start+1||breaks?.includes(n-1))return;
+   const next=adjacent(n+1);
+   if(!next||peak(next,pose)<still)return;
+   other=adjacent(n-2);
+   if(!other||peak(other,pose)<still)return
+  }
+  const c=pose.corners;
+  const height=(distance(c[0],c[3])+distance(c[1],c[2]))*.5;
+  // Keep thin verticals legible even when a rapid turn crosses several
+  // character widths in a single exposure.
+  const cap=Math.min(size*.015,height*.125)*Math.sqrt(strength/65);
+  const shutter=.42*strength/100;
+  if(Math.min(cap,peak(other,pose)*shutter)<size/3200)return;
+  return {other,pose,shutter,cap}
+ }
+ function multiply(a,b){
+  return a.map((_,i)=>{
+   const r=i-i%3,j=i%3;
+   return a[r]*b[j]+a[r+1]*b[j+3]+a[r+2]*b[j+6]
+  })
+ }
+ function adjugate([a,b,c,d,e,f,g,h,j]){
+  return [e*j-f*h,c*h-b*j,b*f-c*e,f*g-d*j,a*j-c*g,c*d-a*f,d*h-e*g,b*g-a*h,a*e-b*d]
+ }
+ // nativeToPixel is the current picture's affine transform. Apply it to
+ // both exposures, so a reframing/flip does not change the source shutter.
+ function field(plan,nativeToPixel){
+  if(!plan)return;
+  const {pose,other,cap,shutter}=plan;
+  const a=multiply(nativeToPixel,pose.matrix),b=multiply(nativeToPixel,other.matrix);
+  const inv=adjugate(a),det=a[0]*inv[0]+a[1]*inv[3]+a[2]*inv[6];
+  if(!Number.isFinite(det)||Math.abs(det)<1e-12)return;
+  // A mirrored picture has a negative determinant. Keep the homogeneous
+  // divisor positive at the visible face, independent of that reflection.
+  const m=multiply(b,inv).map(v=>v/det);
+  const scale=Math.hypot(nativeToPixel[0],nativeToPixel[3]);
+  const limit=Math.min(cap*scale,96);
+  if(!Number.isFinite(limit)||limit<.6||!m.every(Number.isFinite))return;
+  return {m,shutter,limit,pad:Math.ceil(limit/2)+1}
+ }
+ // A per-pixel projective velocity field follows turning and scaling too.
+ // Integrate premultiplied colour symmetrically to avoid a positional lag.
+ function filter(image,left,top,exposure){
+  if(!exposure)return;
+  const {width:w,height:h,data:out}=image,{m,shutter,limit}=exposure;
+  const src=out.slice(),cap2=limit*limit;
+  const a=m[0],b=m[1],c=m[2],d=m[3],e=m[4],f=m[5],g=m[6],j=m[7],k=m[8];
+  for(let y=0;y<h;y++){
+   const Y=y+top+.5,x0=left+.5;
+   let u=a*x0+b*Y+c,v=d*x0+e*Y+f,z=g*x0+j*Y+k;
+   for(let x=0;x<w;x++,u+=a,v+=d,z+=g){
+    if(!(z>1e-10))continue;
+    let dx=(x+x0-u/z)*shutter,dy=(Y-v/z)*shutter;
+    const len2=dx*dx+dy*dy;
+    if(!(len2>.36))continue;
+    const factor=1/Math.sqrt(1+len2/cap2);
+    dx*=factor;dy*=factor;
+    const radius=.5*Math.max(Math.abs(dx),Math.abs(dy));
+    const count=Math.min(24,Math.max(1,Math.ceil(radius)));
+    const sx=dx/(2*count+1),sy=dy/(2*count+1);
+    // Retain a quarter of the instantaneous exposure at the centre.
+    // Both terms use premultiplied colour, including translucent edges.
+    const i=(y*w+x)*4,core=src[i+3]*(2*count+1)/3;
+    let alpha=core,red=core*src[i],green=core*src[i+1],blue=core*src[i+2];
+    for(let tap=-count;tap<=count;tap++){
+     const px=x+tap*sx,py=y+tap*sy;
+     if(px<=-1||py<=-1||px>=w||py>=h)continue;
+     const ix=Math.floor(px),iy=Math.floor(py),fx=px-ix,fy=py-iy;
+     const p=(iy*w+ix)*4,q=p+w*4;
+     const A=ix>=0&&iy>=0?src[p+3]*(1-fx)*(1-fy):0;
+     const B=ix+1<w&&iy>=0?src[p+7]*fx*(1-fy):0;
+     const C=ix>=0&&iy+1<h?src[q+3]*(1-fx)*fy:0;
+     const D=ix+1<w&&iy+1<h?src[q+7]*fx*fy:0;
+     if(A){red+=A*src[p];green+=A*src[p+1];blue+=A*src[p+2]}
+     if(B){red+=B*src[p+4];green+=B*src[p+5];blue+=B*src[p+6]}
+     if(C){red+=C*src[q];green+=C*src[q+1];blue+=C*src[q+2]}
+     if(D){red+=D*src[q+4];green+=D*src[q+5];blue+=D*src[q+6]}
+     alpha+=A+B+C+D
+    }
+    out[i+3]=alpha*.75/(2*count+1);
+    if(alpha>0){out[i]=red/alpha;out[i+1]=green/alpha;out[i+2]=blue/alpha}
+    else out[i]=out[i+1]=out[i+2]=0
+   }
+  }
+ }
+ return {plan,field,filter}
+})();
+if(typeof module!=='undefined')module.exports=AnchorExposure;
+
+</script>
+<script>
 // The same isolated, transparent layer goes through preview and export.
 // Guides are drawn separately by AnchorUI and never enter this path.
 const AnchorRender=(()=>{
@@ -8384,6 +8890,12 @@ const AnchorRender=(()=>{
   const w=Math.max(rect.w,c*rect.w+s*rect.h)+2*(pad+(o?.shadowAlpha?Math.abs(o.shadowX):0));
   const h=Math.max(rect.h,s*rect.w+c*rect.h)+2*(pad+(o?.shadowAlpha?Math.abs(o.shadowY):0));
   const u=(w/rect.w-1)/2,v=(h/rect.h-1)/2;
+  if(pose.back!==undefined){
+   const m=pose.matrix;
+   const padded=m.map((a,i)=>i%3===0?a*(1+2*u):i%3===1?a*(1+2*v):a-u*m[i-2]-v*m[i-1]);
+   const face=Anchor25.spatial.card.projected(padded,pose.back);
+   return face?[face,{w,h}]:[pose,rect]
+  }
   const corners=[[-u,-v],[1+u,-v],[1+u,1+v],[-u,1+v]].map(pt=>Anchor25.project(pose.matrix,...pt));
   const matrix=Anchor25.matrix(corners);
   return matrix?[{corners,matrix},{w,h}]:[pose,rect]
@@ -8409,21 +8921,31 @@ const AnchorRender=(()=>{
     ctx.drawImage(tmp.canvas,-960*k,-540*k);ctx.restore()
    }else{
     const rect=bounds(tmp,content,assets);
-    if(b.v===3)warp(ctx,tmp,box,s,...padded(content,pose,rect));
+    if(b.v===3)warp(ctx,tmp,box,s,...padded(content,pose,rect),AnchorExposure.plan(b,pose,size.w/size.h));
     else warp(ctx,tmp,box,s,pose,rect)
    }
   }finally{scratch.release(tmp)}
  }
  // Inverse project only the visible bounding box. Interpolate premultiplied
  // channels so antialiased edges never pick up black from transparent pixels.
- function warp(ctx,src,box,s,pose,rect){
+ function warp(ctx,src,box,s,pose,rect,plan){
   const {width:w,height:h}=ctx.canvas,k=w/1920;
+  let exposure;
+  if(plan){
+   const o=toScene(box,s,[0,0]),u=toScene(box,s,[1,0]),v=toScene(box,s,[0,1]);
+   exposure=AnchorExposure.field(plan,[
+    (u.x-o.x)*k,(v.x-o.x)*k,(o.x+960)*k,
+    (u.y-o.y)*k,(v.y-o.y)*k,(o.y+540)*k,0,0,1])
+  }
+  const pad=exposure?.pad||0;
   const q=pose.corners.map(p=>toScene(box,s,p)),xs=q.map(p=>(p.x+960)*k),ys=q.map(p=>(p.y+540)*k);
-  const l=Math.max(0,Math.floor(Math.min(...xs))),r=Math.min(w,Math.ceil(Math.max(...xs)));
-  const top=Math.max(0,Math.floor(Math.min(...ys))),bottom=Math.min(h,Math.ceil(Math.max(...ys)));
+  // Retain the offscreen texels that can contribute at a picture edge.
+  const l=Math.max(-pad,Math.floor(Math.min(...xs))-pad),r=Math.min(w+pad,Math.ceil(Math.max(...xs))+pad);
+  const top=Math.max(-pad,Math.floor(Math.min(...ys))-pad),bottom=Math.min(h+pad,Math.ceil(Math.max(...ys))+pad);
   if(r<=l||bottom<=top)return;
-  const [a,b,c,d,e,f,g,j]=pose.matrix;
-  const inv=[e-f*j,c*j-b,b*f-c*e,f*g-d,a-c*g,c*d-a*f,d*j-e*g,b*g-a*j,a*e-b*d];
+  const [a,b,c,d,e,f,g,j,m]=pose.matrix;
+  const inv=[e*m-f*j,c*j-b*m,b*f-c*e,f*g-d*m,a*m-c*g,c*d-a*f,d*j-e*g,b*g-a*j,a*e-b*d];
+  const det=a*inv[0]+b*inv[3]+c*inv[6];
   const native=(x,y)=>fromScene(box,s,(x+.5)/k-960,(y+.5)/k-540);
   const [ox,oy]=native(l,top),[ux,uy]=native(l+1,top),[vx,vy]=native(l,top+1);
   const mul=(x,y,bias)=>[0,3,6].map(i=>inv[i]*x+inv[i+1]*y+inv[i+2]*bias);
@@ -8435,6 +8957,7 @@ const AnchorRender=(()=>{
   for(let y=0;y<out.height;y++){
    let X=origin[0]+dy[0]*y,Y=origin[1]+dy[1]*y,Z=origin[2]+dy[2]*y;
    for(let x=0;x<out.width;x++,X+=dx[0],Y+=dx[1],Z+=dx[2]){
+    if(pose.clipped&&!(det/Z>=1e-7))continue;
     const u=X/Z,v=Y/Z;
     if(!(u>=0&&v>=0&&u<1&&v<1))continue;
     const sx=(u-.5)*tw+sw/2-.5,sy=(v-.5)*th+sh/2-.5;
@@ -8447,6 +8970,7 @@ const AnchorRender=(()=>{
     if(alpha)for(let i=0;i<3;i++)dst[index+i]=(A*data[p+i]+B*data[p+4+i]+C*data[z+i]+D*data[z+4+i])/alpha
    }
   }
+  if(exposure)AnchorExposure.filter(out,l,top,exposure);
   ctx.putImageData(out,l,top)
  }
  // Holdouts belong to the original frame. Apply them after the layer's glow.
@@ -8476,9 +9000,9 @@ const AnchorRender=(()=>{
   if(content.source.typography)TypeRender.draw(src,content,t,project,assets,null);
   else drawTitles(src,[content]);
   const rect=bounds(src,content,assets),box={x:0,y:0,w:1920,h:1080,rot:0};
-  return pose=>{
+  return (pose,b)=>{
    dst.clearRect(0,0,1920,1080);
-   warp(dst,src,box,s,...padded(content,pose,rect));
+   warp(dst,src,box,s,...padded(content,pose,rect),AnchorExposure.plan(b,pose,rect.w/rect.h));
    return dst.canvas
   }
  }
@@ -15001,8 +15525,9 @@ const AnchorReview=(()=>{
    const frame=first+i,pose=AnchorRender.current(owner,frame,assets,b,aspect);
    view.dataset.frame=frame;
    $('arSeek').value=i;
-   const reason=pose?pose.reason:'无同源轨迹';
-   set('arStatus',frame+' / '+(first+count-1)+(pose?' · 源帧 '+pose.frame:'')+(reason?' · '+reason:''));
+   const reason=pose?pose.reason:b.mode==='pin'&&b.air?.card?'本帧字面不可见':'无同源轨迹';
+   const fix=pose?.edited?' · 已手调':pose?.corrected?' · 修正过渡':'';
+   set('arStatus',frame+' / '+(first+count-1)+(pose?' · 源帧 '+pose.frame:'')+fix+(reason?' · '+reason:''));
    $('arStatus').classList.toggle('warn',!!reason)
   }
   function pause(){
@@ -15066,6 +15591,253 @@ const AnchorReview=(()=>{
 
 </script>
 <script>
+// Controls edit an immutable draft. Coordinates are measured in the
+// reference camera, even while the user inspects another source frame.
+const CardEditor=(()=>{
+ const S=Anchor25.spatial,D=S.card;
+ const axes=['X','Y','Z'],tones=['#ff8080','#69e8b0','#73bfff'];
+ const angleKeys=['spPitch','spYaw','spAngle'];
+ const tools=['spPlace','spRotate','spPivot'];
+ const decimals=n=>Number(n.toFixed(5));
+ const number=(id,name,min,max,step,axis='')=>'<label class="cardField '+axis+'">'+name+
+  '<input id="'+id+'" type="number" min="'+min+'" max="'+max+'" step="'+step+'"></label>';
+ const button=(id,text)=>'<button class="subbtn" type="button" id="'+id+'">'+text+'</button>';
+ function panel(p){
+  const spin=p.camera.model==='rotation';
+  const group=(title,suffix,controls)=>'<div class="cardGroup"><div class="cardHeading"><strong>'+title+
+   '</strong>'+suffix+'</div><div class="cardValues">'+controls+'</div></div>';
+  return '<aside id="spTransform">'+(p.facing?'<label id="spLegacy"><input id="spFacing" type="checkbox" checked>沿用旧版随镜头转向</label>':'')+
+   '<fieldset id="spFixed">'+
+   group('位置','<span>参考相机坐标</span>',number('spX','X',-10000,10000,.01,'axisX')+
+    number('spY','Y',-10000,10000,.01,'axisY')+number('spZ','Z',.05,50,.01,'axisZ'))+
+   (spin?'<div class="cardRay">纯转动镜头，深度固定为 1</div>':
+    '<div class="cardRay" title="只调参考射线上的距离，保留参考帧中心与大小">'+number('spDepth','沿视线',.05,50,.01)+
+    button('spPickZ','取参照深度')+'</div>')+
+   group('旋转 °',button('spSuggest','建议朝向')+button('spZero','归零'),
+    axes.map((v,i)=>number(angleKeys[i],v,-360,360,1,'axis'+v)).join(''))+
+   group('缩放 %','<label><input type="checkbox" id="spLockRatio">锁定比例</label>',
+    number('spWidth','宽',.01,100000,.5)+number('spSize','高',.01,100000,.5))+
+   group('旋转中心 %',button('spCenter','居中'),number('spPivotX','横向',-10000,10000,1)+
+    number('spPivotY','纵向',-10000,10000,1))+
+   '</fieldset><div class="cardFoot">X 向右，Y 向下，Z 向远处。<br>以参考帧为准，位置和朝向整段固定。</div></aside>'
+ }
+ function toolsHTML(){
+  return tools.map((id,i)=>button(id,['移动','旋转','旋转中心'][i])).join('')+
+   '<label><input id="spHandles" type="checkbox" checked>操作轴</label>'
+ }
+ function controls(original,draw,nativeHeight){
+  let p=D.fixed(original),mode=0,handles=[],selected=-1;
+  const spin=p.camera.model==='rotation';
+  // One reference unit is the unscaled layer at Z=1. Reopening, changing
+  // Z or reusing a camera must not redefine the 100% size.
+  const base=nativeHeight/p.camera.frames[p.camera.reference-p.camera.source.start].f;
+  const legacy=()=>!!$('spFacing')?.checked;
+  const invalid=new Set();
+  const current=()=>legacy()?original:invalid.size?null:p;
+  const numbers=() => {
+   const [x,y,z]=D.position(p),c=p.card,h=100*D.worldHeight(p)/base;
+   return {spX:x,spY:y,spZ:z,spDepth:z,spPitch:c.pitch,spYaw:c.yaw,spAngle:p.angle,
+    spWidth:h*c.wide,spSize:h,spPivotX:c.pivot[0]*100,spPivotY:c.pivot[1]*100}
+  };
+  function sync(except){
+   for(const [id,value] of Object.entries(numbers())){
+    const el=$(id);
+    if(el&&id!==except&&!invalid.has(id))el.value=decimals(value)
+   }
+   $('spLockRatio').checked=p.card.lock;
+   $('spFixed').disabled=legacy();
+   $('spZ').disabled=spin;
+   for(const [i,id] of tools.entries()){
+    const el=$(id);
+    el.disabled=legacy();el.setAttribute('aria-pressed',String(i===mode&&!legacy()))
+   }
+  }
+  function update(next,except,reset=[]){
+   if(!next||next.depth<.05||next.depth>50||!Number.isFinite(next.height)||next.height<1e-5||
+    next.height>1e6||next.card.wide<.0001||next.card.wide>10000||next.center.some(x=>!Number.isFinite(x)||Math.abs(x)>=1e6))return false;
+   for(const id of reset){
+    invalid.delete(id);$(id).removeAttribute('aria-invalid')
+   }
+   p=next;sync(except);return true
+  }
+  function change(id,v){
+   const c=p.card,axis=['spX','spY','spZ'].indexOf(id);
+   if(axis>=0){
+    const xyz=D.position(p);xyz[axis]=v;
+    return D.place(p,xyz)
+   }
+   if(id==='spDepth')return {...p,depth:v};
+   if(id==='spPitch')return {...p,card:{...c,pitch:v}};
+   if(id==='spYaw')return {...p,card:{...c,yaw:v}};
+   if(id==='spAngle')return {...p,angle:v};
+   if(id==='spPivotX'||id==='spPivotY'){
+    const uv=c.pivot.slice();uv[id==='spPivotX'?0:1]=v/100;
+    return D.pivot(p,uv)
+   }
+   const {spWidth:w,spSize:h}=numbers();
+   const height=id==='spSize'?v:c.lock?h*v/w:h;
+   const width=id==='spWidth'?v:c.lock?w*v/h:w;
+   return {...p,height:p.height*height/h,card:{...c,wide:width/height}}
+  }
+  for(const el of $('spFixed').querySelectorAll('input[type=number]'))el.oninput=()=>{
+   const v=el.valueAsNumber;
+   invalid.delete(el.id);
+   if(!(v>=Number(el.min)&&v<=Number(el.max))||!update(change(el.id,v),el.id))invalid.add(el.id);
+   el.setAttribute('aria-invalid',String(invalid.has(el.id)));draw()
+  };
+  $('spLockRatio').oninput=()=>{update({...p,card:{...p.card,lock:$('spLockRatio').checked}});draw()};
+  if($('spFacing'))$('spFacing').oninput=()=>{sync();draw()};
+  $('spHandles').oninput=draw;
+  for(const [i,id] of tools.entries())click(id,()=>{mode=i;$('spHandles').checked=true;sync();draw()});
+  click('spCenter',()=>{
+   if(!update(D.pivot(p,[.5,.5]),null,['spPivotX','spPivotY']))return tell('旋转中心已超出当前深度范围');
+   draw()
+  });
+  click('spZero',()=>{update({...p,angle:0,card:{...p.card,yaw:0,pitch:0}},null,angleKeys);draw()});
+  click('spSuggest',()=>{
+   const suggestion=D.suggest(p);
+   if(!suggestion)return tell('未找到可见的参考方向');
+   update({...p,card:{...p.card,...suggestion}},null,angleKeys.slice(0,2));draw()
+  });
+  sync();
+  function hint(){
+   if(legacy())return '旧版整段正对镜头。取消勾选可改为固定朝向。';
+   if(mode===1)return '拖动彩色圆环旋转。按住 Shift 以 5° 为步长。';
+   if(mode===2)return '在字面上拖动旋转中心，字面位置不变。';
+   return '点击空处摆放，拖动彩色轴移动。右键平移，滚轮缩放。'
+  }
+  const plus=(a,b,k=1)=>a.map((v,i)=>v+b[i]*k);
+  const dot=(a,b)=>a.reduce((v,x,i)=>v+x*b[i],0);
+  const unit=a=>a.map(v=>v/(Math.hypot(...a)||1));
+  const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
+  const axisVectors=[[1,0,0],[0,1,0],[0,0,1]];
+  function paint(ctx,n,view,zoom){
+   handles=[];
+   if(legacy()||!$('spHandles').checked||invalid.size)return;
+   const o=D.position(p),s=D.screen(p,n,o),cam=D.cameraPoint(p,n,o);
+   if(!s)return;
+   const C=S.correction,lens=C.at(p.lensFix,n),local=C.at(p.fix,n);
+   const shared=C.affine(lens,C.middle(p.camera.source));
+   const single=C.affine(local,C.point(shared,s));
+   const show=pt=>view(C.point(single,C.point(shared,pt)));
+   const origin=show(s),f=p.camera.frames[n-p.camera.source.start].f,k=cam[2]/(zoom*f);
+   const point=q=>{const pt=D.screen(p,n,q);return pt&&show(pt)};
+   const stroke=(points,color,width)=>{
+    ctx.beginPath();points.forEach((q,i)=>i?ctx.lineTo(...q):ctx.moveTo(...q));
+    ctx.strokeStyle='#030b17b8';ctx.lineWidth=width+2;ctx.stroke();
+    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()
+   };
+   function circle(xy,r,col){
+    ctx.beginPath();ctx.arc(...xy,r,0,2*Math.PI);
+    ctx.fillStyle=col;ctx.fill();ctx.strokeStyle='#08111d';ctx.lineWidth=1.5;ctx.stroke()
+   }
+   ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+   const vectors=mode===0?axisVectors:D.axes(p).rings;
+   for(let i=0;i<3&&mode!==2;i++){
+    if(!mode&&spin&&i===2)continue;
+    const axis=vectors[i],tone=tones[i],width=i===selected?4:2.4;
+    let label;
+    if(mode===0){
+     // Use the projection of a world axis. End-on handles use a diagonal
+     // depth control so Z is still reachable at the optical centre.
+     const delta=plus(point(plus(o,axis,k))||origin,origin,-1);
+     const len=Math.hypot(...delta),fallback=len<.08;
+     let dir=fallback?unit([-.82,.7]):unit(delta);
+     const conflict=handles.some(h=>Math.abs(dot(h.dir,dir))>.976);
+     if(conflict){
+      // Pick the clearest free direction when two axes project onto one line.
+      const choices=Array.from({length:16},(_,j)=>[Math.cos(j*Math.PI/8),Math.sin(j*Math.PI/8)]);
+      const score=v=>Math.max(...handles.map(h=>Math.abs(dot(v,h.dir))))-.05*dot(v,dir);
+      dir=choices.reduce((a,b)=>score(a)<=score(b)?a:b)
+     }
+     const tip=plus(origin,dir,86),base=plus(origin,dir,71),normal=[-dir[1],dir[0]];
+     stroke([origin,tip],tone,width);
+     ctx.beginPath();ctx.moveTo(...tip);ctx.lineTo(...plus(base,normal,5));ctx.lineTo(...plus(base,normal,-5));
+     ctx.closePath();ctx.fillStyle=tone;ctx.fill();
+     label=plus(origin,dir,100);
+     handles.push({i,dir,k:k/(fallback||conflict?1:len),path:[plus(origin,dir,12),label]})
+    }else{
+     // Right-handed ring in its actual 3D plane, sampled in screen space.
+     const x=unit(cross(axis,Math.abs(axis[2])<.8?[0,0,1]:[0,1,0])),y=cross(axis,x);
+     const radius=Math.min((59+i*10)*k,cam[2]*.65),path=[];
+     for(let j=0;j<=96;j++){
+      const a=j*Math.PI/48;
+      path.push(point(plus(plus(o,x,radius*Math.cos(a)),y,radius*Math.sin(a))))
+     }
+     if(path.some(pt=>!pt))continue;
+     stroke(path,tone,width);
+     const far=path.reduce((a,b)=>Math.hypot(...plus(a,origin,-1))>=Math.hypot(...plus(b,origin,-1))?a:b);
+     handles.push({i,path,far})
+    }
+    if(label)handles.at(-1).label=label
+   }
+   // A ring seen edge-on can end exactly underneath another ring. Put
+   // labels outside the entire set, with a short leader to their own axis.
+   if(mode===1&&handles.length){
+    const reach=Math.max(...handles.map(h=>Math.hypot(...plus(h.far,origin,-1))))+18;
+    const labels=[];
+    for(const h of handles){
+     const dir=unit(plus(h.far,origin,-1)),a=Math.atan2(dir[1],dir[0]);
+     for(const k of [0,1,-1,2,-2]){
+      const t=a+k*.32;
+      h.label=plus(origin,[Math.cos(t),Math.sin(t)],reach);
+      if(labels.every(q=>Math.hypot(...plus(q,h.label,-1))>24))break
+     }
+     labels.push(h.label);
+     stroke([h.far,h.label],tones[h.i],1.5)
+    }
+   }
+   for(const {label,i} of handles){
+    circle(label,10,tones[i]);ctx.fillStyle='#0c151c';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.font='bold 13px sans-serif';ctx.fillText(axes[i],label[0],label[1]+.5)
+   }
+   circle(origin,7,'#ffffff');circle(origin,3,'#0a202a');ctx.restore()
+  }
+  function begin(xy,pose){
+   if(legacy()||invalid.size)return;
+   if(mode===2&&pose)return {kind:'pivot',pose,start:p};
+   let best=10,out;
+   const label=handles.find(h=>h.far&&Math.hypot(...plus(xy,h.label,-1))<=12);
+   if($('spHandles').checked)for(const h of handles){
+    if(label&&label!==h)continue;
+    for(let j=1;j<h.path.length;j++){
+     const a=h.path[j-1],ab=plus(h.path[j],a,-1),v=plus(label?label.far:xy,a,-1);
+     const f=clamp(dot(v,ab)/(dot(ab,ab)||1),0,1),d=Math.hypot(...plus(v,ab,-f));
+     if(d>=best)continue;
+     best=d;out={kind:mode?'rotate':'axis',h,start:p,xy,tangent:unit(ab),length:Math.hypot(...ab)}
+    }
+   }
+   if(out)selected=out.h.i;
+   return out||(!mode?{kind:'free'}:null)
+  }
+  function move(a,xy,native,n,shift){
+   if(a.kind==='free'){
+    const b=S.move({mode:'pin',air:p},n,native);
+    if(b)update(b.air)
+   }else if(a.kind==='pivot'){
+    const uv=Anchor25.uv(a.pose.matrix,native);
+    if(uv.every(v=>Number.isFinite(v)&&Math.abs(v)<=100))update(D.pivot(a.start,uv))
+   }else{
+    const i=a.h.i,delta=plus(xy,a.xy,-1);
+    if(a.kind==='axis'){
+     const xyz=D.position(a.start);
+     xyz[i]+=dot(delta,a.h.dir)*a.h.k*(shift?.1:1);
+     update(D.place(a.start,xyz))
+    }else{
+     const start=[a.start.card.pitch,a.start.card.yaw,a.start.angle][i];
+     const deg=dot(delta,a.tangent)*3.75/Math.max(2,a.length);
+     const v=shift?Math.round((start+deg)/5)*5:start+deg;
+     update(change(angleKeys[i],v>360||v< -360?v%360:v))
+    }
+   }
+  }
+  return {current,hint,paint,begin,move,clear(){handles=[]},drop(){selected=-1},legacy}
+ }
+ return {panel,toolsHTML,controls}
+})();
+
+</script>
+<script>
 // A private draft on native video pixels. The editor is only touched by Apply.
 const SpatialUI=(()=>{
  const A=Anchor25,S=A.spatial;
@@ -15098,7 +15870,7 @@ const SpatialUI=(()=>{
    closeDlg();run({fov,rotationOnly})
   })
  }
- function open(p,initial,kind,apply,editable){
+ function open(p,initial,kind,apply,editable,newAir=false){
   const owner=doc,when=f,{c,local}=picture(),asset=pool[c.asset],file=asset.file;
   const wall=kind==='wall',cover=kind==='cover',air=!wall&&!cover;
   const source=A.active(initial).source,n0=TimeMap.frame(c,local,asset);
@@ -15115,30 +15887,44 @@ const SpatialUI=(()=>{
   }
   if(air)b=S.withParams(b,{aspect});
   const spin=air&&b.air.camera.model==='rotation';
-  const title=cover?'补前景遮挡 · 仅此源帧':wall?'贴墙 · 标定矩形':'悬空 · 三维位置';
+  const title=cover?'补前景遮挡 · 仅此源帧':wall?'贴墙 · 标定矩形':'悬空 · 三维摆放';
   const help=cover?'沿遮挡物轮廓点出多边形，确认后同时遮住图层和发光。':
    wall?'在同一平面上依次点击已知矩形的左上、右上、右下、左下，再填写实际宽高比。':
-   '点击空处摆放。改变深度会保持参考帧位置，请在另一帧检查视差。';
-  const controls=wall?number('spRatio','标尺宽高比',known?b.wall.ratio:1,.02,50,.01):
-   air&&!spin?number('spDepth','相对深度',b.air.depth,.05,50,.05)+button('spPickZ','取参照深度'):'';
-  const opts=cover?'':number('spSize','大小 %',100,1,2000,5)+number('spAngle','旋转 °',air?b.air.angle:known?b.wall.angle:0,-360,360,1);
+   '同一字面固定在空间中。先摆放，再拖动时间轴检查不同机位。';
+  const controls=wall?number('spRatio','标尺宽高比',known?b.wall.ratio:1,.02,50,.01):'';
+  const opts=air?CardEditor.toolsHTML():wall?number('spSize','大小 %',100,1,2000,5)+
+   number('spAngle','旋转 °',known?b.wall.angle:0,-360,360,1):'';
   const preserve=wall&&!known?'<label class="spCheck"><input type="checkbox" id="spKeep">沿用原字位</label>':'';
   const texture=AnchorRender.titleGuide(p,doc,f,pool,source);
   const show=texture&&!cover?'<label><input type="checkbox" id="spText" checked>显示字形</label>':'';
-  const facing=air?'<label class="spCheck"><input type="checkbox" id="spFacing" '+(b.air.facing?'checked':'')+'>始终正对镜头</label>':'';
-  dialog(title,'<section id="perspectiveDesk"><p>'+help+'</p>'+
+  const peers=air?Tracks.items(doc,false).filter(other=>other.source!==p.source&&Tracks.isTitle(other.lane)&&
+   !doc.hide[other.lane]&&other.start<=f&&f<other.start+other.d&&other.source.anchor25?.asset===c.asset&&
+   A.active(other.source.anchor25).mode!=='pin').map(other=>{
+    const size=AnchorRender.bounds(g,other,pool);
+    return {b:other.source.anchor25,draw:AnchorRender.titleGuide(other,doc,f,pool,source),aspect:size.w/size.h}
+   }):[];
+  const others=peers.length?'<label><input id="spOthers" type="checkbox" checked>其他字面</label>':'';
+  const blur=cover?0:newAir||wall&&!known?65:S.parameter(b).blur??0;
+  const motion=cover?'':'<div class="spMotion">'+number('spMotion','动态模糊 %',blur,0,200,5)+
+   '<input type="range" aria-label="动态模糊强度" id="spStrength" min="0" max="200" value="'+blur+'">'+
+   '<span>跟随原片运动，仅作用于此图层。0 为关闭。</span></div>';
+  dialog(title,'<section id="perspectiveDesk"><p>'+help+'</p>'+(air?'<div class="cardDesk"><div class="cardView">':'')+
    '<div class="spStage"><canvas id="spCanvas" width="1080" height="568"></canvas></div>'+
    '<div class="row spNav"><span id="spFrame"></span>'+(!cover?'<input id="spSeek" type="range" min="'+source.start+'" max="'+(source.end-1)+'" step="1" value="'+frame+'">'+
-   button('spRef','参考帧')+button('spCheck','换角度'):'')+button('spZoom','放大')+button('spFit','全图')+'</div>'+
-   '<div class="row spOptions">'+controls+opts+facing+preserve+show+
+   button('spRef','参考帧')+button('spCheck','换角度')+button('spWorst',air?'看最斜帧':'检查形变')+
+   (wall?button('spReduce','等比减小透视差'):''):'')+button('spZoom','放大')+button('spFit','全图')+'</div>'+
+   '<div class="row spOptions">'+controls+opts+preserve+show+others+
    (!air?button('spPop','退一点')+button('spReset',cover?'清除遮挡':'重选标尺'):'')+'</div>'+
-   '<div id="spInfo" role="status"></div><div class="row spEnd">'+button('spCancel','取消')+
+   (air?'</div>'+CardEditor.panel(b.air)+'</div>':'')+
+   '<div id="spInfo" role="status"></div><div class="row spEnd">'+motion+button('spCancel','取消')+
    '<button id="spApply" class="accent" disabled>应用</button></div></section>');
   const canvas=$('spCanvas'),ctx=canvas.getContext('2d'),reader=createVideoReader(false);
   const w=canvas.width,h=canvas.height,s=source;
   const root=$('perspectiveDesk'),fit=Math.min(w/s.width,h/s.height);
   let zoom=fit,ox=(w-s.width*fit)/2,oy=(h-s.height*fit)/2,image,loading=false,requested,anchorHeight;
   let action,moveDepth=false,candidate,ready=false;
+  let review,reviewKey,poseNow;
+  const editor=air&&CardEditor.controls(b.air,draw,box.h*s.width/Geometry.base(asset,false).w);
   const active=()=>session===job&&root===$('perspectiveDesk')&&!$('shade').hidden;
   const valid=()=>owner===doc&&when===f&&picture().c===c&&asset===pool[c.asset]&&file===asset.file&&editable(p);
   const job=session={close(){if(!loading)reader.close().catch(()=>{})}};
@@ -15176,11 +15962,12 @@ const SpatialUI=(()=>{
   function grid(pose){
    const proj=(u,v)=>A.project(pose.matrix,u,v);
    line(pose.corners,'#61f1ce',true,2,'#2beab51c');
+   if(pose.clipped)return;
    for(let i=1;i<4;i++){
     line([proj(i/4,0),proj(i/4,1)],'#9decdcaa',false,1);
     line([proj(0,i/4),proj(1,i/4)],'#9decdcaa',false,1)
    }
-   dot(proj(.5,.5),'#b5fff2',6)
+   if(!air)dot(proj(.5,.5),'#b5fff2',6)
   }
   function inform(msg,warning=false){
    set('spInfo',msg);$('spInfo').classList.toggle('warn',warning)
@@ -15191,18 +15978,21 @@ const SpatialUI=(()=>{
    const next=S.wall(initial,markFrame,picked.map(p=>p.slice()),input('spRatio'),aspect,$('spKeep')?.checked);
    b=next||initial;
    anchorHeight=next?.wall.height;
+   reviewKey=null;
    ready=!!next;
    changed=false
   }
-  if(known&&picked.length===4){ready=true;anchorHeight=b.wall.height}
-  if(air)anchorHeight=b.air.height;
+  if(known){ready=true;anchorHeight=b.wall.height}
   function draw(){
    if(!active())return;
    ctx.clearRect(0,0,w,h);
    if(image)ctx.drawImage(image,ox,oy,s.width*zoom,s.height*zoom);
    set('spFrame','源帧 '+frame+'　'+Math.round(zoom/fit*100)+'%');
    $('spApply').disabled=true;
-   candidate=null;
+   if(!cover)$('spWorst').disabled=true;
+   if(wall)$('spReduce').disabled=true;
+   candidate=null;poseNow=null;
+   if(air)editor.clear();
    if(loading||!image)return;
    if(wall){
     calibrate();
@@ -15241,27 +16031,58 @@ const SpatialUI=(()=>{
     inform(picked.length?'已选 '+picked.length+' 点。拖动圆点可调整轮廓，滚轮缩放。':'绿色框为字面。请选择要遮挡字面的前景区域。');
     return
    }
-   const size=input('spSize'),angle=input('spAngle');
-   const depth=air&&!spin?input('spDepth'):1;
-   if(!(size>=1&&size<=2000&&angle>=-360&&angle<=360&&depth>=.05&&depth<=50)){
-    inform('请检查大小、角度或相对深度的范围。',true);return
+   const blur=input('spMotion');
+   if(!(blur>=0&&blur<=200)){inform('动态模糊强度范围为 0 到 200%。',true);return}
+   const motion=blur||S.parameter(b).blur!==undefined?{blur}:{};
+   if(air){
+    const params=editor.current();
+    if(!params){inform('请检查标记的三维参数。',true);return}
+    candidate={...b,air:{...params,...motion}};
+    if($('spOthers')?.checked)for(const other of peers){
+     if(other.frame!==frame){
+      const peer=A.sample(other.b,frame,other.aspect);
+      other.image=peer?.matrix&&other.draw?.(peer,other.b);
+      other.frame=frame
+     }
+     if(other.image)ctx.drawImage(other.image,ox,oy,s.width*zoom,s.height*zoom)
+    }
+   }else{
+    const size=input('spSize'),angle=input('spAngle');
+    if(!(size>=1&&size<=2000&&angle>=-360&&angle<=360)){
+     inform('请检查大小或角度的范围。',true);return
+    }
+    candidate=S.withParams(b,{height:anchorHeight*size/100,aspect,angle,...motion})
    }
-   candidate=S.withParams(b,{height:anchorHeight*size/100,aspect,angle,
-    ...(air?{depth,facing:$('spFacing').checked}:{})});
-   const pose=A.sample(candidate,frame);
-   if(!pose){inform('字面穿过镜头或投影极点，请移近画面中心、缩小或增加深度。',true);return}
-   if(moveDepth){
-    for(const pt of b.air.camera.samples)dot(pt,'#ffd080',3)
+   const params=S.parameter(candidate);
+   const key=JSON.stringify([params.center,params.depth,params.height,params.angle,params.card]);
+   if(key!==reviewKey){
+    reviewKey=key;
+    review=S.distortion(candidate)
    }
-   if(texture&&$('spText').checked)ctx.drawImage(texture(pose),ox,oy,s.width*zoom,s.height*zoom);
-   grid(pose);
-   const center=A.project(pose.matrix,.5,.5);
+   $('spWorst').disabled=!review;
+   if(wall)$('spReduce').disabled=!review?.risk||!!review.invalid;
+   const pose=poseNow=A.sample(candidate,frame);
+   if(moveDepth)for(const pt of b.air.camera.samples)dot(pt,'#ffd080',3);
+   if(!pose){
+    if(air&&candidate.air.card){
+     if(!moveDepth)editor.paint(ctx,frame,view,zoom);
+     inform('本帧正好侧对镜头或字面在镜头后方。可换帧或继续调整三维参数。',true);
+     $('spApply').disabled=moveDepth
+    }else inform('字面穿过镜头或投影极点，请移近画面中心、缩小或增加深度。',true);
+    return
+   }
+   if(texture&&$('spText').checked)ctx.drawImage(texture(pose,candidate),ox,oy,s.width*zoom,s.height*zoom);
+   if(!air||$('spHandles').checked&&!moveDepth)grid(pose);
+   if(air&&!moveDepth)editor.paint(ctx,frame,view,zoom);
+   const center=A.project(pose.matrix,...(params.card?.pivot||[.5,.5]));
    const outside=center[0]<0||center[1]<0||center[0]>s.width||center[1]>s.height;
    const tip=wall?'橙色为标尺，蓝虚线为跟踪区。拖动绿色网格移动，缩放保持比例。':
-    moveDepth?'点选橙色背景点，只取它的相对深度。':spin?'仅跟随转动，镜头距离未知。':
-    '深度 1 为场景中位数。较小更近，较大更远。点击空处可移位。';
-   inform([pose.reason,outside?'中心已出画':'',pose.extrapolated?'字面超出跟踪区，需复核':'',tip].filter(Boolean).join('　'),
-    !!(pose.reason||pose.extrapolated||outside));
+    moveDepth?'点选橙色背景点，只取它的相对深度。':editor.hint();
+   const hint=wall&&review?(review.invalid?'源帧 '+review.frame+' 无法投影，请缩小字面。':
+    '源帧 '+review.frame+' 的对边长度比最大，约 '+review.taper.toFixed(2)+' 倍。'+(review.risk?'可等比缩小。':'')):
+    pose.clipped?'字面穿过镜头，仅显示镜头前的部分。':pose.back?'当前看到字面背面。':'';
+   inform([pose.reason,outside?'中心已出画':'',pose.extrapolated?'字面超出跟踪区，需复核':'',hint,tip].filter(Boolean).join('　'),
+    !!(pose.reason||pose.extrapolated||outside||wall&&review?.risk));
    $('spApply').disabled=moveDepth
   }
   async function seek(n){
@@ -15284,11 +16105,11 @@ const SpatialUI=(()=>{
   function bestView(){
    const t=A.active(candidate),ref=t.reference;
    const left=A.sample(candidate,ref);
-   if(!left)return;
+   if(!left&&!air)return;
    let best=ref,score=-1;
    for(let n=s.start;n<s.end;n++){
     const pose=A.sample(candidate,n);
-    if(!pose||pose.hold||n===ref)continue;
+    if(!pose||pose.clipped||pose.hold||n===ref)continue;
     const xy=A.project(pose.matrix,.5,.5);
     if(xy[0]<0||xy[0]>s.width||xy[1]<0||xy[1]>s.height)continue;
     let value=0;
@@ -15298,7 +16119,7 @@ const SpatialUI=(()=>{
       const [a,c]=A.project(other.matrix,.5,.5);
       value=Math.hypot(a-xy[0],c-xy[1])
      }
-    }else value=pose.corners.reduce((v,[x,y],i)=>v+Math.hypot(x-left.corners[i][0],y-left.corners[i][1]),0);
+    }else value=left&&!left.clipped?pose.corners.reduce((v,[x,y],i)=>v+Math.hypot(x-left.corners[i][0],y-left.corners[i][1]),0):Math.abs(n-ref);
     value*=pose.confidence;
     if(value>score){best=n;score=value}
    }
@@ -15328,11 +16149,17 @@ const SpatialUI=(()=>{
      const dist=v=>Math.hypot(v[0]-pt[0],v[1]-pt[1]);
      const target=b.air.camera.samples.reduce((a,c)=>dist(a)<dist(c)?a:c);
      if(dist(target)*zoom>22)return inform('请点击可见的橙色参照点。',true);
-     $('spDepth').value=target[2];moveDepth=false;on($('spPickZ'),false);draw();return
+     $('spDepth').value=target[2];moveDepth=false;on($('spPickZ'),false);$('spDepth').oninput();return
+    }
+    if(air){
+     const card=editor.begin(xy,poseNow);
+     if(!card)return;
+     action={card,id:e.pointerId};canvas.setPointerCapture(e.pointerId);
+     editor.move(card,xy,pt,frame,e.shiftKey);draw();return
     }
     const near=picked.findIndex(v=>Math.hypot(v[0]-pt[0],v[1]-pt[1])*zoom<11);
     if(!air&&frame===markFrame&&near>=0)action={index:near};
-    else if(cover||wall&&picked.length<4){
+    else if(cover||wall&&!ready&&picked.length<4){
      if(picked.length>=100)return;
      if(!picked.length)markFrame=frame;
      action={index:picked.length}
@@ -15345,9 +16172,13 @@ const SpatialUI=(()=>{
    if(!action||action.id!==e.pointerId)return;
    const xy=localPoint(e);
    if(action.pan){ox=action.ox+xy[0]-action.pan[0];oy=action.oy+xy[1]-action.pan[1];draw()}
+   else if(action.card){editor.move(action.card,xy,native(xy),frame,e.shiftKey);draw()}
    else change(native(xy))
   };
-  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>{action=null};
+  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>{
+   if(action?.card){editor.drop();draw()}
+   action=null
+  };
   click('spCancel',closeDlg);
   click('spZoom',()=>magnify(zoom*1.8,[w/2,h/2]));
   click('spFit',()=>magnify(fit,[w/2,h/2]));
@@ -15359,6 +16190,18 @@ const SpatialUI=(()=>{
    $('spSeek').oninput=e=>{moveDepth=false;if($('spPickZ'))on($('spPickZ'),false);seek(+e.target.value)};
    click('spRef',()=>{moveDepth=false;if($('spPickZ'))on($('spPickZ'),false);seek(wall?markFrame:b.air.camera.reference)});
    click('spCheck',()=>{moveDepth=false;if($('spPickZ'))on($('spPickZ'),false);if(candidate)bestView()});
+   click('spWorst',()=>{
+    moveDepth=false;if($('spPickZ'))on($('spPickZ'),false);
+    if(review)seek(review.frame)
+   });
+   if(wall)click('spReduce',()=>{
+    if(!candidate||!review?.risk)return;
+    const k=S.fitWall(candidate),n=review.frame,size=Math.floor(input('spSize')*k*10)/10;
+    if(!(size>=1))return inform('当前角度过斜，请尝试移到墙面其他位置。',true);
+    $('spSize').value=size;seek(n)
+   });
+   $('spMotion').oninput=()=>{$('spStrength').value=input('spMotion');draw()};
+   $('spStrength').oninput=()=>{$('spMotion').value=input('spStrength');draw()};
    for(const el of root.querySelectorAll('.spOptions input'))el.oninput=()=>{
     if(el.id==='spRatio'||el.id==='spKeep')changed=true;
     draw()
@@ -15381,6 +16224,334 @@ const SpatialUI=(()=>{
 
 </script>
 <script>
+// Corrections are a non-destructive draft. Only the preview has a private
+// playhead. Commit all edited layers and source frames as one history step.
+const AnchorFixUI=(()=>{
+ const A=Anchor25,S=A.spatial,C=S.correction,R=AnchorRender;
+ let session;
+ function stop(){
+  const old=session;session=null;
+  if(old)old.dispose()
+ }
+ const button=(id,text,tip='')=>'<button class="subbtn" id="af'+id+'" title="'+tip+'">'+text+'</button>';
+ function controls(s,peers,reason){
+  const field=(key,label,lo,hi,unit)=>'<label>'+label+'<span><input type="number" id="af-'+key+
+   '" min="'+lo+'" max="'+hi+'" step="'+(key==='radius'?1:'any')+'" required>'+unit+'</span></label>';
+  return '<section id="fixDesk"><div class="fixMain"><div class="spStage">'+
+   '<canvas tabindex="0" aria-label="拖动修正位置，方向键微调" id="afCanvas" width="1920" height="1080"></canvas></div>'+
+   '<div class="fixLine"><strong id="afFrame"></strong><span id="afStatus" role="status"></span>'+
+   button('Guides','辅助线')+button('Compare','看修正前','仅对比当前范围，其他修正保持不变')+
+   button('Fit','全图','恢复画面显示比例')+'</div>'+
+   '<div class="fixRail"><div id="afMarks"></div><input id="afSeek" type="range" min="0" step="1" aria-label="工程帧"></div>'+
+   '<div class="fixLine">'+button('Prev','上一帧','逗号')+button('Next','下一帧','句号')+
+   '<span id="afCount"></span>'+button('Back','上个修正')+button('Forward','下个修正')+'</div></div>'+
+   '<aside><div class="fixScope">'+button('Local','仅此图层')+
+   (peers.length?button('Lens','同机位 · '+peers.length+' 层','同原片、同相机且时间重叠的固定悬空图层'):'')+
+   '</div><div id="afScope"></div><div class="fixFields">'+
+   field('dx','水平',-4*s.width,4*s.width,'px')+field('dy','垂直',-4*s.height,4*s.height,'px')+
+   field('scale','缩放',1,10000,'%')+field('roll','旋转',-360,360,'°')+'</div>'+
+   '<div class="fixFields" id="afOptics" hidden>'+field('pitch','俯仰',-360,360,'°')+field('yaw','偏航',-360,360,'°')+'</div>'+
+   '<div class="fixRadius">'+field('radius','前后各过渡',0,2*s.fps,'源帧')+
+   '<div id="afRange"></div></div><div class="fixLine">'+button('Key','添加修正')+button('Zero','归零','写入零偏移，可作为过渡的复位点')+
+   button('Delete','删除此帧')+'</div><div class="fixLine">'+button('Clear','清空当前范围','清空所选修正轨的全部源帧，应用后可撤销')+
+   '<span id="afState"></span></div><div id="afInfo" role="status">'+reason+'</div></aside>'+
+   '<footer class="fixLine"><span>拖动画面移位 · 方向键 1 px，Shift 10 px · 滚轮放大，右键平移</span>'+
+   button('Cancel','取消')+'<button class="accent" id="afApply" disabled>应用修正</button></footer></section>'
+ }
+ const equal=(a,b)=>a===b||!!a&&!!b&&a.keys.length===b.keys.length&&
+  a.keys.every((k,i)=>Object.keys(k).every(name=>k[name]===b.keys[i][name]));
+ // A saved project may hold separate copies of one camera. Never match by
+ // resolution, frame count or reference frame alone.
+ function group(project,p,b,clip){
+  if(b.mode!=='pin'||!b.air.card)return [];
+  const cam=JSON.stringify(b.air.camera);
+  return Tracks.items(project,false).filter(q=>{
+   const other=R.binding(q);
+   return other?.v===3&&other.mode==='pin'&&other.air.card&&other.asset===b.asset&&
+    Tracks.overlaps(p,q)&&Tracks.overlaps(clip,q)&&JSON.stringify(other.air.camera)===cam
+  })
+ }
+ function open(p,editable){
+  if(session||!$('shade').hidden||!editable(p))return;
+  const owner=doc,assets=pool,when=f,{c,start}=picture(),asset=assets[c.asset],file=asset.file;
+  const b=R.binding(p),s=A.active(b).source,wall=b.mode==='plane',params=S.parameter(b);
+  const frames=[];
+  if(c.asset===b.asset&&!owner.hide.v){
+   for(let t=Math.max(p.start,start);t<Math.min(p.start+p.d,start+c.d);t++){
+    const n=TimeMap.frame(c,t-start,asset);
+    if(n>=s.start&&n<s.end)frames.push({t,n})
+   }
+  }
+  let at=frames.findIndex(x=>x.t===when);
+  if(at<0)return tell('请显示主视频，并停在当前图层与锚点轨迹重叠的帧');
+  const clip={start,d:c.d},peers=group(owner,p,b,clip);
+  const locked=q=>owner.lock[q.lane]||owner.hide[q.lane];
+  const reason=peers.some(locked)?'同机位含锁定或隐藏的图层，暂不能一起修正。':
+   peers.some(q=>!equal(R.binding(q).air.lensFix,params.lensFix))?'同机位图层已有不同镜头修正，已保留各层设置。':'';
+  const selected=[p],base=[params.fix,params.lensFix],tracks=base.slice(),radii=[0,0];
+  const targets=peers.length?peers:selected;
+  const entries=targets.map(q=>{
+   const rect=R.bounds(g,q,assets);
+   return {q,original:R.binding(q),aspect:rect.w/rect.h}
+  });
+  const title=p.source.title||assets[p.source.asset]?.name||'图层';
+  const timing=()=>JSON.stringify([c.asset,c.sourceIn,c.time,c.d]);
+  const before=timing();
+  dialog('手动修正 · '+(wall?'贴墙':'悬空'),controls(s,peers,reason));
+  const view=$('afCanvas'),ctx=view.getContext('2d',{alpha:false}),seek=$('afSeek');
+  const buffer=new OffscreenCanvas(1920,1080).getContext('2d',{alpha:false});
+  const reader=createFrameReader(false);
+  let lens=0,compare=false,guides=true,zoom=1,x=0,y=0,drag;
+  let reading=false,decoded,ready=false,raf=0,error='',shown=[],prev=-1,next=-1;
+  const job=session={dispose(){
+   cancelAnimationFrame(raf);document.removeEventListener('keydown',keydown,true);
+   if(!reading)reader.close().catch(()=>{});
+   if(view===$('afCanvas'))$('dialog').replaceChildren()
+  }};
+  const active=()=>session===job&&view===$('afCanvas')&&!$('shade').hidden;
+  const field=k=>$('af-'+k);
+  const changed=i=>!equal(base[i],tracks[i]);
+  const value=(i=lens)=>C.at(tracks[i],frames[at].n,wall?b.base.tracks.breaks:null);
+  const keyed=()=>value()?.frame===frames[at].n;
+  const validInput=()=>[...C.names(lens),'radius'].every(k=>field(k).validity.valid);
+  const round=n=>Number(n.toFixed(4));
+  const pending=new Set();
+  function refresh(skip){
+   pending.clear();
+   const {n,t}=frames[at],v=value(),key=keyed();
+   for(const k of C.names(lens))if(k!==skip)field(k).value=round((v||C.zero(lens))[k]);
+   if(skip!=='radius')field('radius').value=key?v.radius:radii[lens];
+   set('afFrame','工程帧 '+t+'  ·  源帧 '+n);
+   seek.value=at;rangePaint(seek);
+   $('afPrev').disabled=at===0;$('afNext').disabled=at===frames.length-1;
+   $('afClear').disabled=!tracks[lens];
+   const marks=new Set(tracks[lens]?.keys.map(k=>k.frame)),points=[];
+   prev=next=-1;
+   for(let i=0;i<frames.length;i++){
+    if(!marks.has(frames[i].n))continue;
+    if(i<at&&frames[i].n!==n)prev=i;
+    if(i>at&&frames[i].n!==n&&next<0)next=i;
+    if(!i||frames[i-1].n!==frames[i].n)points.push(i)
+   }
+   $('afBack').disabled=prev<0;$('afForward').disabled=next<0;
+   html('afMarks',points.map(i=>'<i style="left:'+i*100/Math.max(1,frames.length-1)+'%"></i>').join(''));
+   set('afCount',marks.size+' 处修正');
+   set('afState',key?'◆ 已设修正':v?'过渡中':'未修正');
+   set('afClear',lens?'清空镜头修正':'清空单层修正');
+   set('afLocal','仅此图层'+(tracks[0]?' ◆':''));
+   if($('afLens'))set('afLens','同机位 · '+peers.length+' 层'+(tracks[1]?' ◆':''));
+   set('afScope',lens?'镜头修正 · '+peers.map(q=>q.source.title||q.lane).join('、'):'单层修正 · '+title);
+   $('afScope').title=$('afScope').textContent;
+   on($('afLocal'),!lens);if($('afLens'))on($('afLens'),lens);
+   toggle('afOptics',lens);status()
+  }
+  function status(){
+   const valid=validInput(),radius=field('radius').valueAsNumber;
+   set('afRange',!field('radius').validity.valid?'请输入 0 – '+2*s.fps+' 的整数':
+    radius?'前后各 '+Number((radius/s.fps).toFixed(3))+' 秒，遇跟踪切断停止':'只改此源帧，重复使用它的帧同步变化');
+   const edits=[changed(0)&&'单层',changed(1)&&'同机位 '+peers.length+' 层'].filter(Boolean);
+   const hint=value(1-lens)?'本帧另有'+(lens?'单层':'同机位')+'修正。切换上方范围可查看和修改。':
+    '拖动或输入自动加修正。切换帧保留草稿，应用后可一次撤销。';
+   set('afInfo',error||(!valid?'请检查标红的数值。':edits.length?'待应用 · '+edits.join(' + '):reason||hint));
+   $('afInfo').classList.toggle('warn',!!error||!valid||!!reason&&!edits.length);
+   $('afApply').disabled=!!error||!valid||!ready||!edits.length||!!drag||!!raf;
+   view.classList.toggle('loading',!ready);
+   for(const k of [...C.names(lens),'radius'])field(k).disabled=!decoded;
+   $('afKey').disabled=!decoded||!valid||keyed();
+   $('afZero').disabled=!decoded||!field('radius').validity.valid;
+   $('afDelete').disabled=!decoded||!keyed();
+   set('afStatus',error?'预览失败':!ready?'正在读取…':compare?'修正前':keyed()?'◆ 修正帧':value()?'过渡中':'');
+   on($('afCompare'),compare);on($('afGuides'),guides);
+   set('afCompare',compare?'看修正后':'看修正前')
+  }
+  function draft(bypass=false){
+   const updates=new Map(),poses=[];
+   for(const {q,original,aspect} of entries){
+    const own=q.source===p.source;
+    let v=S.parameter(original);
+    if(own&&(changed(0)||bypass&&!lens))v=C.replace(v,'fix',bypass&&!lens?undefined:tracks[0]);
+    if(peers.length&&(changed(1)||bypass&&lens))v=C.replace(v,'lensFix',bypass&&lens?undefined:tracks[1]);
+    const binding=v===S.parameter(original)?original:{...original,[wall?'wall':'air']:v};
+    if(binding!==original)updates.set(q.source,{...q.source,anchor25:binding});
+    if(own||lens)poses.push({q,binding,aspect,own})
+   }
+   const project={...owner};
+   if(updates.size)for(const key of ['clips','parts'])if(owner[key])project[key]=owner[key].map(src=>updates.get(src)||src);
+   return {project,poses,updates}
+  }
+  function display(){
+   if(!ready)return;
+   ctx.setTransform(1,0,0,1,0,0);
+   ctx.drawImage(buffer.canvas,x,y,1920*zoom,1080*zoom);
+   if(!guides)return;
+   const {t}=frames[at],box=mainBox(owner,t,assets);
+   for(const {q,binding,aspect,own} of shown){
+    if(t<q.start||t>=q.start+q.d)continue;
+    const pose=R.current(owner,t,assets,binding,aspect);
+    if(!pose)continue;
+    ctx.beginPath();
+    for(const [i,pt] of pose.corners.entries()){
+     const a=R.toScene(box,s,pt),u=(a.x+960)*zoom+x,v=(a.y+540)*zoom+y;
+     if(i)ctx.lineTo(u,v);else ctx.moveTo(u,v)
+    }
+    ctx.closePath();
+    ctx.lineWidth=4;ctx.strokeStyle='#0a111caa';ctx.stroke();
+    ctx.lineWidth=2;ctx.strokeStyle=own?'#64ffd1':'#ffe796';ctx.stroke()
+   }
+  }
+  function render(){
+   cancelAnimationFrame(raf);raf=0;
+   if(!active()||!decoded)return;
+   try{
+    const {project,poses}=draft(compare);
+    drawFrame(buffer,project,frames[at].t,assets,null,false,decoded,!!drag&&!drag.pan);
+    shown=poses;ready=true;error='';display();
+    view.dataset.frame=frames[at].t;view.dataset.source=frames[at].n
+   }catch(e){error=e.message;ready=false}
+   status()
+  }
+  function queue(){
+   cancelAnimationFrame(raf);raf=requestAnimationFrame(render);
+   $('afApply').disabled=true
+  }
+  async function seekTo(i){
+   if(drag||i<0||i>=frames.length)return;
+   at=i;ready=false;decoded=null;error='';
+   delete view.dataset.frame;delete view.dataset.source;
+   refresh();
+   if(reading)return;
+   reading=true;
+   try{
+    while(active()){
+     const current=at;
+     const data=await reader.read(videoSources(owner,frames[current].t,assets));
+     if(!active())return;
+     if(current!==at)continue;
+     decoded=data;render();break
+    }
+   }catch(e){
+    if(active()){error=e.message;status()}
+   }finally{
+    reading=false;
+    if(!active())reader.close().catch(()=>{})
+   }
+  }
+  function update(next,skip){
+   tracks[lens]=next;compare=false;refresh(skip);queue()
+  }
+  function write(changes,skip){
+   const v=value()||C.zero(lens),key={radius:field('radius').valueAsNumber};
+   for(const k of C.names(lens))key[k]=changes[k]??v[k];
+   const track=C.put(tracks[lens],frames[at].n,key);
+   if(C.valid(track,s,lens))update(track,skip)
+  }
+  for(const k of [...C.names(true),'radius']){
+   field(k).oninput=()=>{
+    pending.add(k);
+    if(!validInput()){status();return}
+    if(pending.delete('radius'))radii[lens]=field('radius').valueAsNumber;
+    if(!pending.size&&!keyed()){status();return}
+    // Keep all fields edited while another input was incomplete. Untouched
+    // values still come from the unrounded key, never from the display.
+    const changes={};
+    for(const name of pending)changes[name]=field(name).valueAsNumber;
+    write(changes,k)
+   }
+  }
+  function scope(i){
+   if(drag||i===lens||i&&reason)return;
+   lens=i;compare=false;refresh();queue()
+  }
+  click('afLocal',()=>scope(0));
+  if($('afLens')){$('afLens').disabled=!!reason;click('afLens',()=>scope(1))}
+  click('afCancel',closeDlg);
+  click('afDelete',()=>update(C.put(tracks[lens],frames[at].n,null)));
+  click('afClear',()=>update(undefined));
+  click('afKey',()=>write({}));
+  click('afZero',()=>write(C.zero(lens)));
+  click('afCompare',()=>{compare=!compare;status();queue()});
+  click('afGuides',()=>{guides=!guides;status();display()});
+  click('afFit',()=>{zoom=1;x=y=0;display()});
+  click('afBack',()=>seekTo(prev));click('afForward',()=>seekTo(next));
+  click('afPrev',()=>seekTo(at-1));click('afNext',()=>seekTo(at+1));
+  seek.max=Math.max(1,frames.length-1);seek.disabled=frames.length===1;
+  seek.oninput=()=>seekTo(seek.valueAsNumber);
+  function screen(e){
+   const rect=view.getBoundingClientRect();
+   return [(e.clientX-rect.left)*1920/rect.width,(e.clientY-rect.top)*1080/rect.height]
+  }
+  function native([u,v]){
+   return R.fromScene(mainBox(owner,frames[at].t,assets),s,(u-x)/zoom-960,(v-y)/zoom-540)
+  }
+  function pan(u,v){
+   x=clamp(u,1920*(1-zoom),0);y=clamp(v,1080*(1-zoom),0);display()
+  }
+  view.oncontextmenu=e=>e.preventDefault();
+  view.onwheel=e=>{
+   e.preventDefault();if(drag)return;
+   const [u,v]=screen(e),old=zoom;
+   zoom=clamp(zoom*(e.deltaY>0?.8:1.25),1,16);
+   pan(u-(u-x)*zoom/old,v-(v-y)*zoom/old)
+  };
+  function nudge(v,dx,dy){
+   write({dx:clamp(round(v.dx+dx),-4*s.width,4*s.width),dy:clamp(round(v.dy+dy),-4*s.height,4*s.height)})
+  }
+  view.onpointerdown=e=>{
+   if(!ready||drag||!validInput()||e.button!==0&&e.button!==2)return;
+   e.preventDefault();view.focus();view.setPointerCapture(e.pointerId);
+   const pos=screen(e);
+   drag={id:e.pointerId,pos,pt:native(pos),x,y,pan:e.button===2,start:value()||C.zero(lens),track:tracks[lens]};
+   status()
+  };
+  view.onpointermove=e=>{
+   if(!drag||drag.id!==e.pointerId)return;
+   const pos=screen(e),[a,b]=drag.pos;
+   if(drag.pan)return pan(drag.x+pos[0]-a,drag.y+pos[1]-b);
+   const pt=native(pos);
+   if(Math.hypot(pos[0]-a,pos[1]-b)<.1)return update(drag.track);
+   nudge(drag.start,pt[0]-drag.pt[0],pt[1]-drag.pt[1])
+  };
+  view.onpointerup=view.onpointercancel=view.onlostpointercapture=e=>{
+   if(drag?.id!==e.pointerId)return;
+   if(e.type==='pointerup')view.onpointermove(e);
+   else if(!drag.pan)update(drag.track);
+   drag=null;render()
+  };
+  function keydown(e){
+   if(!active()||!ready||drag||e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='INPUT')return;
+   const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+   if(d&&validInput()){
+    const k=e.shiftKey?10:1;
+    nudge(value()||C.zero(lens),d[0]*k,d[1]*k)
+   }else if(e.key===','||e.key==='.')seekTo(at+(e.key===','?-1:1));
+   else return;
+   e.preventDefault();e.stopPropagation()
+  }
+  document.addEventListener('keydown',keydown,true);
+  click('afApply',()=>{
+   if(!active()||$('afApply').disabled)return;
+   const all=changed(1),touched=all?peers:selected,lanes=[...new Set(touched.map(q=>q.lane))];
+   const same=(q,r)=>r&&q.source===r.source&&q.lane===r.lane&&q.start===r.start&&q.d===r.d;
+   const now=all&&group(owner,p,b,clip);
+   if(owner!==doc||assets!==pool||when!==f||picture().c!==c||asset!==assets[c.asset]||asset.file!==file||
+      timing()!==before||owner.hide.v||!editable(p)||blocked(...lanes)||touched.some(locked)||
+      all&&(reason||now.length!==peers.length||peers.some((q,i)=>!same(q,now[i])))||
+      entries.some(({q,original})=>(all||q.source===p.source)&&R.binding(q)!==original)){
+    closeDlg();return tell('选区、素材或轨道状态已变化，未写入修正')
+   }
+   const {project,updates}=draft();
+   if(!updates.size||[...updates.values()].some(src=>!A.valid(src.anchor25,asset))){
+    error='修正数据无效，已保留原工程';status();return
+   }
+   closeDlg();mutate(()=>{doc=project;raw=false},...lanes)
+  });
+  seekTo(at)
+ }
+ return {open,stop}
+})();
+
+</script>
+<script>
 const AnchorUI=(()=>{
  const A=Anchor25,R=AnchorRender,S=A.spatial;
  let armed=null,drag=null,job=null;
@@ -15399,10 +16570,21 @@ const AnchorUI=(()=>{
  const aspectOf=p=>{const r=R.bounds(g,p,pool);return r.w/r.h};
  const current=(p,b=p.source.anchor25)=>b&&f>=p.start&&f<p.start+p.d&&R.current(doc,f,pool,b,b.v===3?aspectOf(p):undefined);
  const btn=(id,title)=>'<button class="subbtn" id="'+id+'">'+title+'</button>';
- function reusable(p){
-  const source=Tracks.items(doc,false).find(q=>q.source!==p.source&&R.binding(q)&&
-   q.start<=f&&f<q.start+q.d&&R.current(doc,f,pool,q.source.anchor25));
-  return source?.source.anchor25
+ function reusable(p,mode='pin'){
+  // A card can be edge-on or behind the camera. Its solve is still usable.
+  const {c,local}=picture(),asset=pool[c.asset];
+  if(asset?.kind!=='video')return;
+  const n=TimeMap.frame(c,local,asset);
+  let fallback;
+  for(const q of Tracks.items(doc,false)){
+   const b=R.binding(q);
+   if(!b||q.source===p.source||b.asset!==c.asset||f<q.start||f>=q.start+q.d)continue;
+   const {source}=A.active(b);
+   if(n<source.start||n>=source.end)continue;
+   if(b.v===3&&(mode==='pin'?b.air:b.wall))return b;
+   if(!fallback&&R.current(doc,f,pool,b))fallback=b
+  }
+  return fallback
  }
  function block(p){
   const video=pool[picture().c.asset]?.kind==='video';
@@ -15420,12 +16602,12 @@ const AnchorUI=(()=>{
    '<p class="fx-help" id="anchorState"></p>'+
    '<div class="row sp-tools">'+
     (S.base(b)?btn('anchorCalibrate','标定墙面'):'')+
-    (PrecisionBridge.local||b?.air?btn('anchorCamera',b?.air?'调整悬空深度':'解算相机'):'')+
+    (PrecisionBridge.local||b?.air?btn('anchorCamera',b?.air?'三维摆放':'解算相机'):'')+
     (sp?btn('anchorCover','补遮挡'):'')+'</div>'+
-   (sp?'<div class="row anchor-actions">'+btn('anchorMove','点选移位')+btn('anchorNext','下处预警')+
-    (b.base?btn('anchorLegacy','还原旧轨迹'):'')+'</div>'+
+   (sp?'<div class="row anchor-actions">'+btn('anchorCorrect','手动修正')+btn('anchorMove','整段移位')+btn('anchorNext','下处预警')+'</div>'+
+    (b.base?'<div class="row anchor-actions">'+btn('anchorLegacy','还原旧轨迹')+'</div>':'')+
     '<div class="row anchor-review">'+btn('anchorReviewOpen','逐帧试播')+
-    (b.air?btn('anchorSaveCamera','导出相机'):'')+'</div>':
+    (b.air?btn('anchorSaveCamera','导出原始相机'):'')+'</div>':
     b?'<div class="row anchor-scope">'+btn('anchorWhole','整段摆放')+btn('anchorFine','局部修偏')+'</div>'+
     '<div class="row anchor-options">'+(b.mode==='pin'?btn('anchorLevel','保持水平')+btn('anchorFixed','锁定大小'):btn('anchorFit','按原比例铺开'))+
     btn('anchorReset','重置摆放')+'</div>'+
@@ -15577,11 +16759,15 @@ const AnchorUI=(()=>{
    if($('anchorSpot'))click('anchorSpot',()=>arm(p,'spot'))
   }
   if($('anchorReuse'))click('anchorReuse',()=>{
-   const source=reusable(p);
+   const source=reusable(p,root.mode);
    if(!source)return tell('没有覆盖这一帧的同源跟踪');
    if(source.v===3){
     const mode=root.mode==='plane'&&source.wall?'plane':root.mode==='pin'&&source.air?'pin':source.mode;
-    return edit({...source,mode},mode==='plane'?'wall':'air')
+    const next={...source,mode};
+    // Reuse the solve and its shared correction, never another layer's nudges.
+    for(const name of ['wall','air'])if(next[name])next[name]=S.correction.replace(next[name],'fix');
+    if(mode==='pin'&&next.air.facing)next.air=S.card.fixed(next.air);
+    return edit(next,mode==='plane'?'wall':'air')
    }
    apply(p,A.reuse(source,root.mode),true)
   });
@@ -15592,6 +16778,10 @@ const AnchorUI=(()=>{
    click('anchorReviewOpen',()=>{cancel();AnchorReview.open(p)});
    if(b.v===3){
     click('anchorCover',()=>edit(b,'cover'));
+    click('anchorCorrect',()=>{
+     cancel();
+     if(editable(p))AnchorFixUI.open(p,editable)
+    });
     if($('anchorLegacy'))click('anchorLegacy',()=>apply(p,b.base,true));
     if(b.air)click('anchorSaveCamera',()=>{
      const url=URL.createObjectURL(new Blob([JSON.stringify(b.air.camera)],{type:'application/json'}));
@@ -15628,7 +16818,9 @@ const AnchorUI=(()=>{
    click('anchorExport',()=>{
     const data=b.v===3?S.withParams(b,{aspect:aspectOf(p)}):b;
     if(!A.valid(data,pool[b.asset]))return tell('当前字面超出投影范围，请调整大小');
-    const url=URL.createObjectURL(new Blob([JSON.stringify(A.exported(data))],{type:'application/json'}));
+    const track=A.exported(data);
+    if(!track)return tell('旧版四角轨迹不能记录背面、侧边或不可见帧。请保存完整工程。');
+    const url=URL.createObjectURL(new Blob([JSON.stringify(track)],{type:'application/json'}));
     download(url,'RIFT-'+b.mode+'-'+A.active(b).reference+'.json');
     setTimeout(()=>URL.revokeObjectURL(url),30000)
    });
@@ -15658,9 +16850,10 @@ const AnchorUI=(()=>{
   if(pose){
    const t=A.active(b),points=b.tracks?.support?.[pose.frame-t.source.start];
    status='源帧 '+pose.frame+' · '+Math.round(100*pose.confidence)+'%'+(points?' · '+points[0]+' 点':'')+
-    (pose.edited?' · 已手调':'')+(pose.reason?' · '+pose.reason:'')
-  }else if(b)status='当前帧不在同源轨迹内，锚点层已隐藏';
+    (pose.edited?' · 已手调':pose.corrected?' · 修正过渡':'')+(pose.reason?' · '+pose.reason:'')
+  }else if(b)status=b.mode==='pin'&&b.air?.card?'本帧不可见，请用三维摆放调整或换帧':'当前帧不在同源轨迹内，锚点层已隐藏';
   else status=mode==='pin'?'解算相机可调远近，跟随背景只做二维移动':'先框同面纹理，再用已知比例矩形标定墙面';
+  if(b?.v===3&&pose&&S.parameter(b).blur)status+=' · 动态模糊 '+S.parameter(b).blur+'%';
   set('anchorState',status);
   $('anchorState').classList.toggle('warn',!!b&&(!pose||!!pose.reason));
   if(b){
@@ -15690,6 +16883,13 @@ const AnchorUI=(()=>{
   for(let t=p.start;t<p.start+p.d;t++){
    const pose=R.current(doc,t,pool,b,ratio);
    if(pose?.edited)keys.push(t);
+   else if(!pose&&b.v===3){
+    const {c,local}=locate(doc,t);
+    if(c.asset===b.asset){
+     const n=TimeMap.frame(c,local,pool[c.asset]);
+     if(S.fixes(b,n).some(k=>k?.frame===n))keys.push(t)
+    }
+   }
    if(!pose||pose.reason){
     if(red.at(-1)?.[1]===t)red.at(-1)[1]++;
     else red.push([t,t+1]);
@@ -15746,7 +16946,7 @@ const AnchorUI=(()=>{
   sync();refresh();paint()
  }
  function abort(){
-  AnchorReview.stop();SpatialUI.stop();
+  AnchorReview.stop();SpatialUI.stop();AnchorFixUI.stop();
   if(!job)return;
   job.controller.abort();job=null
  }
@@ -15756,7 +16956,7 @@ const AnchorUI=(()=>{
   const rect=R.bounds(g,p,pool),s=camera.source;
   if(p.start>f||p.start+p.d<=f||doc.hide.v)throw Error('请停在图层与主视频重叠处');
   const b=S.air(old,id,camera,[s.width/2,s.height/2],rect.h*s.width/Geometry.base(pool[id],false).w,rect.w/rect.h);
-  SpatialUI.open(p,b,'air',apply,editable)
+  SpatialUI.open(p,b,'air',apply,editable,true)
  }
  async function analyze(p,region,spot,camera=null,forceWall=false){
   const {c,start,local}=picture(),a=pool[c.asset],origin=TimeMap.frame(c,local,a);
@@ -15822,6 +17022,7 @@ const AnchorUI=(()=>{
    return [(q.x+960)*k,(q.y+540)*k]
   };
   function handle(pt,id,label){
+   if(!pt.every(Number.isFinite))return '';
    return '<button type="button" data-anchor-handle="'+id+'" title="'+label+'" aria-label="'+label+
     '" style="left:'+pt[0]+'px;top:'+pt[1]+'px"></button>'
   }
@@ -15829,7 +17030,8 @@ const AnchorUI=(()=>{
   if(pose.corners){
    points=pose.corners.map(screen);
    if(p.source.anchor25?.v!==3)out=points.map((pt,i)=>handle(pt,i,'拖动'+['左上','右上','右下','左下'][i]+'角')).join('');
-   out+=handle(screen(p.source.anchor25?.v===3?A.project(pose.matrix,.5,.5):A.center(pose.corners)),'move','移动四角')
+   const b=p.source.anchor25,pivot=b.mode==='pin'&&b.air?.card?.pivot||[.5,.5];
+   out+=handle(screen(b.v===3?A.project(pose.matrix,...pivot):A.center(pose.corners)),'move','移动字面')
   }else{
    const pt=screen(pose.position);
    const rad=pose.rotation*Math.PI/180;
@@ -15872,6 +17074,9 @@ const AnchorUI=(()=>{
   if(e.button!==0||drag||!p||!editable(p)||(!handle&&!armed))return;
   e.preventDefault();e.stopPropagation();
   const pose=current(p),box=mainBox(doc,f,pool),r=canvas.getBoundingClientRect();
+  if(armed?.action==='move'&&!pose){
+   cancel();return tell('请换到字面可见的帧，或在三维摆放中修改坐标')
+  }
   const a=pool[picture().c.asset],s={width:a.width,height:a.height};
   const d=drag={p,pose,box,r,s,k:1920/r.width,id:e.pointerId,frame:f,owner:doc,handle,action:armed?.action};
   d.from=native(e,d);
@@ -15897,7 +17102,8 @@ const AnchorUI=(()=>{
    return
   }
   if(p.source.anchor25?.v===3){
-   const center=A.project(pose.matrix,.5,.5);
+   const b=p.source.anchor25,pivot=b.mode==='pin'&&b.air?.card?.pivot||[.5,.5];
+   const center=A.project(pose.matrix,...pivot);
    const at=d.action==='move'?to:center.map((v,i)=>v+to[i]-from[i]);
    d.next=S.move(p.source.anchor25,pose.frame,at);
    const next=d.next&&A.sample(d.next,pose.frame,aspectOf(p));
@@ -15951,7 +17157,8 @@ const AnchorUI=(()=>{
    if(region[1][0]-region[0][0]<12||region[2][1]-region[1][1]<12)return tell('请在背景上拖出更大的矩形');
    analyze(p,region,spot,null,action==='wall').catch(e=>tell(e.message));return
   }
-  if(invalid)tell('四角不能交叉或翻面');
+  if(invalid)tell(p.source.anchor25?.air?.card&&p.source.anchor25.mode==='pin'?
+   '这个位置在本帧不可见，请在三维摆放中调整。':'四角不能交叉或翻面');
   if(!next||invalid||!apply(p,next))paint()
  }
  function init(){

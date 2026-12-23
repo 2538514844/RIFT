@@ -39,8 +39,9 @@ const AnchorReview=(()=>{
    const frame=first+i,pose=AnchorRender.current(owner,frame,assets,b,aspect);
    view.dataset.frame=frame;
    $('arSeek').value=i;
-   const reason=pose?pose.reason:'无同源轨迹';
-   set('arStatus',frame+' / '+(first+count-1)+(pose?' · 源帧 '+pose.frame:'')+(reason?' · '+reason:''));
+   const reason=pose?pose.reason:b.mode==='pin'&&b.air?.card?'本帧字面不可见':'无同源轨迹';
+   const fix=pose?.edited?' · 已手调':pose?.corrected?' · 修正过渡':'';
+   set('arStatus',frame+' / '+(first+count-1)+(pose?' · 源帧 '+pose.frame:'')+fix+(reason?' · '+reason:''));
    $('arStatus').classList.toggle('warn',!!reason)
   }
   function pause(){

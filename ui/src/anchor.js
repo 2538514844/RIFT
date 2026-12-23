@@ -349,6 +349,6 @@ const Anchor25=(()=>{
   return sample(b,TM.frame(clip,local,asset),aspect)
  }
  const spatial=(typeof module!=='undefined'?require('./spatial.js'):createSpatial)({valid,matrix,project,center,uv,sample,count:TM.count});
- return {matrix,project,center,validTrack,valid,active,imported,fromFile,setKey,sample,frame,defaults,place,resetPlacement,reuse,exported,spatial}
+ return {matrix,project,uv,center,validTrack,valid,active,imported,fromFile,setKey,sample,frame,defaults,place,resetPlacement,reuse,exported,spatial}
 })();
 if(typeof module!=='undefined')module.exports=Anchor25;

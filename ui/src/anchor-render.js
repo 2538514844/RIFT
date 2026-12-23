@@ -56,6 +56,12 @@ const AnchorRender=(()=>{
   const w=Math.max(rect.w,c*rect.w+s*rect.h)+2*(pad+(o?.shadowAlpha?Math.abs(o.shadowX):0));
   const h=Math.max(rect.h,s*rect.w+c*rect.h)+2*(pad+(o?.shadowAlpha?Math.abs(o.shadowY):0));
   const u=(w/rect.w-1)/2,v=(h/rect.h-1)/2;
+  if(pose.back!==undefined){
+   const m=pose.matrix;
+   const padded=m.map((a,i)=>i%3===0?a*(1+2*u):i%3===1?a*(1+2*v):a-u*m[i-2]-v*m[i-1]);
+   const face=Anchor25.spatial.card.projected(padded,pose.back);
+   return face?[face,{w,h}]:[pose,rect]
+  }
   const corners=[[-u,-v],[1+u,-v],[1+u,1+v],[-u,1+v]].map(pt=>Anchor25.project(pose.matrix,...pt));
   const matrix=Anchor25.matrix(corners);
   return matrix?[{corners,matrix},{w,h}]:[pose,rect]
@@ -81,21 +87,31 @@ const AnchorRender=(()=>{
     ctx.drawImage(tmp.canvas,-960*k,-540*k);ctx.restore()
    }else{
     const rect=bounds(tmp,content,assets);
-    if(b.v===3)warp(ctx,tmp,box,s,...padded(content,pose,rect));
+    if(b.v===3)warp(ctx,tmp,box,s,...padded(content,pose,rect),AnchorExposure.plan(b,pose,size.w/size.h));
     else warp(ctx,tmp,box,s,pose,rect)
    }
   }finally{scratch.release(tmp)}
  }
  // Inverse project only the visible bounding box. Interpolate premultiplied
  // channels so antialiased edges never pick up black from transparent pixels.
- function warp(ctx,src,box,s,pose,rect){
+ function warp(ctx,src,box,s,pose,rect,plan){
   const {width:w,height:h}=ctx.canvas,k=w/1920;
+  let exposure;
+  if(plan){
+   const o=toScene(box,s,[0,0]),u=toScene(box,s,[1,0]),v=toScene(box,s,[0,1]);
+   exposure=AnchorExposure.field(plan,[
+    (u.x-o.x)*k,(v.x-o.x)*k,(o.x+960)*k,
+    (u.y-o.y)*k,(v.y-o.y)*k,(o.y+540)*k,0,0,1])
+  }
+  const pad=exposure?.pad||0;
   const q=pose.corners.map(p=>toScene(box,s,p)),xs=q.map(p=>(p.x+960)*k),ys=q.map(p=>(p.y+540)*k);
-  const l=Math.max(0,Math.floor(Math.min(...xs))),r=Math.min(w,Math.ceil(Math.max(...xs)));
-  const top=Math.max(0,Math.floor(Math.min(...ys))),bottom=Math.min(h,Math.ceil(Math.max(...ys)));
+  // Retain the offscreen texels that can contribute at a picture edge.
+  const l=Math.max(-pad,Math.floor(Math.min(...xs))-pad),r=Math.min(w+pad,Math.ceil(Math.max(...xs))+pad);
+  const top=Math.max(-pad,Math.floor(Math.min(...ys))-pad),bottom=Math.min(h+pad,Math.ceil(Math.max(...ys))+pad);
   if(r<=l||bottom<=top)return;
-  const [a,b,c,d,e,f,g,j]=pose.matrix;
-  const inv=[e-f*j,c*j-b,b*f-c*e,f*g-d,a-c*g,c*d-a*f,d*j-e*g,b*g-a*j,a*e-b*d];
+  const [a,b,c,d,e,f,g,j,m]=pose.matrix;
+  const inv=[e*m-f*j,c*j-b*m,b*f-c*e,f*g-d*m,a*m-c*g,c*d-a*f,d*j-e*g,b*g-a*j,a*e-b*d];
+  const det=a*inv[0]+b*inv[3]+c*inv[6];
   const native=(x,y)=>fromScene(box,s,(x+.5)/k-960,(y+.5)/k-540);
   const [ox,oy]=native(l,top),[ux,uy]=native(l+1,top),[vx,vy]=native(l,top+1);
   const mul=(x,y,bias)=>[0,3,6].map(i=>inv[i]*x+inv[i+1]*y+inv[i+2]*bias);
@@ -107,6 +123,7 @@ const AnchorRender=(()=>{
   for(let y=0;y<out.height;y++){
    let X=origin[0]+dy[0]*y,Y=origin[1]+dy[1]*y,Z=origin[2]+dy[2]*y;
    for(let x=0;x<out.width;x++,X+=dx[0],Y+=dx[1],Z+=dx[2]){
+    if(pose.clipped&&!(det/Z>=1e-7))continue;
     const u=X/Z,v=Y/Z;
     if(!(u>=0&&v>=0&&u<1&&v<1))continue;
     const sx=(u-.5)*tw+sw/2-.5,sy=(v-.5)*th+sh/2-.5;
@@ -119,6 +136,7 @@ const AnchorRender=(()=>{
     if(alpha)for(let i=0;i<3;i++)dst[index+i]=(A*data[p+i]+B*data[p+4+i]+C*data[z+i]+D*data[z+4+i])/alpha
    }
   }
+  if(exposure)AnchorExposure.filter(out,l,top,exposure);
   ctx.putImageData(out,l,top)
  }
  // Holdouts belong to the original frame. Apply them after the layer's glow.
@@ -148,9 +166,9 @@ const AnchorRender=(()=>{
   if(content.source.typography)TypeRender.draw(src,content,t,project,assets,null);
   else drawTitles(src,[content]);
   const rect=bounds(src,content,assets),box={x:0,y:0,w:1920,h:1080,rot:0};
-  return pose=>{
+  return (pose,b)=>{
    dst.clearRect(0,0,1920,1080);
-   warp(dst,src,box,s,...padded(content,pose,rect));
+   warp(dst,src,box,s,...padded(content,pose,rect),AnchorExposure.plan(b,pose,rect.w/rect.h));
    return dst.canvas
   }
  }

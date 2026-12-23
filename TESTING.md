@@ -1,5 +1,21 @@
 # RIFT 本地验证
 
+## edit.30 · 固定朝向与手动修正
+
+使用下节的 Node、FFmpeg、浏览器和本机 Python 环境。空间字端到端测试使用小视频和合成的相机数据，无需 PVP 录屏。
+
+```powershell
+node build.mjs
+node --test --test-concurrency=1 tests/*.test.cjs
+& $py -B -X utf8 -m unittest discover -s research/anchor -p 'test_*.py'
+foreach ($exe in 'C:\Program Files\Google\Chrome\Application\chrome.exe','C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe') {
+  $env:RIFT_BROWSER = $exe
+  node --test --test-concurrency=1 tests/spatial-editor.e2e.cjs
+}
+```
+
+在原四字工程第 125 帧先只调一层并取消，再应用一次。检查其余三层、前后帧、撤销、重做和删除。再用同机位四层加前后各一源帧的过渡，保存重开，比较所有工程帧。分别在贴墙、悬空检查无损导出 RGB。详见[工程复核](docs/ANCHOR-PERSPECTIVE.md)。
+
 ## edit.29 · 主编辑器锚点与抖动回归
 
 [验收步骤、阈值与结果](docs/ANCHOR-CHECKS.md) · [原片和独立页复现](docs/ANCHOR-V1.md#本机复现)。保留 edit.27 宽框双标记断言，按选区重新定位后另量同一平面的格心。独立贴图、主编辑器成片和实时预览分别检查。原片、模型、测试工程均仅在本机。
