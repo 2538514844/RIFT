@@ -1043,3 +1043,70 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
  #scPlot { height:97px }
  .sc-tabs,.sc-values { margin:5px 0 }
 }
+
+/* Anchor handles live over the monitor, never on the output canvas. */
+.anchor-shortcut { display:flex; gap:10px; padding:8px 17px; align-items:center; border-bottom:1px solid var(--line); font-size:11px; color:var(--dim) }
+.anchor-shortcut button { height:26px; color:var(--a); border-radius:5px; background:#233933; border-color:#33594d }
+#anchorBlock .row { margin-top:8px; gap:5px }
+#anchorBlock .row>* { flex:1; min-width:0; white-space:nowrap }
+#anchorBlock button { padding:0 4px; font-size:11px; height:27px }
+#anchorBlock .anchor-modes button { height:31px; font-size:12px; font-weight:600 }
+#anchorBlock button.on { border-color:#479982; background:#234239; color:var(--a) }
+#anchorBlock .anchor-scope { padding:3px; border-radius:6px; background:#111317; gap:3px }
+#anchorBlock .anchor-scope button { border-color:transparent; background:none; color:var(--dim) }
+#anchorBlock .anchor-scope button.on { color:var(--font); background:#343741 }
+#anchorBlock .anchor-copy #anchorText { flex:3; margin:0 }
+#anchorBlock .anchor-reuse button { color:var(--a); border:1px dashed #477568 }
+#anchorBlock .anchor-options { margin-top:6px }
+#anchorBlock #anchorSpot { color:var(--a); border-color:#3c655b }
+#anchorBlock .anchor-engines select { width:88px; padding-left:4px; font-size:11px }
+#anchorBlock .anchor-files button { border:0; background:none; color:var(--mid); padding:0 }
+#anchorBlock .anchor-files button:hover { color:var(--a) }
+#anchorBlock .anchor-engines { font-size:11px; color:var(--mid) }
+#anchorText { display:block; width:100%; margin-top:8px; padding:6px 8px; color:var(--font); background:#111316; border:1px solid var(--line); border-radius:5px }
+#anchorState { color:var(--a); font-variant-numeric:tabular-nums }
+#anchorState.warn { color:var(--hot) }
+#anchorGuides { --tone:var(--a); position:absolute; inset:0; z-index:4; pointer-events:none; touch-action:none }
+#anchorGuides.picking { pointer-events:auto; cursor:crosshair; background:#0b121722; --tone:var(--a) }
+#anchorGuides.warning:not(.picking) { --tone:#ffac75 }
+#anchorGuides svg { display:block; width:100%; height:100%; fill:none; stroke:var(--tone); stroke-width:1.5; stroke-dasharray:5 3; filter:drop-shadow(0 1px 1px #000) }
+#anchorGuides.picking polygon { fill:#68efcb15 }
+#anchorGuides button { position:absolute; padding:0; min-width:0; border-radius:50%; transform:translate(-50%,-50%); width:24px; height:24px; cursor:move; pointer-events:auto; touch-action:none; background:transparent }
+#anchorGuides button:before { content:''; display:block; width:10px; height:10px; border:2px solid #152325; margin:auto; border-radius:3px; box-shadow:0 0 0 1px #fff9; background:var(--tone) }
+#anchorGuides button[data-anchor-handle=move]:before { border-radius:50%; width:14px; height:14px; background:#12201cc4; border:3px solid var(--tone); box-shadow:0 0 0 1px #151919 }
+#anchorGuides button[data-anchor-handle=turn] { cursor:nesw-resize }
+#anchorGuides button[data-anchor-handle=turn]:before { border-radius:50% }
+#anchorGuides button:hover:before { box-shadow:0 0 0 2px white }
+.clip .anchor-alert,.clip .anchor-key { position:absolute; z-index:1; pointer-events:none; bottom:2px; height:5px; min-width:3px; background:#ff554f; border-radius:1px }
+.clip .anchor-key { bottom:7px; width:6px; height:6px; transform:translateX(-50%) rotate(45deg); background:var(--a); box-shadow:0 0 1px #101115 }
+#anchorBlock .anchor-review { gap:10px; font-size:11px; color:var(--mid) }
+#anchorBlock .anchor-review span { flex:1.3 }
+/* Calibrated card placement. Editing happens in native footage coordinates. */
+#dialog:has(#perspectiveDesk){width:min(1124px,95vw);padding:16px 18px}
+#dialog #perspectiveDesk>p{margin:6px 0 12px;line-height:1.5}
+.spStage{background:#090b10;border:1px solid #30343b;overflow:hidden;border-radius:8px;display:flex;justify-content:center}
+#spCanvas{display:block;width:min(100%,calc((89vh - 266px)*1.9));min-width:min(100%,430px);height:auto;touch-action:none;cursor:crosshair}
+#dialog .spNav,#dialog .spOptions{display:flex;align-items:center;gap:9px;margin:10px 0 0;flex-wrap:wrap;justify-content:flex-start}
+#spSeek{flex:1;min-width:100px}
+#spFrame{min-width:122px;font-size:12px;font-variant-numeric:tabular-nums;color:#d5dee6}
+#perspectiveDesk label,#cameraSettings label:not([hidden]){display:inline-flex;align-items:center;gap:8px;color:#d1d8e1;font-size:12px}
+#perspectiveDesk input[type=number],#cameraSettings input[type=number]{width:92px;padding:5px 6px;background:#11151b;border:1px solid #404854;color:var(--font);border-radius:5px}
+#perspectiveDesk input[type=checkbox]{accent-color:var(--a)}
+#spInfo{font-size:12px;line-height:18px;min-height:18px;margin:10px 0;color:#afc5cb}
+#spInfo.warn{color:#ffbe88}
+#dialog .spEnd{justify-content:flex-end;gap:10px}
+#cameraSettings select{min-width:180px}
+#cameraSettings #cameraAngleRow:not([hidden]){display:flex;margin-top:12px}
+#anchorBlock .sp-tools{margin:8px 0}
+#anchorBlock .sp-tools button{border-color:#417c6e;color:#92ecd4}
+#anchorBlock .sp-tools button:hover{background:#244439;color:#ddfff4}
+#anchorReviewOpen { color:var(--a); border:1px solid #3c655b }
+#dialog:has(#anchorReview) { width:min(844px,95vw,calc((90vh - 182px)*16/9 + 42px)); min-width:min(95vw,420px) }
+#arView { display:block; width:100%; height:auto; background:#090b0d; margin:12px 0; border-radius:6px }
+#anchorReview .ar-caption { font-size:12px; color:var(--mid); gap:6px; flex-wrap:wrap; font-variant-numeric:tabular-nums }
+#arStatus { color:var(--a) }
+#arStatus.warn { color:#ffba82 }
+#arSeek { width:100%; display:block; margin:9px 0 }
+#anchorReview .ar-controls { justify-content:flex-start; flex-wrap:wrap; gap:6px }
+#anchorReview button,#anchorReview select { height:30px; padding:0 11px; font-size:12px }
+#arLocate { margin-left:auto }

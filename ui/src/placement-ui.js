@@ -67,6 +67,15 @@ const Placement=(()=>{
  }
  function bind(p){
   const lane=type(p),id=prefix(lane),value=Geometry.pose(p.source,lane);
+  const anchor=AnchorRender.binding(p);
+  if(anchor){
+   const fields=['x','y','anchorX','anchorY'];
+   if(anchor.mode==='plane')fields.push('scale','size');
+   for(const k of fields){
+    for(const el of [$(id+'-'+k),$(id+'Value-'+k)])if(el){el.disabled=true;el.title='请在预览里拖动 2.5D 锚点'}
+   }
+   $('centerPose').disabled=true
+  }
   const apply=patch=>commit(p,{...value,...patch});
   click(id+'Reset',()=>commit(p,null));
   click('rotate90',()=>apply({rot:Geometry.angle((value.rot||0)+90)}));

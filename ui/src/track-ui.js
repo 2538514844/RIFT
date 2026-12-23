@@ -25,11 +25,11 @@ function createTrackUI(){
      waveHTML(p.source,w*view.d/total,view.skip,view.d)+'<span>'+chain+ico('Music2')+esc(pool[p.source.asset].name)+'</span></div>'
    }else if(Tracks.isOverlay(p.lane)){
     out[p.lane]+='<div class="clip overlay"'+attrs+' style="'+style(p.start,p.d)+'">'+
-     (p.source.adjustment?'<span class="vlabel adjustment">'+chain+'调整层 · '+p.source.mix.effects.length+' 个特效</span>':stripHTML(p.source,w,total)+'<span class="vlabel">'+chain+(TimeMap.frozen(p.source)?'定格 · ':p.source.time?'变速 · ':'')+esc(pool[p.source.asset].name)+'</span>')+'</div>';
+     (p.source.adjustment?'<span class="vlabel adjustment">'+chain+'调整层 · '+p.source.mix.effects.length+' 个特效</span>':stripHTML(p.source,w,total)+'<span class="vlabel">'+chain+(TimeMap.frozen(p.source)?'定格 · ':p.source.time?'变速 · ':'')+esc(pool[p.source.asset].name)+'</span>')+AnchorUI.markers(p)+'</div>';
    }else{
     const text=Tracks.isTitle(p.lane);
     const content=text?esc(p.source.title):'<span class="fx-content">'+motionLabel(live(p.source))+'</span>';
-    out[p.lane]+='<div class="clip '+(text?'caption':'fx')+'"'+attrs+' style="'+style(p.start,p.d)+'">'+chain+content+'</div>';
+    out[p.lane]+='<div class="clip '+(text?'caption':'fx')+'"'+attrs+' style="'+style(p.start,p.d)+'">'+chain+content+AnchorUI.markers(p)+'</div>';
    }
   }
   return out;
@@ -97,7 +97,7 @@ function createTrackUI(){
   mutate(()=>{
    if(p.lane==='m')Layers.removeMark(doc,p.id);
    else if(!p.embedded)doc.parts=doc.parts.filter(q=>q.id!==p.id);
-   else if(p.lane==='t'){p.source.title='';delete p.source.titlePose;delete p.source.titleMix;delete p.source.typography}
+   else if(p.lane==='t'){p.source.title='';delete p.source.titlePose;delete p.source.titleMix;delete p.source.typography;delete p.source.anchor25}
    else {p.source.keys={};p.source.fx='';p.source.ease='smooth'}
    selected=null
   },laneOf(p));

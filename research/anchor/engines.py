@@ -69,12 +69,21 @@ def coarse_shift(previous, current, previous_bg, bg, points):
     return (np.float32(pt)-[x, y]).astype(np.float32)*4 if .45 <= score <= 1.001 else None
 
 
-def optical_flow(frames, alpha, source, reference, points):
+def optical_flow(frames, alpha, source, reference, points, *, retry=True, auto_region=False):
     """Pyramidal Lucas-Kanade, forward/backward round-trip check, no PyTorch."""
     args = dict(winSize=(23, 23), maxLevel=4,
                 criteria=(cv2.TERM_CRITERIA_COUNT | cv2.TERM_CRITERIA_EPS, 24, .01))
     results = {}
     ref = cv2.cvtColor(frames[reference], cv2.COLOR_BGR2GRAY)
+
+    def correspond(previous, current, p, shift, bg):
+        flags = cv2.OPTFLOW_USE_INITIAL_FLOW
+        q, valid, error = cv2.calcOpticalFlowPyrLK(previous, current, p, p+shift, flags=flags, **args)
+        rev, back, _ = cv2.calcOpticalFlowPyrLK(current, previous, q, q-shift, flags=flags, **args)
+        distance = np.linalg.norm(rev-p, axis=1)
+        ok = (valid.ravel().astype(bool) & back.ravel().astype(bool)
+              & (distance < 1.8) & (error.ravel() < 36) & inside(bg, q))
+        return q, ok
 
     def walk(batch):
         # Bound the backwards cache even when scanning a long clip.
@@ -94,12 +103,30 @@ def optical_flow(frames, alpha, source, reference, points):
             shift = coarse_shift(previous, current, previous_bg, bg, p)
             if shift is None or np.linalg.norm(shift) < 20:
                 shift = np.zeros(2, np.float32)
-            flags = cv2.OPTFLOW_USE_INITIAL_FLOW
-            q, valid, error = cv2.calcOpticalFlowPyrLK(previous, current, p, p+shift, flags=flags, **args)
-            rev, back, _ = cv2.calcOpticalFlowPyrLK(current, previous, q, q-shift, flags=flags, **args)
-            distance = np.linalg.norm(rev-p, axis=1)
-            ok = (valid.ravel().astype(bool) & back.ravel().astype(bool)
-                  & (distance < 1.8) & (error.ravel() < 36) & inside(bg, q))
+            q, ok = correspond(previous, current, p, shift, bg)
+            if retry and ok.sum() < max(6, .5*len(p) if auto_region else 0):
+                # Repeated architecture can produce a convincing, distant
+                # peak. A click also includes a wide search margin whose
+                # corners can move very differently in a fast pan. Test
+                # smaller templates, but require more real, bidirectional
+                # matches of the entire set to replace the initial guess.
+                guesses = [shift]
+                if shift.any():
+                    guesses.append(np.zeros_like(shift))
+                if auto_region:
+                    center = np.median(p, axis=0)
+                    labels = (p[:, 0] >= center[0]).astype(int) + 2*(p[:, 1] >= center[1])
+                    for k in range(4):
+                        part = p[labels == k]
+                        if len(part) < 6:
+                            continue
+                        hint = coarse_shift(previous, current, previous_bg, bg, part)
+                        if hint is not None and min(np.linalg.norm(v-hint) for v in guesses) >= 6:
+                            guesses.append(hint)
+                for hint in guesses[1:]:
+                    local, matched = correspond(previous, current, p, hint, bg)
+                    if matched.sum() >= max(6, ok.sum()+1):
+                        q, ok = local, matched
             if ok.sum() < 6:
                 # Retain the last usable source image to try again after a full occlusion.
                 results[n] = (points[active[ok]], q[ok])

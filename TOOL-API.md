@@ -2,9 +2,27 @@
 
 自定义工具的制作、示例验收、离线检查命令与变更规则见 [工具开发规范](./TOOL-DEVELOPMENT.md)。
 
-## 独立锚点轨迹 V1
+## 锚点轨迹与编辑器内部接口 · edit.29
 
-[`rift.anchor/1`](./docs/ANCHOR-V1.md) 只交换原片帧号、钉点或四角贴面、质量标记和手动覆盖。两个引擎共用 [Schema](./research/anchor/track.schema.json)。独立分析进程输出到本地文件，由预览页和成片渲染器共用解析结果。未变更自定义工具权限、RIFT06 或主编辑器消息接口。
+### 第二轮试用接口
+
+- 可选 `anchor25` v3 为 `{v:3,asset,mode,base,wall,air,cover}`。base 可为空或为同素材的 v1/v2 完整绑定。mode 取 plane 或 pin，分别选择 wall 或 air，当前项必须存在。两种几何共存时必须同尺寸、同帧率、同源帧区间。cover 为按原片帧号递增的 `{frame,polygon}` 数组，每帧最多一个 3–100 点多边形，两种模式共用，在图层特效后遮住对应区域。它独立于 v1 主体蒙版。
+- `wall={frame,ruler,ratio,aspect,center,height,angle}` 依赖 base 中的 plane 轨迹。ruler 为指定帧上同面矩形依左上、右上、右下、左下排序的原片像素坐标，ratio 为实际宽高比。标尺高为一单位。angle 用顺时针角度，aspect 为字面宽高比。超出采样区域会标记 extrapolated。
+- `air={camera,center,height,aspect,angle,depth,facing}`。center 和 height 为参考帧像素，depth 为相对于场景深度中位数的参考相机 Z 值，允许 0.05–50。facing 为真时随镜头正对画面，否则保持参考帧朝向。仅转动时 depth 固定为 1，界面不提供距离。
+- `PrecisionBridge.anchor` 使用 `{engine:'camera',source,reference,alpha,fov,rotationOnly}` 调用本机解算。最多 600 源帧、4096×2160 像素。fov 为 null 时估计可变焦距，给出 12–155 度水平视场角时为固定焦距。仅转动须提供角度。桥接结果为 `{tracks,report}`，其中 tracks 为 `{version:'rift.camera/1',source,reference,model,lens,frames,samples}`。model 可为 perspective 或 rotation，lens 可为 auto 或 fixed。每帧保存 `{frame,r,t,f,points,error,confidence}`。以参考相机为世界坐标系，x 向右、y 向下、z 向前，r 是行优先 3×3 旋转，先旋转后加 t。投影使用像素焦距 f 和画面中心主点。error 是内点重投影残差中位数，samples 为参考帧可取样的 [x,y,z]，仅转动时为空。相机 JSON 不含原片标识，导入须由使用者确认确为同一镜头。
+- `Anchor25.sample(binding,n,aspect)` 接受最新图层宽高比。v3 用 `Anchor25.spatial` 构建草稿，存入前校验所有帧。导出轨迹时两模式都烘焙为标准四角，独立的相机文件保留解算结果。完整双模式、遮挡与额外参数保存在工程。旧版 place/setKey 仍限 v1/v2。
+
+### 原有轨迹与本机跟踪
+
+[`rift.anchor/1`](./docs/ANCHOR-V1.md) 交换原片整数帧、钉点或四角贴面、质量标记和手动覆盖。两种引擎共用 [Schema](./research/anchor/track.schema.json)。沿用 RIFT06 容器与自定义工具动作白名单。
+
+- 仅主编辑器调用 `PrecisionBridge.anchor(asset,config,notify,signal)`。消息 `beginAnchor` 复用 begin 的原片传输、缓存和取消，宿主固定启动 `research/anchor/editor.py`。config 为 `{engine,source,reference,region,alpha,spot?}`。region 是原片四角。alpha 逐帧给出 `[frame,code]`，用 v3 软透明度，空串表示无前景。可选 spot 是悬空字中心的原片像素坐标，后端在附近选择参照，前端保留用户指定的落点。上限 36000 原片帧、4096×2160 像素、原片 1 GiB、前景编码 38 MiB、宿主配置 40 Mi 字符。
+- 进程返回 `{anchor:{pin,plane,support,breaks},report}`。进度事件不写工程。收到 exit 后桥接层返回 `{tracks,report}`，主编辑器核对片段、原片、参考帧、区间、引擎、前景及锁。取消、迟到、重复、缺帧或失效的目标不写入。
+- 指定 `spot` 时，自动选出的搜索矩形用于取点，返回的 plane 参考框取中心一半的宽高。pin 保持同一参考中心，点选位置由 layout 的偏移还原。省略 `spot` 时，完整的 region 同时用于取点和定位。重新跟踪成功会同时替换两条轨迹和摆放，原数据可撤销。
+- 文字或非调整叠画可保存 `anchor25:{v:2,asset,mode,tracks,layout,refined}`，排除环绕排版。tracks.pin 和 tracks.plane 各为一份同源标准轨迹。可选 support 逐帧给出 `[有效点数,最弱分区保留百分比]`，低速时另附同批点相对上一帧的位移中位数 dx 和 dy。可选 breaks 是严格递增的原片帧号，表示从该帧开始与前帧不连续。refined 表示按已精修或外部给定的几何取样。旧工程 `{v:1,asset,mode,tracks}` 保留原预览滤波。
+- layout.plane 为相对跟踪平面的四个 UV，允许超出单位方形，任一帧翻折或跨过投影极点均拒收。layout.pin 为 `{x,y,scale,rotation,level,fixed}`，依次是相对位移、百分比、角度、保持水平和锁定大小。两模式独立保存整段摆放与各自轨迹的 manual。
+- `Anchor25.validTrack(track,asset)` 和 `valid(binding,asset)` 检查字段、坐标、矩阵、源区间和引用。`sample(binding,n)` 按原片整数帧解析并返回 reason、hold 和手调命中时的 edited。`place(binding,n,target,options)` 计算整段摆放，`setKey(binding,n,key)` 写入或用 null 移除单帧覆盖。返回新绑定，提交前需再校验。局部修偏以运动中的自动值为基准，在相邻帧过渡，遇 breaks 截止。
+- `exported(binding)` 按当前模式输出单条 V1，带摆放和稀疏手动帧，钉点缩放与角度相对参考帧归一。另一模式、样式、辅助点、断点和编辑器渐变策略仅在工程中保留。导入器检查原片参数，尺寸和帧率相同的不同视频仍需用户确认来源。
 
 ## 编辑器内部的精细主体接口
 

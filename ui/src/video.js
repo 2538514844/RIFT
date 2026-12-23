@@ -1,5 +1,37 @@
+// A live composite reads the same RGB for the base picture and the foreground.
+// Decode to a native-size CPU canvas once to avoid a GPU readback per layer.
+// Stills and movie encoding always use the original CanvasSink.
+const liveVideoFrames=new WeakSet();
+function playbackSink(track,source,options){
+ let fallback,ctx,sink;
+ return {async *canvases(start){
+  if(!fallback){
+   let started=false;
+   try{
+    sink??=new Mediabunny.VideoSampleSink(track,{hardwareAcceleration:'prefer-software'});
+    ctx??=new OffscreenCanvas(source.width,source.height).getContext('2d',{alpha:false,willReadFrequently:true});
+    liveVideoFrames.add(ctx.canvas);
+    for await(const sample of sink.samples(start)){
+     const {timestamp}=sample;
+     try{
+      ctx.clearRect(0,0,source.width,source.height);
+      sample.drawWithFit(ctx,{fit:'fill'})
+     }finally{sample.close()}
+     started=true;
+     yield {timestamp,canvas:ctx.canvas}
+    }
+    if(started)return
+   }catch(error){
+    if(started)throw error
+   }
+   // Some systems only expose a hardware decoder for this profile.
+   fallback=new Mediabunny.CanvasSink(track,options)
+  }
+  yield* fallback.canvases(start)
+ }}
+}
 // One sequential decoder per visible layer. A jump restarts at the requested frame.
-function createVideoReader(reduced){
+function createVideoReader(reduced,playback=false){
  let asset,input,sink,stream,index=-1,canvas;
  async function close(){
   const previous=stream,file=input;
@@ -17,7 +49,8 @@ function createVideoReader(reduced){
     if(source.width/source.height>=16/9)options.width=1280;
     else options.height=720
    }
-   sink=new Mediabunny.CanvasSink(await input.getPrimaryVideoTrack(),options);
+   const track=await input.getPrimaryVideoTrack();
+   sink=playback&&!reduced&&source.codec==='avc'?playbackSink(track,source,options):new Mediabunny.CanvasSink(track,options);
    asset=source
   }
   if(frame===index)return canvas;
@@ -78,7 +111,7 @@ function videoSources(project,frame,assets){
  }
  return out
 }
-function createFrameReader(reduced=false){
+function createFrameReader(reduced=false,playback=false){
  const readers=new Map();
  async function read(sources){
   const decoded={};
@@ -105,7 +138,7 @@ function createFrameReader(reduced=false){
   for(const {slot,asset,frame} of sources){
    if(seen.get(asset)?.has(frame)){decoded[slot]=seen.get(asset).get(frame);continue}
    if(!seen.has(asset))seen.set(asset,new Map());
-   if(!readers.has(slot))readers.set(slot,createVideoReader(reduced));
+   if(!readers.has(slot))readers.set(slot,createVideoReader(reduced,playback));
    decoded[slot]=await readers.get(slot).read(asset,frame);
    seen.get(asset).set(frame,decoded[slot])
   }
@@ -115,8 +148,8 @@ function createFrameReader(reduced=false){
 }
 // Coalesce pointer moves. Still images render synchronously, including in the offline demo.
 function createPreviewQueue(showError){
- const reader=createFrameReader();
- let next,task,revision=0;
+ const reader=createFrameReader(),live=createFrameReader(false,true);
+ let next,task,revision=0,usingLive=false;
  // A slider can redraw the same video several dozen times. Share a small
  // CPU copy between the picture, its matte and duplicate cutouts, only
  // during an interactive pass. Decoder canvases are pooled and mutable.
@@ -154,21 +187,38 @@ function createPreviewQueue(showError){
   while(next){
    const request=next;next=null;
    try{
-    const frames=await reader.read(request.sources);
-    if(request.id===revision||(request.running&&next?.running&&next.sources.length))request.draw(interactive(request,frames))
+    if(request.prefetch){
+     // A ready sample can otherwise run the entire next composite in
+     // microtasks before the browser presents the current picture.
+     await new Promise(resolve=>setTimeout(resolve,0));
+     if(request.id!==revision)continue
+    }
+    if(usingLive!==request.live){
+     await (usingLive?live:reader).close();
+     usingLive=request.live
+    }
+    const frames=await (usingLive?live:reader).read(request.sources);
+    if(request.id===revision||(request.running&&next?.running&&next.sources.length))
+     request.draw(usingLive?frames:interactive(request,frames))
    }catch(error){
-    try{await reader.close()}catch{} // Keep the original decode error and allow the next seek.
-    if(request.id===revision)showError(error||Error('视频解码中断'))
+    try{await (usingLive?live:reader).close()}catch{} // Keep the original decode error and allow the next seek.
+    if(!request.prefetch&&request.id===revision)showError(error||Error('视频解码中断'))
    }
   }
   task=null
  }
- function request(sources,draw,running,draft=false){
+ function request(sources,draw,running,draft=false,live=false){
   const id=++revision;
   if(!draft)drafts.length=0;
   if(!sources.length)draw({});
-  next={id,sources,draw:sources.length?draw:()=>{},running,draft};
+  next={id,sources,draw:sources.length?draw:()=>{},running,draft,live:live&&running};
   if(!task)task=pump()
  }
- return {request,ready:()=>task}
+ // Only the active draw can fill the idle decoder slot. Real requests
+ // always win. A speculative read never presents or reports a failure.
+ function prefetch(sources,draw){
+  if(!task||next||!usingLive||!sources.length)return;
+  next={id:revision,sources,draw,live:true,prefetch:true}
+ }
+ return {request,prefetch,ready:()=>task}
 }

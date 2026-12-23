@@ -53,13 +53,17 @@ def inspect(args):
         print(engine, 'wall errors (px, median / P90 / max)', errors)
         require(not any(f['held'] for f in samples), '样片有未定位帧')
         require(errors[0] < 6 and errors[-1] < 12, '抽查墙纹误差超出当前样片基线')
+    verify_movies(args.source, folder, source, alpha, payload)
+
+
+def verify_movies(path, folder, source, alpha, payload):
     start = source['start']
     count = source['end']-start
     tex = cv2.imread(str(folder/'rift.png'), cv2.IMREAD_UNCHANGED)
     require(tex is not None and tex.shape[2] == 4, '发光贴图丢失')
     errors = []
     covered, foreground = 0, 0
-    with (Source(args.source) as raw, Source(folder/'source.mp4') as preview,
+    with (Source(path) as raw, Source(folder/'source.mp4') as preview,
           Source(folder/'RIFT-wall-60.mp4') as full, Source(folder/'RIFT-wall.mp4') as slow):
         for movie, fps in ((preview, 60), (full, 60), (slow, 30)):
             require((movie.w, movie.h, movie.count, movie.fps) == (1920, 1080, count, fps),

@@ -23,6 +23,7 @@ const motionSources=()=>doc.clips.concat((doc.parts||[]).filter(p=>p.lane==='fx'
 const motionSource=id=>motionSources().find(c=>c.id===id);
 const assetFor=c=>c.asset??locate(doc,Tracks.find(doc,{lane:'fx',id:c.id}).start).c.asset;
 const trackUI=createTrackUI(),trimUI=createTrimUI(),canvasUI=createCanvasUI(),zoomUI=createZoomUI();
+AnchorUI.init();
 const editorKeys={' ':'play',arrowleft:'back',arrowright:'next',s:'split',delete:'cutDelete',l:'loop',m:'mute',d:'mark',n:'snap',b:'markers',f:'expand',o:'original',k:'addKey',v:'cursor'};
 let keySelection=null, previewClip=null,previewProject=null;
 const live=c=>CurveUI.clip?.id===c.id?CurveUI.clip:previewClip?.id===c.id?previewClip:draft?patched(c,proposal):c;
@@ -73,7 +74,7 @@ loadExamples();
 const rangePaint=el=>el.style.setProperty('--pct',100*(el.value-el.min)/(el.max-el.min)+'%');
 const volume=()=>doc.mute?0:Number($('gain').value)/100;
 function blocked(...lanes){
- if(LayerPanel.dragging)return true;
+ if(LayerPanel.dragging||AnchorUI.dragging)return true;
  if(CurveUI.dragging||SubjectCurveUI.dragging||trackUI.dragging||trimUI.dragging||canvasUI.dragging||Connections.dragging)return true;
  if(toolPanel.dragging){tell('请先松手或按 Esc 取消拖动');return true}
  if(proposal){tell('请先应用或放弃 AI 提案');return true}
@@ -95,7 +96,7 @@ function cannotAdd(lane){
  tell('这段画面已部分覆盖'+Tracks.labels[lane]+'，请先移动已有元素或分割画面');
  return true
 }
-function snapshot(){return {doc:copy(doc),pool:pool.slice(),f,keySelection,part:trackUI.selection}}
+function snapshot(){return {doc:AnchorUI.snapshot(doc,copy(doc)),pool:pool.slice(),f,keySelection,part:trackUI.selection}}
 function checkpoint(){
  edits.push(snapshot());
  set('saveState','未导出更改');buttons()
@@ -137,20 +138,30 @@ function fit(){
 const previewFrames=createPreviewQueue(error=>{
  fastPlayback=false;stop();set('frameError','无法读取视频帧 · '+error.message);toggle('frameError',true)
 });
-let draftTick=0,fastPlayback=false;
+let draftTick=0,fastPlayback=false,anchorPlayback=null;
 // Full-size compositing on a tracked cutout or a 3D band can consume
 // the duration of a whole beat. Reuse the interactive renderer while
 // playing those shots, never for still inspection, 1:1, raw or comparison.
+function canPreviewPlayback(){
+ return playing&&!raw&&mode!=='compare'&&$('stageZoom').value!=='native'
+}
 function playbackPreview(project,frame){
- if(!playing||raw||mode==='compare'||$('stageZoom').value==='native')return false;
+ if(!canPreviewPlayback())return false;
  const masked=p=>p?.mask&&(p.mask.track||p.mask.region||p.mask.strokes?.length||p.mask.expand||p.mask.feather);
  if(!project.hide.v&&masked(locate(project,frame).c))return true;
  for(const type of ['video','text'])for(const lane of LaneModel.list(project,type)){
   if(project.hide[lane])continue;
   const c=Tracks.active(project,lane,frame)?.source;
-  if(type==='video'?masked(c):c?.typography?.layout==='orbit'&&c.typography.orbit3D)return true
+  if(c?.anchor25||(type==='video'?masked(c):c?.typography?.layout==='orbit'&&c.typography.orbit3D))return true
  }
  return false
+}
+// A title may start or end partway through the same continuous video.
+// Changing readers there forces a seek back to a keyframe. Keep the
+// decoder for the asset, and choose full-size vs draft independently.
+function sessionFor(project,frame){
+ return anchorPlayback&&project===doc&&canPreviewPlayback()&&
+  anchorPlayback.assets.has(locate(project,frame).c.asset)?anchorPlayback:null
 }
 function paintDraft(project){
  const owner=doc,frame=f;
@@ -160,21 +171,40 @@ function paintDraft(project){
   if(doc===owner&&f===frame&&!playing)paint(project,frame,true)
  })
 }
+// Prepare at most one 360p picture between display deadlines. The slot
+// belongs to one playback session and is discarded on pause or edit.
+function nextAnchorFrame(token,project,frame){
+ if(frame>=seqEnd||!playbackPreview(project,frame)||locate(project,frame-1).c!==locate(project,frame).c)return;
+ const assets=pool;
+ previewFrames.prefetch(videoSources(project,frame,assets),decoded=>{
+  if(token!==anchorPlayback||project!==doc||assets!==pool)return;
+  token.frame=null;
+  const out=token.out??=new OffscreenCanvas(640,360).getContext('2d',{alpha:false,willReadFrequently:true});
+  if(!out||out.isContextLost()){token.out=null;return}
+  drawFrame(out,project,frame,assets,null,false,decoded,true);
+  token.frame=frame
+ })
+}
 function paint(project=previewProject||doc,frame=f,gesture=false){
  cancelAnimationFrame(draftTick);draftTick=0;
  const sources=videoSources(project,frame,pool);
  const live=fastPlayback=playbackPreview(project,frame);
+ const token=sessionFor(project,frame);
  previewFrames.request(sources,decoded=>{
   toggle('frameError',false);
-  paintResolved(project,frame,decoded,gesture||live);
+  const normal=token&&token===anchorPlayback&&project===doc&&frame===f&&mode==='edit'&&
+   !gesture&&!proposal&&!previewProject&&!previewClip&&!toolPanel.pending&&!raw;
+  const prepared=normal&&live&&token.frame===frame&&!token.out.isContextLost()&&token.out.canvas;
+  paintResolved(project,frame,decoded,gesture||live,prepared);
   canvas.dataset.frame=frame;
-  if(project===doc&&frame===f)canvasUI.refresh()
- },playing,(gesture||live)&&mode!=='compare')
+  if(project===doc&&frame===f)canvasUI.refresh();
+  if(normal)nextAnchorFrame(token,project,frame+1)
+ },playing,(gesture||live)&&mode!=='compare',!!token)
 }
-function paintResolved(project,frame,decoded,gesture=false){
+function paintResolved(project,frame,decoded,gesture=false,prepared=null){
  const {c:motion}=motionAt(project,frame),w=canvas.width,h=canvas.height;
  const peek=mode==='compare'&&!raw,comparePrev=proposal&&proposal.id===motion.id;
- const layer=(src,plain)=>drawFrame(g,project,frame,pool,src,plain,decoded,gesture);
+ const layer=(src,plain)=>prepared?presentScene(g,prepared,true):drawFrame(g,project,frame,pool,src,plain,decoded,gesture);
  const matte=!peek&&!raw&&!playing&&MaskUI.solo(g,project,frame,decoded,gesture);
  if(!matte)layer(peek&&comparePrev?patched(motion,proposal):live(motion),raw);
  if(peek){g.save();g.beginPath();g.rect(0,0,w*wipe,h);g.clip();if(previewProject&&project===previewProject)drawFrame(g,doc,frame,pool,motionAt(doc,frame).c,false,decoded);
@@ -194,7 +224,7 @@ pointer($('wipe'),()=>true,e=>{let r=canvas.getBoundingClientRect();wipe=clamp((
 function updateTime(){
  if($('orbitHint')&&!playing)OrbitUI.sync();
  if(panel==='layers')LayerPanel.sync();
- toolPanel.syncTime();FXUI.sync();SubjectCurveUI.sync();
+ toolPanel.syncTime();FXUI.sync();SubjectCurveUI.sync();AnchorUI.sync();
  const jump=$('jumpFrame');
  jump.max=span(doc)-1;
  if(document.activeElement!==jump)jump.value=f;
@@ -232,7 +262,8 @@ $('jumpFrame').onchange=e=>{
 };
 let animFrame,auditionFrame=null;
 function stop(){
- const restore=playing&&fastPlayback;
+ const restore=playing&&(fastPlayback||sessionFor(doc,f));
+ anchorPlayback=null;
  playing=false;cancelAnimationFrame(animFrame);Music.stop();icon('play','Play');canvasUI.refresh();
  auditionFrame=null;SubjectCurveUI.playState();
  if(restore)paint()
@@ -244,13 +275,68 @@ function play(scope,range){
  seqStart=range?range.start:p?p.start:0;seqEnd=range?range.end:p?p.start+p.c.d:span(doc);
  if(range)auditionFrame=f;
  if(scope||range)go(seqStart);
- playing=true;SubjectCurveUI.playState();canvasUI.refresh();icon('play','Pause');base=f;if(!Music.play(f,volume(),doc,pool,seqEnd))tell('当前无法播放声音，请检查浏览器音频权限');ts=performance.now();animFrame=requestAnimationFrame(animate)
+ playing=true;SubjectCurveUI.playState();canvasUI.refresh();icon('play','Pause');
+ startClock()
+}
+function startClock(frameRequested=false){
+ function begin(){
+  base=f;
+  if(!Music.play(f,volume(),doc,pool,seqEnd))tell('当前无法播放声音，请检查浏览器音频权限');
+  ts=performance.now();animFrame=requestAnimationFrame(animate)
+ }
+ // Include upcoming titles even when playback starts before the first
+ // one. Do not cold-start an unrelated asset or run beyond a loop range.
+ const assets=new Set(),first=loop?seqStart:f;
+ if(canPreviewPlayback())for(const p of Tracks.items(doc,false)){
+  if(doc.hide[p.lane]||p.start>=seqEnd||p.start+p.d<=first)continue;
+  const b=AnchorRender.binding(p);
+  if(b&&pool[b.asset]?.codec==='avc')assets.add(b.asset)
+ }
+ anchorPlayback=assets.size?{assets}:null;
+ const token=sessionFor(doc,f);
+ if(token){
+  Music.prepare();
+  if(!frameRequested)paint();
+  previewFrames.ready().then(()=>{if(playing&&anchorPlayback===token)begin()})
+ }else begin()
+}
+// Audio arrives in blocks. Sampling it at a frame boundary can alternate
+// one and three refreshes per picture on a 60 Hz display. Use refresh
+// time between blocks, correct persistent drift over ~250 ms and reset
+// on a discontinuity. No playback or export timestamps are changed.
+function anchorClock(session,time,clock){
+ const prev=session.tick;
+ let display=clock;
+ if(prev&&time>prev.time&&clock>=prev.clock&&clock-prev.clock<2){
+  const dt=time-prev.time,predicted=prev.display+dt*FPS/1000;
+  const error=clock-predicted;
+  if(Math.abs(error)<.75){
+   // Ignore less than 1/5 frame of clock noise. A fast display may see
+   // the same audio block twice. Never extrapolate beyond 1/3 frame.
+   const drift=error-clamp(error,-.2,.2);
+   display=Math.min(clock+1/3,predicted+drift*Math.min(1,dt/250))
+  }
+ }
+ session.tick={time,clock,display};
+ return display
 }
 function animate(t){
  if(!playing)return;const seconds=Music.elapsed()??Math.max(0,t-ts)/1000;
- let dst=base+Math.floor(seconds*FPS);
+ const clock=base+seconds*FPS;
+ let dst=Math.floor(clock);
+ // Allow half a frame for display. A short hiccup can be repaid over
+ // successive refreshes, with at most 100 ms of extra audio lead. Never
+ // rewind when a suspended AudioContext resumes. Catch up on long stalls.
+ const token=sessionFor(doc,f);
+ if(token&&clock<seqEnd){
+  if(!fastPlayback||clock<=base)token.tick=null;
+  const display=fastPlayback&&clock>base?anchorClock(token,t,clock):clock;
+  dst=Math.max(f,Math.min(seqEnd-1,Math.floor(display+(fastPlayback ? .500001 : 0))));
+  if(dst>f+1&&clock-(f+1)<=FPS*.1)dst=f+1
+ }
  if(dst>=seqEnd){
   if(auditionFrame!==null){const back=auditionFrame;stop();go(back);return}
+  if(loop&&anchorPlayback){Music.stop();go(seqStart);startClock(true);return}
   if(loop){ts=t;base=dst=seqStart;Music.play(dst,volume(),doc,pool,seqEnd)}
   else{stop();go(seqEnd-1);return}
  }
@@ -346,6 +432,9 @@ $('prompt').onsubmit=e=>{e.preventDefault();const q=$('ask').value.trim();$('ask
  if(!q){panel='agent';buttons();inspect();dock('agent')}else propose(q)
 };
 document.onkeydown=e=>{
+ if(AnchorUI.dragging||AnchorUI.picking&&e.key==='Escape'){
+  e.preventDefault();if(e.key==='Escape')AnchorUI.cancel();return
+ }
  if(OrbitUI.dragging){e.preventDefault();if(e.key==='Escape')OrbitUI.cancel();return}
  if(LayerPanel.dragging){e.preventDefault();if(e.key==='Escape')LayerPanel.cancel();return}
  if(CurveUI.dragging){e.preventDefault();if(e.key==='Escape')CurveUI.cancel();return}
@@ -392,6 +481,7 @@ document.onkeydown=e=>{
 };
 window.onresize=()=>{CurveUI.cancel();SubjectCurveUI.cancel();Connections.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph();SubjectCurveUI.sync()};
 window.addEventListener('blur',trackUI.cancel);
+window.addEventListener('resize',AnchorUI.cancel);
 window.addEventListener('blur',toolPanel.cancel);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){CurveUI.cancel();SubjectCurveUI.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();stop()}});
 render();

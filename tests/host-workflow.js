@@ -13,9 +13,11 @@
  window.addEventListener('error',e=>errors.push(e.message));
  window.addEventListener('unhandledrejection',e=>errors.push(String(e.reason)));
  window.testChunk=chunk=>parts.push(VideoMatte.bytes(chunk));
- window.testRead=async offset=>{
+ const output=ext=>ext==='mp4'?window.testMovie:window.testProject;
+ window.testSize=ext=>output(ext)?.size||0;
+ window.testRead=async (offset,ext)=>{
   window.testBlock=null;
-  const bytes=await window.testProject.slice(offset,offset+512*1024).arrayBuffer();
+  const bytes=await output(ext).slice(offset,offset+512*1024).arrayBuffer();
   window.testBlock=VideoMatte.encode(new Uint8Array(bytes))
  };
  // Reopen a saved v3 layer. Exercise either an edit.18 upgrade with a
@@ -173,6 +175,263 @@
   window.testResult={pass:!errors.length,errors,frame:f,keys:p.source.mix.effects[1].keys.amount,
    samples:source.mask.track.samples.length,bytes:blob.size,elapsed:(Date.now()-started)/1000}
  }
+ async function cameraProject(cfg,started){
+  const project=await ProjectFile.load(new Blob(parts.splice(0)));
+  newDoc(project.doc,project.pool,project.frame);await previewFrames.ready();
+  const part=Tracks.items(doc,false).find(q=>Tracks.isTitle(q.lane)&&q.source.anchor25);
+  if(part){
+   trackUI.select(part);mode='edit';panel='controls';inspect();buttons()
+  }else $('anchorAdd').click();
+  if(cfg.title){
+   $('anchorText').value=cfg.title;$('anchorText').dispatchEvent(new Event('change'))
+  }
+  const binding=()=>Tracks.find(doc,trackUI.selection).source.anchor25;
+  const original=JSON.stringify(doc);
+  const reports=[],summary={};
+  chrome.webview.addEventListener('message',({data:m})=>{
+   if(m.type!=='event')return;
+   const e=JSON.parse(m.data);
+   if(e.report)reports.push(e.report);
+   if(e.error)errors.push(e.error);
+   if(e.message)qa('camera',e.message)
+  });
+  function start(){
+   $('anchorCamera').click();check($('cameraLens'),'未打开相机设置');
+   if(cfg.fov){
+    $('cameraLens').value=cfg.rotation?'rotation':'fixed';$('cameraLens').dispatchEvent(new Event('change'));
+    $('cameraFov').value=cfg.fov
+   }
+   $('cameraStart').click();
+   check($('anchorCancel')&&!$('shade').hidden,'未启动相机')
+  }
+  if(cfg.cancel){
+   start();$('anchorCancel').click();
+   check(JSON.stringify(doc)===original,'取消相机写入历史');
+   await new Promise(r=>setTimeout(r,500))
+  }
+  start();
+  await wait(()=>$('shade').hidden||$('spCanvas')&&!$('spApply').disabled||errors.length,240000);
+  check(!$('shade').hidden&&$('spCanvas')&&reports.length,'未收到解算 · '+$('toast').textContent);
+  check(JSON.stringify(doc)===original,'相机草稿写入了工程');
+  check(reports.at(-1).engine==='camera','相机分析报告错误');
+  if(cfg.depth){
+   $('spDepth').value=cfg.depth;$('spDepth').dispatchEvent(new Event('input'))
+  }
+  if(cfg.scale){
+   $('spSize').value=cfg.scale;$('spSize').dispatchEvent(new Event('input'))
+  }
+  if(cfg.spot){
+   const el=$('spCanvas'),r=el.getBoundingClientRect(),a=pool[picture().c.asset],k=Math.min(el.width/a.width,el.height/a.height);
+   el.setPointerCapture=()=>{};
+   for(const name of ['pointerdown','pointerup'])el.dispatchEvent(new PointerEvent(name,{pointerId:8,button:0,
+    clientX:r.left+r.width*(.5+(cfg.spot[0]-a.width/2)*k/el.width),
+    clientY:r.top+r.height*(.5+(cfg.spot[1]-a.height/2)*k/el.height)}))
+  }
+  if(cfg.facing)$('spFacing').click();
+  $('spCheck').click();
+  await wait(()=>!$('spApply').disabled,20000);
+  summary.check=$('spFrame').textContent;
+  check(JSON.stringify(doc)===original,'换角度写入工程');
+  $('spApply').click();
+  check($('shade').hidden,'提交失败 · '+$('spInfo')?.textContent);
+  await previewFrames.ready();
+  const b=binding();
+  check(b?.v===3&&b.mode==='pin'&&Anchor25.valid(b,pool[b.asset]),'相机绑定无效');
+  const placed=JSON.stringify(doc);
+  $('undo').click();
+  check(JSON.stringify(doc)===original,'相机撤销错误');
+  $('redo').click();await previewFrames.ready();
+  check(JSON.stringify(doc)===placed,'相机重做错误');
+  const camera=b.air.camera;
+  summary.points=camera.samples.length;
+  summary.ref=camera.reference;
+  summary.solved=camera.frames.length;
+  summary.depth=b.air.depth;
+  summary.center=b.air.center;
+  if(cfg.spot)check(Math.hypot(...summary.center.map((v,i)=>v-cfg.spot[i]))<.1,'悬空位置没有落在点击位置');
+  summary.placementSeconds=(Date.now()-started)/1000;
+  if(cfg.review)await reviewAnchor(summary);
+  await finishAnchor(cfg,started,reports,summary)
+ }
+ async function anchorProject(cfg,started){
+  const project=await ProjectFile.load(new Blob(parts.splice(0)));
+  newDoc(project.doc,project.pool,project.frame);
+  await previewFrames.ready();
+  if(cfg.replay){
+   const before=JSON.stringify(doc),summary={};
+   const part=Tracks.items(doc,false).find(p=>Tracks.isTitle(p.lane)&&p.source.anchor25);
+   check(part,'工程没有已定位的标题');
+   trackUI.select(part);mode='edit';panel='controls';inspect();buttons();
+   check(PrecisionBridge.local&&$('anchorReviewOpen'),'请用含空间字的本机工程复测');
+   await reviewAnchor(summary);
+   check(JSON.stringify(doc)===before,'试播不应写入工程');
+   window.testResult={pass:!errors.length,errors,summary,elapsed:(Date.now()-started)/1000};
+   return
+  }
+  check(PrecisionBridge.local&&$('anchorAdd'),'需要有主体的本机视频工程');
+  const reports=[];
+  chrome.webview.addEventListener('message',({data:m})=>{
+   if(m.type!=='event')return;
+   const e=JSON.parse(m.data);
+   if(e.report)reports.push(e.report);
+   if(e.error)errors.push(e.error);
+   if(e.message)qa('status',e.message)
+  });
+  $('anchorAdd').click();
+  if(cfg.title){
+   $('anchorText').value=cfg.title;
+   $('anchorText').dispatchEvent(new Event('change'));
+   $('anchorGlow').click();
+   check($('anchorGlow').classList.contains('on'),'文字发光未启用')
+  }
+  check($('anchorPin').classList.contains('on'),'应默认悬空');
+  const binding=()=>Tracks.find(doc,trackUI.selection)?.source.anchor25;
+  const el=$('anchorGuides');
+  el.setPointerCapture=()=>{};
+  const point=(event,[x,y])=>{
+   const a=pool[picture().c.asset],box=mainBox(doc,f,pool),rect=canvas.getBoundingClientRect();
+   const pt=AnchorRender.toScene(box,a,[x,y]);
+   el.dispatchEvent(new PointerEvent(event,{button:0,pointerId:5,cancelable:true,
+    clientX:rect.left+(pt.x+960)*rect.width/1920,clientY:rect.top+(pt.y+540)*rect.height/1080}))
+  };
+  function track(engine){
+   $('anchorEngine').value=engine;
+   $(cfg.spot?'anchorSpot':'anchorTrack').click();check(!el.hidden,'未能进入选框');
+   point('pointerdown',cfg.spot||cfg.region[0]);
+   if(!cfg.spot)point('pointermove',cfg.region[1]);
+   point('pointerup',cfg.spot||cfg.region[1]);
+   check(!!$('anchorProgress'),'未发起追踪')
+  }
+  if(!cfg.movie){
+   track('lk');$('anchorCancel').click();check(!binding(),'取消仍然提交')
+  }
+  for(const engine of cfg.engines){
+   track(engine);
+   await wait(()=>$('shade').hidden,300000);
+   check(binding()?.tracks.pin.engine===engine,'未收到 '+engine+' · '+$('toast').textContent);
+   check(binding().mode==='pin'&&binding().tracks.plane.mode==='plane','双模式缺失');
+   const report=reports.at(-1);
+   check(report?.refined&&binding().refined&&binding().v===2,'未收到精定位轨迹');
+   check(cfg.noMatte?report.foreground===0:report.foreground>0,'反选前景计数错误');
+   if(cfg.spot){
+    const pose=AnchorRender.current(doc,f,pool,binding());
+    check(pose.position.every((v,i)=>Math.abs(v-cfg.spot[i])<=1),'未在点击处放字')
+   }
+   $('anchorPlane').click();
+   await previewFrames.ready();
+   check(binding().mode==='plane','未切换到四角');
+   $('anchorPin').click()
+  }
+  if(cfg.mode==='plane')$('anchorPlane').click();
+  if(cfg.fixed)$('anchorFixed').click();
+  if(cfg.corners){
+   check($('anchorWhole').classList.contains('on'),'未默认整段摆放');
+   for(const id of cfg.order||[0,1,2,3]){
+    const pose=AnchorRender.current(doc,f,pool,binding());
+    const button=el.querySelector('[data-anchor-handle="'+id+'"]');
+    const pt=AnchorRender.toScene(mainBox(doc,f,pool),pool[picture().c.asset],pose.corners[id]);
+    const rect=canvas.getBoundingClientRect();
+    button.dispatchEvent(new PointerEvent('pointerdown',{button:0,pointerId:5,cancelable:true,bubbles:true,
+     clientX:rect.left+(pt.x+960)*rect.width/1920,clientY:rect.top+(pt.y+540)*rect.height/1080}));
+    point('pointermove',cfg.corners[id]);point('pointerup',cfg.corners[id]);
+    const after=AnchorRender.current(doc,f,pool,binding());
+    check(after.corners[id].every((v,i)=>Math.abs(v-cfg.corners[id][i])<.1),'角点摆放失败 · '+id)
+   }
+  }
+  const b=binding(),rows=b.tracks.pin.frames;
+  const summary={alerts:rows.filter(q=>Anchor25.sample(b,q.frame).reason).length,
+   holds:rows.filter(q=>Anchor25.sample(b,q.frame).hold).length,frames:rows.length,
+   mode:b.mode,edits:Anchor25.active(b).manual.length};
+  check(!summary.edits,'整段摆放不应生成局部修正');
+  await previewFrames.ready();
+  if(cfg.review)await reviewAnchor(summary);
+  await finishAnchor(cfg,started,reports,summary)
+ }
+ async function reviewAnchor(summary){
+   const at=f,count=span(doc),seen=[],live=[],refresh=[],start=performance.now();
+   let prev=start,ready=0,longest=0;
+   $('anchorReviewOpen').click();
+   const view=$('arView');
+   const monitor=new MutationObserver(()=>{
+    const time=performance.now();
+    if(seen.length)longest=Math.max(longest,time-prev);
+    else ready=time-start;
+    prev=time;seen.push(Number(view.dataset.frame))
+   });
+   monitor.observe(view,{attributeFilter:['data-frame']});
+   await wait(()=>$('arPlay')?.textContent==='播放',90000);
+   monitor.disconnect();
+   check(seen.length===count&&seen.every((n,i)=>n===i),'逐帧试播漏帧');
+   summary.review={frames:seen.length,ready,play:prev-start-ready,longest};
+   $('close').click();
+   check(f===at&&!$('arView'),'试播关闭后播放头改变');
+   go(0);await previewFrames.ready();
+   if(loop)$('loop').click();
+   let raf;
+   function sample(){
+    if(!playing)return;
+    const n=Number(canvas.dataset.frame);
+    if(n!==refresh.at(-1)?.[0])refresh.push([n,performance.now()]);
+    raf=requestAnimationFrame(sample)
+   }
+   const watcher=new MutationObserver(()=>{
+    if(!playing)return;
+    live.push(Number(canvas.dataset.frame));
+    if(!raf)raf=requestAnimationFrame(sample)
+   });
+   watcher.observe(canvas,{attributeFilter:['data-frame']});
+   $('play').click();
+   await wait(()=>!playing,45000);
+   await previewFrames.ready();watcher.disconnect();cancelAnimationFrame(raf);
+   check($('frameError').hidden&&live[0]===0&&Number(canvas.dataset.frame)===count-1&&
+    live.every((n,i)=>!i||n>=live[i-1]),'实时播放帧序错误');
+   const indices=Array.from({length:count},(_,i)=>i),displayed=new Set(refresh.map(s=>s[0]));
+   const delays=refresh.slice(2).map((s,i)=>s[1]-refresh[i+1][1]).sort((a,b)=>a-b);
+   summary.live={frames:new Set(live).size,missing:indices.filter(n=>!live.includes(n)),
+    missedRefresh:indices.filter(n=>!displayed.has(n)),p95:delays[Math.floor(delays.length*.95)],longest:delays.at(-1)};
+   qa('reviewed',{live:summary.live,review:summary.review});
+   go(at);await previewFrames.ready()
+ }
+ async function finishAnchor(cfg,started,reports,summary){
+  const before=canvas.toDataURL(),{blob}=ProjectFile.save(doc,pool,f),loaded=await ProjectFile.load(blob);
+  newDoc(loaded.doc,loaded.pool,loaded.frame);
+  await previewFrames.ready();
+  check(canvas.toDataURL()===before,'锚点工程重开像素不同');
+  window.testProject=blob;
+  if(cfg.movie){
+   // Use the regular export dialog and encoder. Only replace the OS file picker.
+   const create=URL.createObjectURL,files=new Map();
+   URL.createObjectURL=file=>{
+    const url=create.call(URL,file);
+    files.set(url,file);
+    return url
+   };
+   const capture=e=>{
+    if(e.target.download?.endsWith('.mp4')){
+     e.preventDefault();
+     window.testMovie=files.get(e.target.href)
+    }
+   };
+   document.addEventListener('click',capture,true);
+   const begin=Date.now();
+   $('export').click();
+   check($('movieSize').value==='1080'&&$('movieQuality').value==='high','导出设置错误');
+   summary.sound=$('movieAudio').checked;
+   qa('encoding',summary);
+   $('makeMovie').click();
+   try{
+    await wait(()=>window.testMovie||$('movieInfo').classList.contains('invalid')||errors.length,300000)
+   }finally{
+    URL.createObjectURL=create;
+    document.removeEventListener('click',capture,true)
+   }
+   check(window.testMovie?.size>10000,'导出未完成 · '+$('movieInfo').textContent);
+   summary.bytes=window.testMovie.size;
+   summary.encodeSeconds=(Date.now()-begin)/1000;
+   qa('exported',summary)
+  }
+  window.testResult={pass:!errors.length,errors,reports,summary,elapsed:(Date.now()-started)/1000}
+ }
  window.testStart=async raw=>{
   const started=Date.now();
   let report,dragged,previewSeconds,refine,reads=0;
@@ -180,6 +439,8 @@
   const operations=[];
   try{
    const cfg=JSON.parse(raw);
+   if(cfg.camera)return await cameraProject(cfg,started);
+   if(cfg.anchor)return await anchorProject(cfg,started);
    if(cfg.curves)return await curvesProject(started);
    if(cfg.project)return await recoverProject(cfg,started,operations);
    const asset=new File(parts.splice(0),cfg.still?'Subject.jpg':'Subject.mp4',{type:cfg.still?'image/jpeg':'video/mp4'});

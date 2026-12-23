@@ -24,7 +24,8 @@ const StackRender=(()=>{
  function needed(project,main,overlays,titles){
   // An inactive track must not add another rasterization to an untouched frame.
   return !!((project.stack&&(overlays.length||titles.length))||main.mix||
-   overlays.some(p=>p.source.mix||p.source.adjustment)||titles.some(p=>p.source.titleMix||p.source.typography))
+   overlays.some(p=>p.source.mix||p.source.adjustment||p.source.anchor25)||
+   titles.some(p=>p.source.titleMix||p.source.typography||p.source.anchor25))
  }
  function replace(ctx,img){
   ctx.save();ctx.globalCompositeOperation='copy';ctx.drawImage(img,0,0);ctx.restore()
@@ -81,7 +82,7 @@ const StackRender=(()=>{
  // track matte, text, opacity and blend are composited again every frame.
  function reusable(p){
   const c=p.source;
-  return TimeMap.frozen(c)&&c.mask&&!c.inheritMotion&&!c.mask.frames&&
+  return !c.anchor25&&TimeMap.frozen(c)&&c.mask&&!c.inheritMotion&&!c.mask.frames&&
    c.mask.kind!=='image'&&!Number.isInteger(c.mask.follow)&&
    !c.mix?.effects.some(e=>e.enabled&&(['echo','shake','impact','motion'].includes(e.kind)||
     Object.values(e.keys).some(a=>a.length)))
@@ -96,6 +97,8 @@ const StackRender=(()=>{
    if(matte?.only)hidden.add(matte.lane)
   }
   function base(ctx,p,t,images,liveMotion){
+   if(AnchorRender.binding(p))return AnchorRender.draw(ctx,project,t,assets,liveMotion,p,scratch,
+    (tmp,content)=>base(tmp,content,t,images,liveMotion));
    if(p.source.adjustment){ctx.drawImage(scene.canvas,0,0);return}
    if(Tracks.isTitle(p.lane)){
     if(p.source.typography)return TypeRender.draw(ctx,p,t,project,assets,liveMotion);
@@ -135,7 +138,7 @@ const StackRender=(()=>{
   const layer=scratch.take();
   let retained=false;
   try{
-   for(const p of TypeRender.sequence(project,items,until)){
+   for(const p of AnchorRender.sequence(TypeRender.sequence(project,items,until),project,frame,assets)){
     if(hidden.has(p.lane))continue;
     layer.clearRect(0,0,w,h);
     if(!shared&&!retained&&reusable(p)&&decoded[p.lane]){
@@ -161,6 +164,7 @@ const StackRender=(()=>{
       paint(layer,m.mode.endsWith('Inv')?'destination-out':'destination-in',matte.canvas)
      }finally{scratch.release(matte)}
     }
+    AnchorRender.cover(layer,project,frame,assets,override,p);
     paint(scene,mix.blend||'source-over',layer.canvas,(mix.opacity??100)/100)
    }
   }finally{

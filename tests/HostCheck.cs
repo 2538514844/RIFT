@@ -45,12 +45,13 @@ internal sealed partial class EditorWindow {
                     await Task.Delay(500);
                     var reply = await core.ExecuteScriptAsync("window.testResult || null");
                     if (reply == "null") continue;
-                    var size = await core.ExecuteScriptAsync("window.testProject?.size || 0");
-                    if (size != "0") {
-                        using (var output = File.Create(Path.Combine(Rift.Work,"test-"+run+".rift"))) {
+                    foreach (var ext in new[] { "rift", "mp4" }) {
+                        var size = await core.ExecuteScriptAsync("window.testSize('"+ext+"')");
+                        if (size == "0") continue;
+                        using (var output = File.Create(Path.Combine(Rift.Work,"test-"+run+"."+ext))) {
                             int bytes = int.Parse(size);
                             for (int k=0;k<bytes;k+=512*1024) {
-                                await core.ExecuteScriptAsync("window.testRead("+k+");void 0");
+                                await core.ExecuteScriptAsync("window.testRead("+k+",'"+ext+"');void 0");
                                 string chunk = "null";
                                 for (int p=0;p<200;p++) {
                                     chunk = await core.ExecuteScriptAsync("window.testBlock");
@@ -60,7 +61,7 @@ internal sealed partial class EditorWindow {
                                 var arr = Convert.FromBase64String(json.Deserialize<string>(chunk));
                                 output.Write(arr,0,arr.Length);
                             }
-                            if (output.Length!=bytes) throw new Exception("Test project incomplete");
+                            if (output.Length!=bytes) throw new Exception("Test output incomplete");
                         }
                     }
                     File.WriteAllText(result,reply);

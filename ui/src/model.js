@@ -2,6 +2,7 @@
 const LayerModel=typeof module!=='undefined'?require('./layers.js'):Layers;
 const CurveModel=typeof module!=='undefined'?require('./curves.js'):Curves;
 const SourceTime=typeof module!=='undefined'?require('./time-map.js'):TimeMap;
+const AnchorModel=typeof module!=='undefined'?require('./anchor.js'):Anchor25;
 const FPS=30, BEAT=15;
 const Tracks=typeof module!=='undefined'?require('./tracks.js'):TrackModel;
 const PARAMS={
@@ -149,6 +150,9 @@ function validate(doc,assets){
   if(!isRecord(c.keys)||!['linear','smooth'].includes(c.ease))return false;
   return (LayerModel.supports(doc,4)||!Object.values(c.keys).some(a=>Array.isArray(a)&&a.some(p=>p?.length>2)))&&Object.entries(c.keys).every(([k,pts])=>validCurve(k,pts,c.d));
  }
- return span(doc)<=18000&&doc.marks.length<20000&&Tracks.validate(doc,ids,validCurves,validMedia)
+ if(span(doc)>18000||doc.marks.length>=20000||!Tracks.validate(doc,ids,validCurves,validMedia))return false;
+ return [...doc.clips,...(doc.parts||[])].every(c=>c.anchor25===undefined||
+  LayerModel.supports(doc,4)&&!c.adjustment&&(Tracks.isOverlay(c.lane)||c.title&&(!c.lane||Tracks.isTitle(c.lane)))&&
+  c.typography?.layout!=='orbit'&&AnchorModel.valid(c.anchor25,assets[c.anchor25?.asset-8]))
 }
 if(typeof module!=='undefined')module.exports={seed,at,sliceKeys,extendedKeys,put,cutClip,suggest,patched,locate,span,validate,validCurve,tc,PARAMS}

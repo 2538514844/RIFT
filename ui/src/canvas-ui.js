@@ -30,6 +30,7 @@ function createCanvasUI(){
   const max=Math.min(w,h*16/9),zoom=Number($('stageZoom').value);
   if(zoom)return max*zoom/100;
   const p=shown&&active();
+  if(p&&AnchorRender.binding(p))return max;
   if(!p||doc.hide[p.lane]||raw||mode==='compare'||panel!=='controls')return max;
   const b=Placement.box(doc,p,f),corners=Geometry.corners(b);
   const x=Math.max(960,...corners.map(pt=>Math.abs(pt.x)));
@@ -58,11 +59,13 @@ function createCanvasUI(){
  function refresh(){
   if(drag)return;
   outline.hidden=true;
+  if(AnchorUI.refresh())return;
   if(!shown||!available())return;
   const p=active();
   if(p&&!doc.hide[p.lane])display(p,Placement.box(doc,p,f))
  }
  function preview(project,p,value){
+  if(AnchorRender.binding(p))return;
   if(!shown||!available()||doc.hide[p.lane])return;
   if(p.matte)return display({...p,matte:value},maskBox(project,f,pool,p,value));
   const source={...p.source,[Placement.key(p)]:value};
@@ -70,11 +73,11 @@ function createCanvasUI(){
  }
  function hit(point){
   const focused=shown&&active();
-  if(focused&&!doc.hide[focused.lane]&&!doc.lock[focused.lane]&&Geometry.contains(Placement.box(doc,focused,f),point))return focused;
+  if(focused&&!AnchorRender.binding(focused)&&!doc.hide[focused.lane]&&!doc.lock[focused.lane]&&Geometry.contains(Placement.box(doc,focused,f),point))return focused;
   for(const lane of SceneFX.order(doc).slice().reverse()){
    if(doc.hide[lane]||doc.lock[lane])continue;
    const p=lane==='v'?EditModel.item(doc,{lane,id:picture().c.id}):Tracks.active(doc,lane,f);
-   if(p&&!p.source.adjustment&&Geometry.contains(Placement.box(doc,p,f),point))return p
+   if(p&&!p.source.adjustment&&!AnchorRender.binding(p)&&Geometry.contains(Placement.box(doc,p,f),point))return p
   }
  }
  function begin(e){

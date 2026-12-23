@@ -1,6 +1,109 @@
 # RIFT 本地验证
 
-## 轻量 2.5D 锚点 V1 · 独立原型
+## edit.29 · 主编辑器锚点与抖动回归
+
+[验收步骤、阈值与结果](docs/ANCHOR-CHECKS.md) · [原片和独立页复现](docs/ANCHOR-V1.md#本机复现)。保留 edit.27 宽框双标记断言，按选区重新定位后另量同一平面的格心。独立贴图、主编辑器成片和实时预览分别检查。原片、模型、测试工程均仅在本机。
+
+在仓库根目录执行。下述 `base.rift` 含前景，工程 138 帧，参考帧 44。测试宿主先取消一次，按顺序跑光流和 CoTracker3、模式切换、预览与保存重开。浏览器用例使用它生成的双轨工程。另将 `RIFT_ANCHOR_PROJECT` 指向 `node_modules/verify/anchor28/native.rift` 复测旧格式。
+
+```powershell
+node build.mjs
+& ./desktop/build.ps1
+& ./desktop/build.ps1 -Test
+$py = './desktop/runtime/python/python.exe'
+$w = 'node_modules/verify/anchor29'
+$env:RIFT_HOST_TEST_MEDIA = (Resolve-Path node_modules/verify/anchor28/base.rift).Path
+$env:RIFT_HOST_TEST_CONFIG = '{"anchor":true,"engines":["lk","cotracker3"],"region":[[744,464],[871,581]],"review":true}'
+Start-Process ./RIFT-HostCheck.exe -WindowStyle Hidden -Wait
+$run = (Get-Content desktop/.build/latest-test.txt -Raw).Trim()
+Get-Content "desktop/.build/host-$run.json"
+$env:RIFT_ANCHOR_PROJECT = (Resolve-Path "desktop/.build/test-$run.rift").Path
+$env:RIFT_ANCHOR_PACKAGE = (Resolve-Path "$w/strict").Path
+$env:RIFT_SUBJECT_PROJECT = (Resolve-Path ../RIFT-Matte-23/projects/pvp.rift).Path
+$env:RIFT_SUBJECT_TARGET = (Resolve-Path ../RIFT-Matte-23/projects/held-block.rift).Path
+$env:NODE_PATH = (Resolve-Path node_modules/verify/vos/node_modules).Path
+$env:RIFT_FFMPEG = (Resolve-Path node_modules/verify/node_modules/@ffmpeg-installer/win32-x64/ffmpeg.exe).Path
+node --test --test-concurrency=1 tests/*.test.cjs
+& $py -B -X utf8 -m unittest discover -s research/anchor -p 'test_*.py'
+& $py -B -X utf8 -m unittest discover -s research/subject -p 'test_*.py'
+foreach ($exe in 'C:\Program Files\Google\Chrome\Application\chrome.exe','C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe') {
+  $env:RIFT_BROWSER = $exe
+  node --test --test-concurrency=1 tests/*.e2e.cjs tests/precision-quick.cjs
+}
+```
+
+用下列参数重建七份样片。近战使用上面的 `base.rift`，天空使用无前景的 `sky-base.rift`（工程 100 帧、参考帧 49）。测试宿主走编辑器真实的添加、切换、摆放、试播、保存重开及导出按钮。每次核对宿主结果，避免把上一次生成的文件当作本次输出。
+
+```powershell
+function Invoke-RiftAnchorMovie([string]$Prefix, [string]$Project, [string]$Config) {
+  $env:RIFT_HOST_TEST_MEDIA = (Resolve-Path $Project).Path
+  $env:RIFT_HOST_TEST_CONFIG = $Config
+  $previous = (Get-Content desktop/.build/latest-test.txt -Raw).Trim()
+  Start-Process ./RIFT-HostCheck.exe -WorkingDirectory (Get-Location).Path -WindowStyle Hidden -Wait
+  $run = (Get-Content desktop/.build/latest-test.txt -Raw).Trim()
+  $report = Get-Content "desktop/.build/host-$run.json" -Raw -Encoding utf8 | ConvertFrom-Json
+  if ($previous -eq $run -or !$report.pass) { throw '宿主验证失败' }
+  foreach ($ext in 'rift','mp4') {
+    Copy-Item -LiteralPath "desktop/.build/test-$run.$ext" -Destination "$w/$Prefix.$ext"
+  }
+  $report
+}
+$base = 'node_modules/verify/anchor28/base.rift'
+Invoke-RiftAnchorMovie 'wall5' $base '{"anchor":true,"engines":["cotracker3"],"mode":"plane","region":[[744,464],[871,581]],"corners":[[520,447],[884,450],[891,599],[529,607]],"order":[0,3,1,2],"title":"RIFT","movie":true,"review":true}'
+Invoke-RiftAnchorMovie 'air6' $base '{"anchor":true,"engines":["cotracker3"],"spot":[765,405],"mode":"pin","fixed":true,"title":"RIFT","movie":true,"review":true}'
+Invoke-RiftAnchorMovie 'sky4' "$w/sky-base.rift" '{"anchor":true,"engines":["cotracker3"],"spot":[728,315],"fixed":true,"mode":"pin","title":"RIFT","movie":true,"noMatte":true,"review":true}'
+Invoke-RiftAnchorMovie 'zoom6' $base '{"anchor":true,"engines":["cotracker3"],"spot":[765,405],"mode":"pin","fixed":false,"title":"RIFT","movie":true,"review":true}'
+Invoke-RiftAnchorMovie 'air6-lk' $base '{"anchor":true,"engines":["lk"],"spot":[765,405],"mode":"pin","fixed":true,"title":"RIFT","movie":true,"review":true}'
+Invoke-RiftAnchorMovie 'zoom6-lk' $base '{"anchor":true,"engines":["lk"],"spot":[765,405],"mode":"pin","fixed":false,"title":"RIFT","movie":true,"review":true}'
+Invoke-RiftAnchorMovie 'wall5-lk' $base '{"anchor":true,"engines":["lk"],"mode":"plane","region":[[744,464],[871,581]],"corners":[[520,447],[884,450],[891,599],[529,607]],"order":[0,3,1,2],"title":"RIFT","movie":true,"review":true}'
+```
+
+每份成片用同名工程复核。采集器检查 H.264/AAC、时间戳、采样率、声道、独立无损导出、帧序与定位。`RIFT_ANCHOR_CAPTURE_REVIEW` 在试播计时结束后从画布逐帧读取 RGBA，七份共约 816 MiB。加 `--review` 后先验收完整 MP4，再用同一套运动阈值核对 360p 试播。后者按双线性放大到 1080p 度量，保存独立的 `-draft-stability.csv`。下列 `$env:RIFT_PVP_SOURCE` 指向原片，旧基准和 B 前景见[原片复现](docs/ANCHOR-V1.md#本机复现)。
+
+```powershell
+$names = @('wall5','air6','sky4','wall5-lk','zoom6','air6-lk','zoom6-lk')
+$paths = $names | ForEach-Object { "$w/$_" }
+$env:RIFT_BROWSER = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+$env:RIFT_ANCHOR_CAPTURE_REVIEW = '1'
+node tests/anchor-samples.cjs @paths
+Remove-Item -LiteralPath Env:RIFT_ANCHOR_CAPTURE_REVIEW
+$check = @('--source',$env:RIFT_PVP_SOURCE,'--matte','node_modules/verify/anchor27/house.jsonl','--baseline','../RIFT-Anchor-V1','--review')
+& $py -B -X utf8 research/anchor/verify_editor.py @check "$w/wall5" "$w/air6" "$w/wall5-lk" "$w/air6-lk"
+& $py -B -X utf8 research/anchor/verify_editor.py @check --follow-zoom "$w/zoom6" "$w/zoom6-lk"
+& $py -B -X utf8 research/anchor/verify_sky.py --source $env:RIFT_PVP_SOURCE --review "$w/sky4"
+& $py -B -X utf8 research/anchor/verify_holdout.py --source $env:RIFT_PVP_SOURCE --out "$w/new-sky"
+& $py -B -X utf8 research/anchor/verify_holdout.py --source $env:RIFT_PVP_SOURCE --out "$w/new-column" --column
+```
+
+单独跑实时播放，避免和其他编码任务争抢资源。每轮保存画布写入和独立刷新读取的帧号及时间。检查 `missing` 与 `missedRefresh`，时间分析将首帧、第一到第二帧、末尾高清恢复单列。浏览器回调无法证明显示面板的实际呈现时间。另用 60、90、120、144 Hz 的模拟刷新和 128、384、480、512 个采样的音频块检验匀速播放、跳转、时钟回退和停顿。先在独立的受控播放中固定音频时钟，逐次前进一帧，检查每个预读画面与试播 RGBA 逐字节相同。另对六个含前景工程逐帧比较全幅与局部合成，必须命中快速解码且像素差为零。
+
+```powershell
+$env:RIFT_ANCHOR_COMPARE_LIVE = '1'
+node tests/anchor-samples.cjs @paths
+Remove-Item -LiteralPath Env:RIFT_ANCHOR_COMPARE_LIVE
+$env:RIFT_ANCHOR_COMPARE_FOREGROUND = '1'
+node tests/anchor-samples.cjs "$w/wall5" "$w/air6" "$w/wall5-lk" "$w/zoom6" "$w/air6-lk" "$w/zoom6-lk"
+Remove-Item -LiteralPath Env:RIFT_ANCHOR_COMPARE_FOREGROUND
+$env:RIFT_ANCHOR_REPLAYS = '3'
+foreach ($exe in 'C:\Program Files\Google\Chrome\Application\chrome.exe','C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe') {
+  $env:RIFT_BROWSER = $exe
+  node tests/anchor-samples.cjs @paths
+}
+Remove-Item -LiteralPath Env:RIFT_ANCHOR_REPLAYS
+node tests/anchor-cadence.cjs @paths
+$env:RIFT_HOST_TEST_CONFIG = '{"anchor":true,"replay":true}'
+foreach ($path in $paths) {
+  $env:RIFT_HOST_TEST_MEDIA = (Resolve-Path "$path.rift").Path
+  $previous = (Get-Content desktop/.build/latest-test.txt -Raw).Trim()
+  Start-Process ./RIFT-HostCheck.exe -WorkingDirectory (Get-Location).Path -WindowStyle Hidden -Wait
+  $run = (Get-Content desktop/.build/latest-test.txt -Raw).Trim()
+  $result = Get-Content "desktop/.build/host-$run.json" -Raw -Encoding utf8 | ConvertFrom-Json
+  if ($previous -eq $run -or !$result.pass) { throw '重开播放失败' }
+  $result.summary
+}
+```
+
+## 轻量 2.5D 锚点 V1 · edit.27 独立原型
 
 1. 读取原片和同帧的 V1 B 前景。检查源帧范围、尺寸、帧率、遮罩偏移和软边。少一帧或尺寸不符应报错。主编辑器和抠图引擎不参与改动。
 2. 用合成平面验证钉点、四角投影、手动关键帧优先、低置信度与完全遮挡。用同一参考四角分别跑本机 CoTracker3 和 LK 光流，检查两份 JSON 的帧号、矩阵、置信度和遮挡，拒绝无效版本和退化几何。缺权重时必须明确失败。

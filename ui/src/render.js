@@ -162,6 +162,9 @@ function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={},gest
  if(scene.isContextLost()){
   cache.delete(ctx);throw Error('图层合成中断，请释放内存后重试')
  }
+ presentScene(ctx,surface,gesture)
+}
+function presentScene(ctx,surface,gesture){
  ctx.save();
  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality=gesture?'low':'high';
  const {width,height}=ctx.canvas;

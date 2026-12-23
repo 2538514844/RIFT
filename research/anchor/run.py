@@ -14,6 +14,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent/'subject')]
 import cv2
 from source_frames import Source
 from engines import cotracker, optical_flow, seeds
+from surface import estimate, tracking_points
 from matte import Matte, extract
 from motion import check_config, solve
 
@@ -27,15 +28,17 @@ def save(path, data):
 def analyze(src, job, alpha, engine, args):
     start = time.perf_counter()
     ref = job['reference']
-    points = seeds(src[ref], alpha[ref], job['region'])
+    points = (seeds(src[ref], alpha[ref], job['region']) if args.legacy else
+              tracking_points(src[ref], alpha[ref], job['region'], job.get('crop'), 'position' in job))
     params = (src, alpha, job['source'], ref, points)
     if engine == 'lk':
-        measurements, stats = optical_flow(*params)
+        measurements, stats = optical_flow(*params, retry=not args.legacy)
     else:
         if not args.repo or not args.weights:
             raise ValueError('CoTracker3 需要 --repo 和 --weights，未切换引擎')
         measurements, stats = cotracker(*params, args.repo, args.weights, args.device, job.get('crop'))
-    track, diag = solve(engine, job, alpha, measurements)
+    estimates = None if args.legacy else estimate(src, alpha, job, measurements)
+    track, diag = solve(engine, job, alpha, measurements, estimates)
     stats.update(engine=engine, seeds=len(points), seconds=round(time.perf_counter()-start, 3),
                  methods=dict(Counter(d['method'] for d in diag.values())),
                  occluded=sum(row['occluded'] for row in track['frames']), source=job['source'],
@@ -59,6 +62,7 @@ def main():
     parser.add_argument('--repo', type=Path, help='本地官方 co-tracker 仓库')
     parser.add_argument('--weights', type=Path, help='官方 scaled_offline.pth')
     parser.add_argument('--device', choices=['cuda', 'cpu'], default='cuda')
+    parser.add_argument('--legacy', action='store_true', help='仅用于复测 edit.27 的原始稀疏拟合')
     parser.add_argument('--ffmpeg', default='ffmpeg')
     args = parser.parse_args()
     cv2.setNumThreads(2)

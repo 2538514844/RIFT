@@ -143,6 +143,8 @@ const ProjectFile=(()=>{
    }
   }
   if(offset!==file.size)throw invalid();
+  for(const c of doc.clips.concat(doc.parts||[]))if(c.anchor25&&!Anchor25.valid(c.anchor25,pool[c.anchor25.asset-8]))
+   throw Error('锚点与原片尺寸或帧率不符');
   for(const p of doc.parts||[])if(Tracks.isAudio(p.lane)&&!pool[p.asset-8]?.audio)throw invalid();
   return {doc,pool,frame:Number.isInteger(playhead)?playhead:0}
  }

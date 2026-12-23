@@ -168,6 +168,54 @@ const Composite=(()=>{
  // A raster matte belongs to the source samples. Filtering F and A separately
  // gives filter(F)*filter(A) instead of filter(F*A), leaking hidden RGB.
  // Canvas stores premultiplied RGBA. Keep it that way through every transform.
+ function aligned(mask,box,rect,w,h){
+  return mask.region&&mask.region.w===w&&mask.region.h===h&&
+   !mask.expand&&!mask.feather&&!mask.points?.length&&!mask.strokes?.length&&mask.kind==='polygon'&&
+   box.x===rect.x&&box.y===rect.y&&box.rot===rect.rot&&!!box.flipX===!!rect.flipX&&!!box.flipY===!!rect.flipY&&
+   Math.abs(box.w-rect.w)<1e-8&&Math.abs(box.h-rect.h)<1e-8
+ }
+ // For live playback, composite only the occupied part of a sparse V1
+ // matte. Keep every soft pixel in native coordinates until RGB * alpha
+ // has been computed. Stills and exports use the full-frame path below.
+ const previewTiles=new WeakMap();
+ function sparsePreview(ctx,img,rect,{w,h,alpha}){
+  if(!alpha)return;
+  let l=w,t=h,r=0,b=0;
+  if(!VideoMatte.walk(alpha,w*h,(a,z)=>{
+   const first=Math.floor(a/w),last=Math.floor((z-1)/w);
+   // A run that wraps around also spans the full width of the tile.
+   l=Math.min(l,first===last?a%w:0);r=Math.max(r,first===last?(z-1)%w+1:w);
+   t=Math.min(t,first);b=Math.max(b,last+1)
+  }))throw Error('原片透明度数据损坏');
+  const width=r-l,height=b-t;
+  let tile=previewTiles.get(ctx);
+  if(!tile||tile.ctx.canvas.width!==w||tile.ctx.canvas.height!==h||tile.ctx.isContextLost()){
+   const source=new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true});
+   requirePlane(source);
+   tile={ctx:source};
+   previewTiles.set(ctx,tile)
+  }
+  if(!tile.data||tile.data.width<width||tile.data.height<height){
+   const tw=Math.min(w,Math.ceil(width/128)*128),th=Math.min(h,Math.ceil(height/128)*128);
+   tile.data=tile.ctx.createImageData(tw,th)
+  }
+  const src=tile.ctx,data=tile.data,bytes=data.data,stride=data.width;
+  bytes.fill(0,0,height*stride*4);
+  VideoMatte.walk(alpha,w*h,(a,z,values,offset)=>{
+   let dest=(a%w-l+(Math.floor(a/w)-t)*stride)*4+3;
+   for(let i=a;i<z;i++,dest+=4)bytes[dest]=values?values[offset+i-a]:255
+  });
+  // Preserve the full native sampling grid during the final transform.
+  // Drawing a translated subrectangle directly changes fractional rounding.
+  src.clearRect(0,0,w,h);
+  src.putImageData(data,l,t,0,0,width,height);
+  src.save();src.beginPath();src.rect(l,t,width,height);src.clip();
+  src.globalCompositeOperation='source-in';
+  src.drawImage(img,l,t,width,height,l,t,width,height);
+  src.restore();
+  requirePlane(src);
+  drawPicture(ctx,src.canvas,rect)
+ }
  const nativeLayers=new WeakMap();
  function premultiply(ctx,img,rect,masks,assets,project,flash){
   const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
@@ -185,11 +233,7 @@ const Composite=(()=>{
   const local={x:0,y:0,w:rect.w,h:rect.h,rot:0,opacity:100};
   for(const {mask,box,background} of masks){
    matte.resetTransform();matte.clearRect(0,0,w,h);
-   const aligned=mask.region&&mask.region.w===w&&mask.region.h===h&&
-    !mask.expand&&!mask.feather&&!mask.points?.length&&!mask.strokes?.length&&mask.kind==='polygon'&&
-    box.x===rect.x&&box.y===rect.y&&box.rot===rect.rot&&!!box.flipX===!!rect.flipX&&!!box.flipY===!!rect.flipY&&
-    Math.abs(box.w-rect.w)<1e-8&&Math.abs(box.h-rect.h)<1e-8;
-   if(aligned){
+   if(aligned(mask,box,rect,w,h)){
     // A track produces a new sparse region object on every read. Do not
     // create one canvas per video frame or depend on when it is collected.
     const data=pair.data??=matte.createImageData(w,h);
@@ -220,6 +264,11 @@ const Composite=(()=>{
  const raster=mask=>!!(mask.region||mask.kind==='image'||mask.strokes?.length);
  function paint(ctx,img,rect,masks,assets,project,flash){
   if(!masks.length)return drawPicture(ctx,img,rect);
+  if(ctx.canvas.width===640&&masks.length===1&&liveVideoFrames.has(img)){
+   const {mask,box,background}=masks[0];
+   if(!background&&!mask.invert&&typeof mask.region?.alpha==='string'&&aligned(mask,box,rect,img.width,img.height))
+    return sparsePreview(ctx,img,rect,mask.region)
+  }
   if(masks.some(({mask})=>raster(mask))){
    const texture=premultiply(ctx,img,rect,masks,assets,project,flash);
    return drawPicture(ctx,texture,rect)

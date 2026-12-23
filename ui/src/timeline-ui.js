@@ -86,7 +86,11 @@ function timeline(){
   row.ondragover=e=>{if(drag?.asset!=null)e.preventDefault()};
   row.ondrop=e=>{if(drag?.asset==null)return;e.preventDefault();addLayer(drag.asset,row.dataset.lane,seekAt(e,true));drag=null}
  }
- for(let e of all('.ruler'))pointer(e,ev=>{trackUI.select(null);stop();go(seekAt(ev,true))},ev=>go(seekAt(ev,true)));
+ for(let e of all('.ruler'))pointer(e,ev=>{
+  const p=Tracks.find(doc,trackUI.selection),n=seekAt(ev,true);
+  if(!p||!AnchorRender.binding(p)||n<p.start||n>=p.start+p.d)trackUI.select(null);
+  stop();go(n)
+ },ev=>go(seekAt(ev,true)));
  trackUI.mount();Connections.mount();LaneUI.mount();
  highlight();updateTime();zoomUI.ticks()
 }

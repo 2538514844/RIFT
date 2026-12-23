@@ -30,11 +30,15 @@ const PrecisionBridge=(()=>{
   if(!local)throw Error('局部模型和运动传播请使用本机版');
   return desktop(original(asset),config,null,notify,signal)
  }
- function desktop(file,config,old,notify,signal){
+ function anchor(asset,config,notify,signal){
+  if(!local)throw Error('请用 RIFT-Local.exe 跟踪，或导入已有轨迹 JSON');
+  return desktop(original(asset),config,null,notify,signal,true)
+ }
+ function desktop(file,config,old,notify,signal,tracking=false){
   return new Promise((resolve,reject)=>{
-   const id=++serial,draft=config.edit||config.polish?null:Precision.draft(config,old),edits=new Map();
+   const id=++serial,draft=tracking||config.edit||config.polish?null:Precision.draft(config,old),edits=new Map();
    const edgeDraft=config.edgeMode==='AB'?Precision.draft(config):null;
-   let pos=0,ended=false,report,started=false;
+   let pos=0,ended=false,report,started=false,tracks;
    const send=message=>native.postMessage({id,...message});
    function done(error){
     if(ended)return;
@@ -47,6 +51,10 @@ const PrecisionBridge=(()=>{
     }else{
      try{
       if(!report)throw Error('分析器未能完成，请检查本机运行库');
+      if(tracking){
+       if(!tracks||report.count!==config.source.end-config.source.start)throw Error('锚点响应不完整');
+       resolve({tracks,report});return
+      }
       if(!draft){
        if(edits.size!==report.count||config.polish&&edits.size!==config.polish.length)throw Error('精修响应不完整');
        resolve({edits,report});return
@@ -76,6 +84,10 @@ const PrecisionBridge=(()=>{
      }else if(m.type==='event'){
       const e=JSON.parse(m.data);
       if(e.error)throw Error(e.error);
+      if(e.anchor){
+       if(!tracking||tracks)throw Error('锚点响应无效');
+       tracks=e.anchor
+      }
       if(e.patch){
        const [n,mask,value,tint]=e.patch;
        if(!config.edit||!Number.isInteger(n)||n<config.first||n>config.last||edits.has(n)||
@@ -108,7 +120,7 @@ const PrecisionBridge=(()=>{
    signal.addEventListener('abort',cancel,{once:true});
    native.addEventListener('message',receive);
    if(!ids.has(file))ids.set(file,++nextFile);
-   const request={op:'begin',id,cache:ids.get(file),size:file.size,config:JSON.stringify(config)};
+   const request={op:tracking?'beginAnchor':'begin',id,cache:ids.get(file),size:file.size,config:JSON.stringify(config)};
    try{
     if(file instanceof File&&typeof native.postMessageWithAdditionalObjects==='function'){
      try{native.postMessageWithAdditionalObjects(request,[file]);return}catch{}
@@ -177,5 +189,5 @@ const PrecisionBridge=(()=>{
    return {track,report:{device,seconds:(performance.now()-start)/1000,count}}
   }finally{signal.removeEventListener('abort',close);close();await reader.close()}
  }
- return {local,analyze,revise,release}
+ return {local,analyze,revise,anchor,release}
 })();

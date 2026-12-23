@@ -114,11 +114,11 @@ const TrackModel=(()=>{
   return id;
  }
  function titleContent(c){
-  return Object.fromEntries(['title','titlePose','titleMix','typography'].filter(k=>c[k]!==undefined).map(k=>[k,c[k]]))
+  return Object.fromEntries(['title','titlePose','titleMix','typography','anchor25'].filter(k=>c[k]!==undefined).map(k=>[k,c[k]]))
  }
  function withoutTitle(c){
   const next={...c,title:''};
-  delete next.titlePose;delete next.titleMix;delete next.typography;
+  delete next.titlePose;delete next.titleMix;delete next.typography;delete next.anchor25;
   return next
  }
  function clear(doc,p) {

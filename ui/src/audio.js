@@ -50,10 +50,21 @@ const Music=(()=>{
    s.next+=count
   }
  }
+ // Opening the audio device on a cold start can take several frames.
+ // No sound is scheduled until the first picture is ready.
+ function prepare(){
+  if(ctx)return true;
+  try{
+   const device=new AudioContext({sampleRate:Mixer.rate});
+   gain=device.createGain();gain.connect(device.destination);
+   ctx=device;
+   return true
+  }catch(error){console.warn(error);return false}
+ }
  function play(frame,vol,project,assets,end){
   stop();
+  if(!prepare())return false;
   try{
-   if(!ctx){ctx=new AudioContext({sampleRate:Mixer.rate});gain=ctx.createGain();gain.connect(ctx.destination)}
    ctx.resume();level(vol);
    session={base:frame,next:frame,end,mix:Mixer.plan(project,assets),epoch:ctx.currentTime+.025};
    schedule();
@@ -71,5 +82,5 @@ const Music=(()=>{
     const h=3+46*Math.pow(m,.68); d+='M'+i+' '+(50-h).toFixed(1)+'v'+(2*h).toFixed(1)}
    return '<svg class="wave" viewBox="0 0 '+bars+' 100" preserveAspectRatio="none"><path stroke="#5dd6b1" stroke-width=".62" d="'+d+'"/></svg>'
  }
- return {play,stop,level,wave,samples,elapsed}
+ return {prepare,play,stop,level,wave,samples,elapsed}
 })();

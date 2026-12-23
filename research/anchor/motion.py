@@ -111,9 +111,15 @@ def occlusion(geometry, alpha):
 def pose(matrix, config):
     if 'position' in config:
         center = project(matrix, [config['position']])[0]
-        return dict(position=np.round(center, 4).tolist(),
-                    scale=round(100*hypot(matrix[0, 0], matrix[1, 0]), 6),
-                    rotation=round(degrees(atan2(matrix[1, 0], matrix[0, 0])), 6))
+        # Retain only the uniform scale and rotation of the local derivative.
+        # A floating title stays front-facing even on a foreshortened background.
+        depth = np.dot(matrix[2, :2], config['position']) + matrix[2, 2]
+        jac = (matrix[:2, :2]-np.outer(center, matrix[2, :2]))/depth
+        a, b = np.trace(jac)/2, (jac[1, 0]-jac[0, 1])/2
+        scale = round(100*hypot(a, b), 6)
+        require(scale > 0, '悬空钉点退化')
+        return dict(position=np.round(center, 4).tolist(), scale=scale,
+                    rotation=round(degrees(atan2(b, a)), 6))
     return plane(project(matrix, config['corners']))
 
 
@@ -141,7 +147,7 @@ def check_config(config, frames):
                 '推理取景范围无效')
 
 
-def solve(engine, config, alpha, measurements):
+def solve(engine, config, alpha, measurements, estimates=None):
     src, ref = config['source'], config['reference']
     pin = 'position' in config
     extent = np.array(config['region'], np.float64)
@@ -153,7 +159,7 @@ def solve(engine, config, alpha, measurements):
         for n in indices:
             if n != ref:
                 p, q = measurements[n]
-                result = fit(p, q, pin, threshold, extent)
+                result = estimates[n] if estimates is not None else fit(p, q, pin, threshold, extent)
                 if result:
                     transform, diag[n] = result
                     try:

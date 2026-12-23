@@ -54,14 +54,20 @@ async function importMedia(list,asMask=false,maskTarget){
  }else tell(result)
 }
 function assetUses(i){
- return doc.clips.concat(doc.parts||[],doc.masks||[]).filter(c=>c.asset===i)
+ return doc.clips.concat(doc.parts||[],doc.masks||[]).filter(c=>c.asset===i||c.anchor25?.asset===i)
 }
 function removeAsset(i){
  if(i<8||assetUses(i).length)return tell('请先移除使用这份素材的片段');
  closeDlg();
  mutate(()=>{
   pool.splice(i,1);
-  for(const item of doc.clips.concat(doc.parts||[],doc.masks||[]))if(item.asset>i)item.asset--
+  for(const item of doc.clips.concat(doc.parts||[],doc.masks||[])){
+   if(item.asset>i)item.asset--;
+   if(item.anchor25?.asset>i){
+    const b=item.anchor25,asset=b.asset-1;
+    item.anchor25={...b,asset,...(b.v===3&&b.base?{base:{...b.base,asset}}:{})}
+   }
+  }
  })
 }
 function showAsset(i){

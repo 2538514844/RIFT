@@ -47,8 +47,8 @@ function inspect(){
  }
  const part=Tracks.find(doc,trackUI.selection);
  if(Tracks.isTitle(part?.lane)&&mode!=='motion'){
-  body.innerHTML='<div class="row who">'+ico('Type')+'<b>'+esc(part.source.title)+'</b><span class="dim">'+tc(part.d)+'</span></div>'+LaneUI.picker(part)+TypeUI.block(part)+FXUI.block(part)+Placement.block(part);
-  Placement.bind(part);TypeUI.bind(part);FXUI.bind(part);LaneUI.bindPicker(part);return
+  body.innerHTML='<div class="row who">'+ico('Type')+'<b>'+esc(part.source.title)+'</b><span class="dim">'+tc(part.d)+'</span></div>'+LaneUI.picker(part)+AnchorUI.block(part)+TypeUI.block(part)+FXUI.block(part)+Placement.block(part);
+  Placement.bind(part);TypeUI.bind(part);FXUI.bind(part);LaneUI.bindPicker(part);AnchorUI.bind(part);return
  }
  const media=selectedMedia();
  if(media?.source.adjustment){
@@ -58,8 +58,8 @@ function inspect(){
  const visual=media&&(media.lane==='v'||Tracks.isOverlay(media.lane));
  const mask=visual&&mode==='edit'&&(!part||Tracks.isOverlay(part.lane))&&MaskUI.editing(media);
  if(!mask)MaskUI.reset();
- const composition=()=>mask?MaskUI.block(media):SubjectCurveUI.block(media)+MaskUI.block(media)+FXUI.block(media)+Placement.block(media);
- const bindComposition=()=>{MaskUI.bind(media);if(!mask){SubjectCurveUI.bind(media);FXUI.bind(media);Placement.bind(media)}};
+ const composition=()=>mask?MaskUI.block(media):SubjectCurveUI.block(media)+AnchorUI.block(media)+MaskUI.block(media)+FXUI.block(media)+Placement.block(media);
+ const bindComposition=()=>{MaskUI.bind(media);if(!mask){SubjectCurveUI.bind(media);FXUI.bind(media);Placement.bind(media);AnchorUI.bind(media)}};
  if(media&&Tracks.isMedia(media.lane)){
   const a=pool[media.source.asset];
   const badge=Tracks.isAudio(media.lane)?ico('Music2'):'<img class="mini-img" src="'+esc(a.src)+'">';
@@ -128,9 +128,7 @@ function syncParams(){
  on($('kg'),(view.keys[prop]||[]).some(p=>p[0]===local));cursorLine();CurveUI.sync()
 }
 function cursorLine(){if($('gc')){let {c,local}=current(),x=13+local/(c.d-1)*($('graph').clientWidth-26);$('gc').setAttribute('x1',x);$('gc').setAttribute('x2',x)}}
-function drawCurvePlot(el,points,x,y,{ease,min,max,unit,value,active,cursor,visible=()=>true,spacing=0}){
- const w=el.clientWidth,h=el.clientHeight;
- const area=cursor+'-area';
+function plotPath(points,x,y,w,ease,min,max,value){
  let path='M'+(points.length?Math.min(0,x(points[0][0])):0)+' '+y(points[0]?.[1]??value);
  for(const [i,p] of points.entries()){
   const a=points[i-1],to=x(p[0]),next=y(p[1]),mode=a?.[2]?.mode||ease;
@@ -141,7 +139,15 @@ function drawCurvePlot(el,points,x,y,{ease,min,max,unit,value,active,cursor,visi
    path+=' C'+[x(b[0]),y(b[1]),x(d[0]),y(d[1]),to,next].join(' ')
   }
  }
- path+=' H'+(points.length?Math.max(w,x(points.at(-1)[0])):w);
+ return path+' H'+(points.length?Math.max(w,x(points.at(-1)[0])):w)
+}
+function curvePath(c,k,x,y,w){
+ const [,min,max,value]=PARAMS[k];
+ return plotPath(c.keys[k]||[],x,y,w,c.ease,min,max,value)
+}
+function drawCurvePlot(el,points,x,y,{ease,min,max,unit,value,active,cursor,visible=()=>true,spacing=0}){
+ const w=el.clientWidth,h=el.clientHeight;
+ const area=cursor+'-area',path=plotPath(points,x,y,w,ease,min,max,value);
  let grid='';
  for(let n=1;n<6;n++)grid+='<path d="M'+w*n/6+' 0V'+h+' M0 '+h*n/6+'H'+w+'" stroke="#262933" stroke-width="1"/>';
  const {svg,selected}=CurveUI.handles(points,x,y,active,ease,min,max,visible,spacing);

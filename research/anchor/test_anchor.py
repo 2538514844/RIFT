@@ -11,6 +11,7 @@ import numpy as np
 from alpha_codec import pack_alpha
 from contract import UNIT, homography, plane, project, resolve, validate
 from engines import inside, load_model, optical_flow, seeds, windows
+from editor import analyze, Foreground as EditorForeground, local_pin, support
 from matte import Matte, background
 from motion import check_config, fit, solve
 from sign import composite
@@ -208,6 +209,50 @@ class Tracking(unittest.TestCase):
             bad.write_bytes(b'not a real checkpoint')
             with self.assertRaisesRegex(ValueError, '权重校验失败'):
                 load_model(tmp, bad, 'cuda')
+
+    def test_editor_both_modes_same_footage(self):
+        class Clip(dict):
+            w, h, count, fps = 320, 240, 105, 60
+
+        rng = np.random.default_rng(81)
+        image = rng.integers(0, 256, (240, 320, 3), dtype=np.uint8)
+        clip = Clip((n, np.roll(image, (n-102)*2, axis=1)) for n in self.alpha)
+        self.alpha[103][:] = 255
+        rows = [[n, pack_alpha(a)] for n, a in self.alpha.items()]
+        req = dict(source=self.src, engine='lk', reference=102, region=RECT, alpha=rows)
+        events = []
+        analyze(clip, req, lambda **e: events.append(e))
+        tracks = events[-1]['anchor']
+        for mode in ('pin', 'plane'):
+            t = tracks[mode]
+            self.assertEqual(validate(t)['mode'], mode)
+            self.assertTrue(t['frames'][3]['held'])
+            self.assertFalse(t['frames'][4]['held'])
+        self.assertEqual(tracks['support'][3], [0, 0])
+        self.assertEqual(events[-1]['report']['foreground'], 1)
+        for alpha in (rows[:-1], rows[::-1], rows[1:]+[rows[0]]):
+            with self.assertRaises(ValueError):
+                EditorForeground(self.src, alpha)
+        with self.assertRaises(ValueError):
+            analyze(clip, dict(req, engine='other'))
+
+    def test_editor_local_similarity_and_measured_motion(self):
+        p = self.points
+        pairs = {n: (p, p+[(n-102)*.25, 0]) for n in (100, 101, 103, 104)}
+        measures = support(p, pairs, self.src, 102, RECT)
+        self.assertEqual(measures[2][2:], [.25, 0])
+        plane_track, _ = solve('lk', self.config, self.alpha, pairs)
+        config = dict(self.config, position=[154, 119])
+        del config['corners']
+        absent = {n: (p[:0], p[:0]) for n in pairs}
+        pin, _ = solve('lk', config, self.alpha, absent)
+        self.assertTrue(pin['frames'][0]['held'])
+        converted = local_pin(pin['frames'][2]['position'], plane_track, self.alpha)
+        for item in converted['frames']:
+            self.assertFalse(item['held'])
+            np.testing.assert_allclose(item['position'], [154+(item['frame']-102)*.25, 119], atol=.001)
+            self.assertAlmostEqual(item['scale'], 100, places=3)
+            self.assertAlmostEqual(item['rotation'], 0, places=3)
 
     def test_lk_retries_from_visible_background(self):
         im = np.random.default_rng(44).integers(0, 256, (240, 320, 3), dtype=np.uint8)

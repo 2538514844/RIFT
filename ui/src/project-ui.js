@@ -4,6 +4,7 @@ function dialog(title,body){
  stop();toggle('shade',true);html('dialog','<div class="row"><h2 id="dlgTitle">'+title+'</h2><button id="close" title="关闭">'+ico('X')+'</button></div>'+body);click('close',closeDlg)
 }
 function closeDlg(){
+ AnchorUI.abort();
  if(mediaJob){mediaJob.abort();return}
  closeMediaPreview();
  if(movieJob){movieJob.abort();return}
@@ -37,6 +38,7 @@ function entry(id,n,text){return '<button class="entry" id="'+id+'">'+ico(n)+tex
 function help(){
  dialog('键盘与操作','<p>把恒定 30 或 60 fps 视频拖进窗口，或点左侧「导入」。点视频，选「用它开始剪辑」。按 Ctrl+S 保存含素材的工程，点左上角工程名重新打开。</p>'+
  '<p>选中视频，在「蒙版 → 框选并跟踪」框住主体，松手自动分析前后画面。用「收起」继续剪辑。检查轮廓后点「创建主体层」。精细跟踪请用 RIFT-Local.exe。</p>'+
+ '<p>选主视频点「＋ 空间字」。贴墙时只框同一平面的纹理，悬空时点在空中，也可框选同距离的背景再移位。用「整段摆放」定位置，「逐帧试播」检查抖动，「局部修偏」只调附近。新跟踪请用 RIFT-Local.exe。</p>'+
  '<p>选主体层，在重拍处点「发光」「描边」或「闪色」。拖动曲线上的点调时间和数值，拖紫色手柄调缓动。用「＋卡点」再加一拍。「预设」能保存这组效果，下次按播放头位置套用。</p>'+
  '<p>在预览区输入工程帧号可直接跳转。拖动画面两端修剪，选中叠画、标题或运镜后同样可以拖动两端。按 S 分割选中的音视频。</p>'+
  '<p>点「＋轨道」叠放画面、音乐或文字，点轨道名可管理。Ctrl+D 复制到新轨道。时间轴用 +、− 或 Ctrl+滚轮缩放，按反斜杠查看全片，上下拖动分隔线调高度。</p>'+

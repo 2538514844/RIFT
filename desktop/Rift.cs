@@ -156,7 +156,7 @@ internal sealed partial class EditorWindow : Form {
             id = (int)m["id"];
             string op = m["op"] as string;
             if (op=="release" && job==null && id==bufferKey) { DropBuffer(); return; }
-            if (op == "begin") {
+            if (op == "begin" || op == "beginAnchor") {
                 if (job != null) { Reply(id, "error", "已有分析任务正在进行"); return; }
                 int size = (int)m["size"];
                 string config = m["config"] as string;
@@ -185,7 +185,7 @@ internal sealed partial class EditorWindow : Form {
                         path = buffer;
                     }
                 }
-                job = new Job(id, size, path, config, import);
+                job = new Job(id, size, path, config, import, op == "beginAnchor");
                 if (import) Reply(id, "more", null);
                 else Launch(job);
                 return;
@@ -230,13 +230,15 @@ internal sealed partial class EditorWindow : Form {
     sealed class Job : IDisposable {
         public readonly int Id;
         public FileStream Import;
-        readonly string dir, source, config;
+        readonly string dir, source, config, worker;
         readonly int length;
         Process process;
-        public Job(int id, int size, string path, string request, bool import) {
+        public Job(int id, int size, string path, string request, bool import, bool anchor) {
             Id = id;
             length = size;
             config = request;
+            worker = anchor ? Path.Combine(Rift.Root, "research", "anchor", "editor.py")
+                            : Path.Combine(Rift.Root, "research", "subject", "engine.py");
             dir = Path.Combine(Rift.Work, "jobs", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             source = path;
@@ -252,7 +254,7 @@ internal sealed partial class EditorWindow : Form {
         public async Task<Process> Start() {
             var info = new ProcessStartInfo {
                 FileName=Path.Combine(Rift.Runtime, "python", "python.exe"),
-                Arguments="-B -u -X utf8 \"" + Path.Combine(Rift.Root, "research", "subject", "engine.py") + "\"",
+                Arguments="-B -u -X utf8 \"" + worker + "\"",
                 WorkingDirectory=dir, UseShellExecute=false, CreateNoWindow=true,
                 RedirectStandardInput=true, RedirectStandardOutput=true, RedirectStandardError=true,
                 StandardOutputEncoding=Encoding.UTF8, StandardErrorEncoding=Encoding.UTF8

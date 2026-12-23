@@ -178,6 +178,7 @@ const EditModel=(()=>{
   const part={id:T.nextId(doc),lane:added.id,bind:p.lane==='v'?p.id:p.bind,
    start:p.embedded||p.lane==='v'?0:source.start,d:p.d};
   const fields=kind==='text'?['title','titlePose','titleMix','typography']:['asset','sourceIn','gain','mask','pose','box','time','inheritMotion','mix','adjustment'];
+  if(kind==='text'||T.isOverlay(p.lane))fields.push('anchor25');
   for(const key of fields)if(source[key]!==undefined)part[key]=structuredClone(source[key]);
   if(p.lane==='v'){part.pose??={};delete part.gain}
   const next={...added.doc,parts:[...(doc.parts||[]),part]};
@@ -252,6 +253,7 @@ const EditModel=(()=>{
  }
  function style(doc,ref,settings){
   const p=item(doc,ref);
+  if(p?.source.anchor25&&settings?.layout==='orbit')return error('请先解除 2.5D 锚点，再切换到环绕');
   if(!p||!T.isTitle(p.lane)||T.locked(doc,p.lane))return error('请先选择未锁定的文字');
   const list=p.embedded?'clips':'parts',source={...p.source};
   if(settings)source.typography=structuredClone(settings);else delete source.typography;
