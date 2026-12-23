@@ -31,12 +31,14 @@ function newDoc(newProject,assets,frame){
  MaskUI.reset();toolPanel.reset();keySelection=null;canvasUI.show(false);$('stageZoom').value=100;
  stop();draft=true;thumbnails.clear();pool=pool.slice(0,8).concat(assets);doc=newProject;
  trackUI.selection=null;
+ RhythmUI.selection=null;
  edits.clear();f=clamp(frame,0,span(doc)-1);proposal=null;mode='edit';zoom=1;$('zoom').value=0;$('arrange').scrollTop=0;
  prop='scale';tab='media';panel='controls';raw=false;$('filter').value='';closeDlg();render();$('inspector').scrollTop=0;dock('main')
 }
 function entry(id,n,text){return '<button class="entry" id="'+id+'">'+ico(n)+text+'</button>'}
 function help(){
  dialog('键盘与操作','<p>把恒定 30 或 60 fps 视频拖进窗口，或点左侧「导入」。点视频，选「用它开始剪辑」。按 Ctrl+S 保存含素材的工程，点左上角工程名重新打开。</p>'+
+ '<p>在「音乐剪辑」里，按回车播放或暂停。默认空格加振动，J 让整幅画面渐黑再变亮。点键盘图标可改键。点音乐卡点轨上的色块编辑曲线。三个倍速只改变试听和预览，退出后空格恢复播放功能。</p>'+
  '<p>选中视频，在「蒙版 → 框选并跟踪」框住主体，松手自动分析前后画面。用「收起」继续剪辑。检查轮廓后点「创建主体层」。精细跟踪请用 RIFT-Local.exe。</p>'+
  '<p>选主视频点「＋ 空间字」。贴墙时只框同一平面的纹理，悬空时点在空中，也可框选同距离的背景再移位。用「整段摆放」定位置，「逐帧试播」检查抖动，「局部修偏」只调附近。新跟踪请用 RIFT-Local.exe。</p>'+
  '<p>选主体层，在重拍处点「发光」「描边」或「闪色」。拖动曲线上的点调时间和数值，拖紫色手柄调缓动。用「＋卡点」再加一拍。「预设」能保存这组效果，下次按播放头位置套用。</p>'+

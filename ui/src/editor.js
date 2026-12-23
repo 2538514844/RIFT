@@ -74,6 +74,7 @@ loadExamples();
 const rangePaint=el=>el.style.setProperty('--pct',100*(el.value-el.min)/(el.max-el.min)+'%');
 const volume=()=>doc.mute?0:Number($('gain').value)/100;
 function blocked(...lanes){
+ if(RhythmUI.dragging)return true;
  if(LayerPanel.dragging||AnchorUI.dragging)return true;
  if(CurveUI.dragging||SubjectCurveUI.dragging||trackUI.dragging||trimUI.dragging||canvasUI.dragging||Connections.dragging)return true;
  if(toolPanel.dragging){tell('请先松手或按 Esc 取消拖动');return true}
@@ -96,9 +97,15 @@ function cannotAdd(lane){
  tell('这段画面已部分覆盖'+Tracks.labels[lane]+'，请先移动已有元素或分割画面');
  return true
 }
-function snapshot(){return {doc:AnchorUI.snapshot(doc,copy(doc)),pool:pool.slice(),f,keySelection,part:trackUI.selection}}
-function checkpoint(){
- edits.push(snapshot());
+function snapshot(target){
+ const state={pool:pool.slice(),f,keySelection,part:trackUI.selection,hit:RhythmUI.selection};
+ // Tapping during playback must not serialize a whole video matte. Rhythm
+ // edits only replace this immutable field and can upgrade a legacy schema.
+ if(target?.rhythmOnly)return {...state,rhythmOnly:true,rhythm:doc.rhythm,schema:doc.schema};
+ return {...state,doc:AnchorUI.snapshot(doc,copy(doc))}
+}
+function checkpoint(rhythmOnly=false){
+ edits.push(snapshot({rhythmOnly}));
  set('saveState','未导出更改');buttons()
 }
 function mutate(action,...lanes){
@@ -113,7 +120,13 @@ function historyStep(back){
  if(blocked())return;
  if(toolPanel.pending){toolPanel.discard();tell('已取消工具预览');return}
  const v=edits.step(back,snapshot);if(!v)return;
- stop();doc=v.doc;pool=v.pool;f=v.f;keySelection=v.keySelection;trackUI.selection=v.part;set('saveState','未导出更改');render()
+ stop();
+ if(v.rhythmOnly){
+  doc={...doc,schema:v.schema,rhythm:v.rhythm};
+  if(!v.rhythm)delete doc.rhythm
+ }else doc=v.doc;
+ pool=v.pool;f=v.f;keySelection=v.keySelection;trackUI.selection=v.part;RhythmUI.selection=v.hit;
+ set('saveState','未导出更改');render()
 }
 function buttons(){
  $('undo').disabled=!edits.canUndo||!!proposal;$('redo').disabled=!edits.canRedo||!!proposal;
@@ -125,6 +138,7 @@ function buttons(){
  all('#insTabs button').forEach(b=>b.classList.toggle('active',b.dataset.panel===panel));
  document.querySelector('.notice').hidden=!proposal;
  main.classList.toggle('motion',mode==='motion');
+ RhythmUI.status();
  set('viewName',previewClip||previewProject?'工具预览':mode==='compare'?'对比预览':proposal&&sel().id===proposal.id?(draft?'预览提案':'修改前'):'预览');
  if($('ab')){on($('ab'),mode==='compare');on($('before'),mode!=='compare'&&!draft);on($('listen'),mode!=='compare'&&draft)};
  set('target','@ '+pool[proposal?assetFor(motionSource(proposal.id)):picture().c.asset].name);
@@ -147,6 +161,7 @@ function canPreviewPlayback(){
 }
 function playbackPreview(project,frame){
  if(!canPreviewPlayback())return false;
+ if(mode==='rhythm')return true;
  const masked=p=>p?.mask&&(p.mask.track||p.mask.region||p.mask.strokes?.length||p.mask.expand||p.mask.feather);
  if(!project.hide.v&&masked(locate(project,frame).c))return true;
  for(const type of ['video','text'])for(const lane of LaneModel.list(project,type)){
@@ -192,7 +207,7 @@ function paint(project=previewProject||doc,frame=f,gesture=false){
  const token=sessionFor(project,frame);
  previewFrames.request(sources,decoded=>{
   toggle('frameError',false);
-  const normal=token&&token===anchorPlayback&&project===doc&&frame===f&&mode==='edit'&&
+  const normal=token&&token===anchorPlayback&&project===doc&&frame===f&&(mode==='edit'||mode==='rhythm')&&
    !gesture&&!proposal&&!previewProject&&!previewClip&&!toolPanel.pending&&!raw;
   const prepared=normal&&live&&token.frame===frame&&!token.out.isContextLost()&&token.out.canvas;
   paintResolved(project,frame,decoded,gesture||live,prepared);
@@ -224,7 +239,7 @@ pointer($('wipe'),()=>true,e=>{let r=canvas.getBoundingClientRect();wipe=clamp((
 function updateTime(){
  if($('orbitHint')&&!playing)OrbitUI.sync();
  if(panel==='layers')LayerPanel.sync();
- toolPanel.syncTime();FXUI.sync();SubjectCurveUI.sync();AnchorUI.sync();
+ toolPanel.syncTime();FXUI.sync();SubjectCurveUI.sync();AnchorUI.sync();RhythmUI.sync();
  const jump=$('jumpFrame');
  jump.max=span(doc)-1;
  if(document.activeElement!==jump)jump.value=f;
@@ -260,12 +275,12 @@ $('jumpFrame').onchange=e=>{
  else tell('请输入 0 到 '+(span(doc)-1)+' 之间的整数帧');
  e.target.value=f
 };
-let animFrame,auditionFrame=null;
+let animFrame,auditionFrame=null,clockRate=1,clockStarted=false;
 function stop(){
  const restore=playing&&(fastPlayback||sessionFor(doc,f));
  anchorPlayback=null;
- playing=false;cancelAnimationFrame(animFrame);Music.stop();icon('play','Play');canvasUI.refresh();
- auditionFrame=null;SubjectCurveUI.playState();
+ playing=false;clockStarted=false;cancelAnimationFrame(animFrame);Music.stop();icon('play','Play');canvasUI.refresh();
+ auditionFrame=null;SubjectCurveUI.playState();RhythmUI.playState();
  if(restore)paint()
 }
 function play(scope,range){
@@ -275,14 +290,19 @@ function play(scope,range){
  seqStart=range?range.start:p?p.start:0;seqEnd=range?range.end:p?p.start+p.c.d:span(doc);
  if(range)auditionFrame=f;
  if(scope||range)go(seqStart);
- playing=true;SubjectCurveUI.playState();canvasUI.refresh();icon('play','Pause');
+ playing=true;SubjectCurveUI.playState();RhythmUI.playState();canvasUI.refresh();icon('play','Pause');
  startClock()
 }
+function restartClock(){
+ if(!playing)return;
+ cancelAnimationFrame(animFrame);Music.stop();startClock()
+}
 function startClock(frameRequested=false){
+ clockStarted=false;clockRate=RhythmUI.rate;
  function begin(){
   base=f;
-  if(!Music.play(f,volume(),doc,pool,seqEnd))tell('当前无法播放声音，请检查浏览器音频权限');
-  ts=performance.now();animFrame=requestAnimationFrame(animate)
+  if(!Music.play(f,volume(),doc,pool,seqEnd,clockRate))tell('当前无法播放声音，请检查浏览器音频权限');
+  ts=performance.now();clockStarted=true;animFrame=requestAnimationFrame(animate)
  }
  // Include upcoming titles even when playback starts before the first
  // one. Do not cold-start an unrelated asset or run beyond a loop range.
@@ -320,15 +340,26 @@ function anchorClock(session,time,clock){
  session.tick={time,clock,display};
  return display
 }
+function playbackClock(t){
+ const seconds=Music.elapsed()??Math.max(0,t-ts)/1000;
+ return base+seconds*FPS*clockRate
+}
+function tapFrame(event){
+ if(!playing||!clockStarted)return f;
+ const now=performance.now(),lag=event?.timeStamp>0?Math.max(0,now-event.timeStamp):0;
+ return clamp(Math.floor(playbackClock(now)-lag*FPS*clockRate/1000),base,seqEnd-1)
+}
 function animate(t){
- if(!playing)return;const seconds=Music.elapsed()??Math.max(0,t-ts)/1000;
- const clock=base+seconds*FPS;
+ if(!playing)return;
+ const clock=playbackClock(t);
  let dst=Math.floor(clock);
  // Allow half a frame for display. A short hiccup can be repaid over
  // successive refreshes, with at most 100 ms of extra audio lead. Never
  // rewind when a suspended AudioContext resumes. Catch up on long stalls.
  const token=sessionFor(doc,f);
- if(token&&clock<seqEnd){
+ // In music mode the playhead and the tap must use the same half-open
+ // frame interval. A half-frame display lead at 0.1× would be 167 ms.
+ if(token&&mode!=='rhythm'&&clock<seqEnd){
   if(!fastPlayback||clock<=base)token.tick=null;
   const display=fastPlayback&&clock>base?anchorClock(token,t,clock):clock;
   dst=Math.max(f,Math.min(seqEnd-1,Math.floor(display+(fastPlayback ? .500001 : 0))));
@@ -337,21 +368,33 @@ function animate(t){
  if(dst>=seqEnd){
   if(auditionFrame!==null){const back=auditionFrame;stop();go(back);return}
   if(loop&&anchorPlayback){Music.stop();go(seqStart);startClock(true);return}
-  if(loop){ts=t;base=dst=seqStart;Music.play(dst,volume(),doc,pool,seqEnd)}
+  if(loop){ts=t;base=dst=seqStart;Music.play(dst,volume(),doc,pool,seqEnd,clockRate)}
   else{stop();go(seqEnd-1);return}
  }
  if(dst!==f)go(dst);animFrame=requestAnimationFrame(animate)
 }
 function dock(id){
+ if(id==='agent'&&mode==='rhythm')chooseMode('edit');
  main.dataset.dock=id==='agent'?'right':id;
- all('#mob button').forEach(b=>b.classList.toggle('active',b.dataset.dock===id));
+ const item=id==='main'&&mode==='rhythm'?'rhythm':id;
+ all('#mob button').forEach(b=>b.classList.toggle('active',b.dataset.dock===item));
  if(id==='right' && panel==='tools' && $('toolSelect'))return;
  if(id==='agent'||id==='right'){panel=id==='agent'?'agent':'controls';inspect();buttons()}
 }
 function chooseMode(m){
- mode=m;raw=false;draft=true;if(mode==='motion')panel='controls';
+ const rhythmChange=(m==='rhythm')!==(mode==='rhythm');
+ if(rhythmChange){
+  if(blocked())return;
+  if(toolPanel.pending)return tell('请先应用工具或按 Esc 取消预览');
+  if(auditionFrame!==null)stop();
+  MaskUI.reset();canvasUI.show(false);$('inspector').scrollTop=0
+ }
+ mode=m;raw=false;draft=true;if(mode==='motion'||mode==='rhythm')panel='controls';
  buttons();if(panel!=='tools')inspect();
- if(proposal)timeline();paint();fit()
+ if(proposal||rhythmChange)timeline();
+ if(rhythmChange&&mode==='rhythm')LaneUI.reveal('rhythm');
+ if(rhythmChange&&playing&&clockRate!==RhythmUI.rate)restartClock();
+ paint();fit()
 }
 function selectClip(id){
  stop();trackUI.select(null);
@@ -395,6 +438,7 @@ function split(){
  mutate(()=>{doc=next;trackUI.selection=null;keySelection=null},'v')
 }
 function remove(){
+ if(mode==='rhythm')return $('rhythmDelete')?.click();
  if(MaskUI.remove())return;
  if(trackUI.selection)return trackUI.removeSelected();
  const {c,start}=picture(),result=Tracks.removeVideo(doc,c.id);
@@ -404,6 +448,7 @@ function remove(){
 click('duplicate',LaneUI.duplicate);click('addLane',LaneUI.menu);Connections.bind();bindProjectUI();
 all('#assetTabs button').forEach(el=>el.onclick=()=>{tab=el.dataset.tab;$('filter').value='';library();$('library').scrollTop=0});
 all('#insTabs button').forEach(el=>el.onclick=()=>{
+ if(mode==='rhythm'&&el.dataset.panel!=='controls')chooseMode('edit');
  if(el.dataset.panel==='layers')return LayerPanel.open();
  if(panel==='tools'&&el.dataset.panel===panel)return;
  panel=el.dataset.panel;
@@ -411,7 +456,13 @@ all('#insTabs button').forEach(el=>el.onclick=()=>{
  $('inspector').scrollTop=0;buttons();inspect();fit()
 });
 all('#modes button').forEach(el=>el.onclick=()=>chooseMode(el.dataset.mode));
-all('#mob button').forEach(el=>el.onclick=()=>dock(el.dataset.dock));
+all('#mob button').forEach(el=>el.onclick=()=>{
+ const id=el.dataset.dock;
+ if(id==='rhythm'||id==='main'&&mode==='rhythm'){
+  chooseMode(id==='rhythm'?'rhythm':'edit');dock('main');return
+ }
+ dock(id)
+});
 click('list',()=>{let lib=$('library');lib.dataset.view=lib.dataset.view==='list'?'grid':'list';icon('list',lib.dataset.view==='list'?'LayoutGrid':'List');library()});
 click('search',()=>{let input=$('filter');input.hidden=!input.hidden;if(input.hidden){input.value='';library()}else input.focus()});
 $('filter').oninput=library;
@@ -423,8 +474,8 @@ click('markers',()=>{bpm=!bpm;buttons();timeline()});click('mark',markFrame);
 click('original',()=>{raw=!raw;buttons();paint()});click('safe',()=>{toggle('guides',$('guides').hidden);on($('safe'),!$('guides').hidden)});
 click('expand',()=>{main.classList.toggle('focus');icon('expand',main.classList.contains('focus')?'Minimize2':'Maximize2');fit()});
 click('play',()=>play(false));click('next',()=>{stop();go(f+1)});click('back',()=>{stop();go(f-1)});
-click('addKey',()=>{if($('scKey'))$('scKey').click();else key(prop)});
-click('loop',()=>{stop();loop=!loop;buttons();tell(loop?'循环选段 · 按空格播放':'循环已关闭')});
+click('addKey',()=>{if(mode==='rhythm')$('rhythmKey')?.click();else if($('scKey'))$('scKey').click();else key(prop)});
+click('loop',()=>{stop();loop=!loop;buttons();tell(loop?'循环选段 · 按'+(mode==='rhythm'?'回车':'空格')+'播放':'循环已关闭')});
 click('mute',()=>{if(!blocked('a')){checkpoint();doc.mute=!doc.mute;buttons();timeline()}});
 bindAudioControls();
 $('prompt').onsubmit=e=>{e.preventDefault();const q=$('ask').value.trim();$('ask').blur();
@@ -432,6 +483,7 @@ $('prompt').onsubmit=e=>{e.preventDefault();const q=$('ask').value.trim();$('ask
  if(!q){panel='agent';buttons();inspect();dock('agent')}else propose(q)
 };
 document.onkeydown=e=>{
+ if(RhythmUI.dragging){e.preventDefault();if(e.key==='Escape')RhythmUI.cancel();return}
  if(AnchorUI.dragging||AnchorUI.picking&&e.key==='Escape'){
   e.preventDefault();if(e.key==='Escape')AnchorUI.cancel();return
  }
@@ -453,6 +505,7 @@ document.onkeydown=e=>{
   if(!$('shade').hidden){closeDlg();return}
   if(toolPanel.pending){toolPanel.discard();return}
   if(MaskUI.active()){MaskUI.close();return}
+  if(mode==='rhythm'&&!main.classList.contains('focus')){chooseMode('edit');dock('main');return}
   if(trackUI.selection){trackUI.select(null);return}
   if(canvasUI.shown){canvasUI.show(false);return}
   if(main.classList.contains('focus'))$('expand').click();dock('main');return
@@ -464,7 +517,9 @@ document.onkeydown=e=>{
   return exportDoc()
  }
  if(!$('shade').hidden||e.isComposing)return;
+ if(e.target.isContentEditable)return;
  if(e.target.matches('input:not([type="checkbox"]),select,textarea') && !e.target.matches('.move-tool input[type=range],#presetList'))return;
+ if(mode==='rhythm'&&RhythmUI.keydown(e))return;
  if(panel==='tools'&&toolPanel.keydown(e))return;
  if(e.target.matches('#presetList') && !e.ctrlKey && !e.metaKey)return;
  if(e.target.matches('.move-tool input[type=range]') && e.key.startsWith('Arrow'))return;
@@ -479,9 +534,10 @@ document.onkeydown=e=>{
  const id=editorKeys[e.key.toLowerCase()];
  if(id){e.preventDefault();$(id).click()}
 };
-window.onresize=()=>{CurveUI.cancel();SubjectCurveUI.cancel();Connections.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph();SubjectCurveUI.sync()};
+window.onresize=()=>{RhythmUI.cancel();CurveUI.cancel();SubjectCurveUI.cancel();Connections.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();fit();timeline();graph();SubjectCurveUI.sync()};
 window.addEventListener('blur',trackUI.cancel);
 window.addEventListener('resize',AnchorUI.cancel);
 window.addEventListener('blur',toolPanel.cancel);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){CurveUI.cancel();SubjectCurveUI.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();stop()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){RhythmUI.cancel();CurveUI.cancel();SubjectCurveUI.cancel();canvasUI.cancel();trimUI.cancel();trackUI.cancel();toolPanel.cancel();stop()}});
+RhythmUI.init();
 render();

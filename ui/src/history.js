@@ -25,7 +25,7 @@ function createHistory(limit=80,mediaBudget=640*1024**2){
   step(back,snapshot){
    const from=back?past:future, to=back?future:past;
    if(!from.length)return;
-   to.push(snapshot());
+   to.push(snapshot(from.at(-1)));
    return from.pop()
   }
  }

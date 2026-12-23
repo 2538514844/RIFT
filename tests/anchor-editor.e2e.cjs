@@ -486,6 +486,28 @@ test('空间字快速预览 · 原片软前景、跨行像素和空帧与全幅�
  assert.deepEqual(result,{count:21,peak:0,total:0,entered:true})
 });
 
+test('音乐剪辑 · 空间字预读在十分之一速按整帧打点，不能提前半帧',async t=>{
+ const ui=await editor(t,1366,810);
+ await open(ui);await ui.jump(43);await ui.click('[data-mode="rhythm"]');await ui.click('[data-rate="0.1"]');
+ const result=await ui.evaluate(async()=>{
+  const elapsed=Music.elapsed,playAudio=Music.play,reads=[];
+  let seconds=0;
+  try{
+   Music.play=()=>true;Music.elapsed=()=>seconds;
+   play();await previewFrames.ready();
+   for(const clock of [.68,1.8,2.1,3.55]){
+    seconds=clock/(FPS*.1);
+    await new Promise(requestAnimationFrame);await previewFrames.ready();
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:' ',bubbles:true,cancelable:true}));
+    reads.push([f,+canvas.dataset.frame,doc.rhythm.hits.at(-1).at,playing,!!anchorPlayback]);
+    await previewFrames.ready()
+   }
+  }finally{stop();Music.elapsed=elapsed;Music.play=playAudio}
+  return reads
+ });
+ assert.deepEqual(result,[43,44,45,46].map(n=>[n,n,n,true,true]))
+});
+
 test('空间字预读 · 只显示当前帧，声音时钟小幅回退、跳转、暂停和重播不串帧',async t=>{
  const ui=await editor(t,1366,810);
  await open(ui);await ui.jump(43);

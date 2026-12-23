@@ -1,5 +1,6 @@
 /* RIFT interaction model 0.1 · integer frames, [start, end). No IO here. */
 const LayerModel=typeof module!=='undefined'?require('./layers.js'):Layers;
+const RhythmModel=typeof module!=='undefined'?require('./rhythm.js'):Rhythm;
 const CurveModel=typeof module!=='undefined'?require('./curves.js'):Curves;
 const SourceTime=typeof module!=='undefined'?require('./time-map.js'):TimeMap;
 const AnchorModel=typeof module!=='undefined'?require('./anchor.js'):Anchor25;
@@ -103,7 +104,8 @@ function validCurve(k,pts,d){
 // Validate JSON before building a project. Unknown media and invalid key orders are rejected.
 function validate(doc,assets){
  const isRecord=o=>o!==null&&typeof o==='object'&&!Array.isArray(o);
- const flags=o=>isRecord(o)&&Object.entries(o).every(([n,v])=>(['v','fx','a'].includes(n)||Tracks.lanes.exists(doc,n))&&typeof v==='boolean');
+ const flags=o=>isRecord(o)&&Object.entries(o).every(([n,v])=>(['v','fx','a'].includes(n)||
+  n==='rhythm'&&doc.schema===LayerModel.version||Tracks.lanes.exists(doc,n))&&typeof v==='boolean');
  if(!isRecord(doc)||!Tracks.lanes.valid(doc,LayerModel.supports(doc,3))||typeof doc.mute!=='boolean'||!flags(doc.lock)||!flags(doc.hide))return false;
  if(!['rift-ui/0.1','rift-ui/0.3.1'].includes(doc.schema)&&!LayerModel.modern(doc)||doc.fps!==FPS||!Array.isArray(doc.clips)||!doc.clips.length||doc.clips.length>120||!Array.isArray(doc.marks)||!doc.lock||!doc.hide||!Array.isArray(assets)||assets.length>24)return false;
  const modern=LayerModel.modern(doc);
@@ -150,7 +152,8 @@ function validate(doc,assets){
   if(!isRecord(c.keys)||!['linear','smooth'].includes(c.ease))return false;
   return (LayerModel.supports(doc,4)||!Object.values(c.keys).some(a=>Array.isArray(a)&&a.some(p=>p?.length>2)))&&Object.entries(c.keys).every(([k,pts])=>validCurve(k,pts,c.d));
  }
- if(span(doc)>18000||doc.marks.length>=20000||!Tracks.validate(doc,ids,validCurves,validMedia))return false;
+ const total=span(doc);
+ if(total>18000||!RhythmModel.valid(doc,total)||doc.marks.length>=20000||!Tracks.validate(doc,ids,validCurves,validMedia))return false;
  return [...doc.clips,...(doc.parts||[])].every(c=>c.anchor25===undefined||
   LayerModel.supports(doc,4)&&!c.adjustment&&(Tracks.isOverlay(c.lane)||c.title&&(!c.lane||Tracks.isTitle(c.lane)))&&
   c.typography?.layout!=='orbit'&&AnchorModel.valid(c.anchor25,assets[c.anchor25?.asset-8]))

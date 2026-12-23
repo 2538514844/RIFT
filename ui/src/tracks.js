@@ -69,6 +69,7 @@ const TrackModel=(()=>{
  }
  function conflict(doc) {
   const {map,total}=starts(doc), end={};
+  if(doc.rhythm?.hits.at(-1)?.at>=total)return '音乐卡点超出时间轴，请先移动或删除片尾的拍点';
   for(const p of items(doc).sort((a,b)=>a.start-b.start)){
    if(p.bind!==null && !map.has(p.bind))return '找不到绑定的画面';
    const outside=isAudio(p.lane)?visible(p.start,p.d,total).d<3:
@@ -195,6 +196,12 @@ const TrackModel=(()=>{
   if(doc.parts)next.parts=doc.parts.filter(p=>p.bind!==id);
   if(doc.music?.bind===id)next.music={start:audioStart(doc),bind:null};
   next.marks=doc.marks.filter(m=>typeof m==='number'?m<total:m.bind!==id&&(m.bind!==null||m.start<total));
+  if(doc.rhythm?.hits.at(-1)?.at>=total){
+   if(doc.lock.rhythm)return {error:'片尾的音乐卡点已锁定'};
+   const hits=doc.rhythm.hits.filter(h=>h.at<total);
+   if(hits.length)next.rhythm={...doc.rhythm,hits};
+   else delete next.rhythm
+  }
   if(doc.flashes){
    next.flashes=doc.flashes.filter(e=>e.clipId!==id&&next.marks.some(m=>m.uid===e.markId));
    if(doc.lock.fx&&next.flashes.length!==doc.flashes.length)return {error:'关联闪色的运镜轨已锁定'}

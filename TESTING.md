@@ -1,5 +1,45 @@
 # RIFT 本地验证
 
+## edit.31 · 音乐剪辑
+
+1. 在离线入口打开示例，进入音乐剪辑。分别以三档速度播放两秒，记录声音和预览前进的工程帧，预期约 60、30、6 帧。播放中切换，暂停、选段循环并退出。对比切换前后的工程、音量和导出时间。
+2. 在有标题的镜头用空格振动，随后按 J 逐渐变黑再恢复。长按、同帧重按、切点前后连续敲击，检查不停止播放、不重复写入、不改运镜或音轨。改键后刷新并试一次冲突键，在帧号框、弹窗和普通剪辑中检查快捷键隔离。
+3. 单击时间轴的拍点，横拖调时间，上下调强度，调紫色手柄。检查 Esc、失焦、指针取消、增删键、锁定、隐藏、复用预设和一次撤销。重开有声工程，比较原片、振动、渐黑、全黑及恢复帧的预览与无损导出。
+
+复用 edit.29 的 Node、Playwright、FFmpeg、测试卡和旧工程环境。音乐专项使用内置练习音乐和本地测试卡 `clock.mov`。完整浏览器回归还需设置 edit.29 列出的主体与锚点工程变量，本次 `RIFT_ANCHOR_PROJECT` 使用 `node_modules/verify/anchor28/native.rift`。两个浏览器分别在断网环境执行。
+
+```powershell
+node build.mjs
+node --test --test-concurrency=1 tests/*.test.cjs
+foreach ($exe in 'C:\Program Files\Google\Chrome\Application\chrome.exe','C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe') {
+  $env:RIFT_BROWSER = $exe
+  node --test --test-concurrency=1 tests/*.e2e.cjs tests/precision-quick.cjs
+}
+```
+
+选择本机至少 90 帧、未添加卡点的 .rift 工程。使用 `desktop/build.ps1 -Test` 生成的测试宿主，核对本次新产生的结果。宿主切换三档速度并录入，检查撤销、重做、旧图层引用、全黑帧及振动帧保存重开。
+
+```powershell
+$env:RIFT_HOST_TEST_MEDIA = (Resolve-Path ../RIFT-Perspective-P5/01-四字手动修正.rift).Path
+$env:RIFT_HOST_TEST_CONFIG = '{"rhythm":true}'
+$previous = (Get-Content desktop/.build/latest-test.txt -Raw).Trim()
+Start-Process ./RIFT-HostCheck.exe -WindowStyle Hidden -Wait
+$run = (Get-Content desktop/.build/latest-test.txt -Raw).Trim()
+if ($previous -eq $run) { throw '宿主未启动测试' }
+Get-Content "desktop/.build/host-$run.json"
+```
+
+### 音乐剪辑实测与修复
+
+- Node 180/180。Chrome 118/118，Edge 118/118，无跳过或取消。Chrome 在运行到音乐剪辑专项前更新了补拍排序，新增的倒序点选测试随全套执行。Edge 使用最终构建完整重跑。
+- Chrome 连续三档播放内置示例，每档约 2 秒，播放头依次前进 60、30、6 帧。20 次交替触发全部写入，按键回调耗时最长 18 ms。原速有两次按键按声音时钟写入显示帧的下一帧，半速和十分之一速的记录均与显示帧一致。此记录不含人工反应和外接设备延迟。检查窗口宽度 320、375、412、881、940、1040、1440 像素，小屏在「属性」打开曲线。
+- 初次三档音源检查发现 Web Audio 以单精度回读 `0.10000000149011612`。新测试按 `Math.fround` 比较参数，独立核对播放头实际前进帧数。首轮本机四字工程在 0.1× 显示第 13 帧、写入第 12 帧。关闭音乐模式的半帧预读提前显示后，138 帧工程的三次显示帧和写入帧分别为 4/4、9/9、13/13。增加受控时钟下的锚点预读回归。
+- 倒序在 294、289、286 帧补录渐黑，原先最后添加的色块遮住后两拍的起点，点 294 会选到 286。现在按工程时间插入色块，放大后逐个点击三拍均能选到对应起点。
+- `clock.mov` 在 0.1× 预览下导出第 30–46 帧的无损 MOV。FFmpeg 解码得到 17 帧，第 30、36、38、46 帧分别与振动、渐黑、全黑、恢复的预览 RGB 逐字节相同。48 kHz 双声道原声的每个样本与原片对照相差不超过 1 个 16 位 PCM 单位。
+- 最终构建的本机四字工程再次录入，三档分别为 5/5、10/10、14/14。用 Chrome 重开宿主输出的 `test-$run.rift`，核对前景和四个空间字。关闭音乐卡点轨，第 5 帧不再附加振动，第 15 帧恢复可见，第 25 帧保持原样。重新显示该轨，0.1× 下无损导出第 5–25 帧。解码得到 21 帧，第 5、9、10、12、14、15、16、19、23、24、25 帧与预览逐像素相同。
+- 使用内置「夏夜漫游」制作 25 拍练习工程，重开后在 0.1× 预览设置下导出 1920×1080 MP4。独立读取 720 帧时间戳，间隔 1/30 秒。FFmpeg 完整解码 24 秒视频与 1,152,000 个单声道 AAC 采样，5 个全黑帧位于 3、7.5、10、13.5、19.5 秒。抽查 10 帧，压缩后 RGB 平均绝对差最大为 1.3261/255。工程和成片仅存放于本机 `../RIFT-Music-31/`。
+- Windows 上浏览器读取离线入口期间，第二次覆盖构建遇到一次 `EPERM`，原入口保持完整。改在独立目录只从 Git 暂存区检出 `build.mjs` 与 `ui/`，连续构建两次。二者和待提交的 `RIFT.html` 都是 64,290,551 字节，SHA-256 均为 `d8672629e0db2f24aac3f5111f9c05dd73e46462f08d089c4a263ccc37af41c6`。
+
 ## edit.30 · 固定朝向与手动修正
 
 使用下节的 Node、FFmpeg、浏览器和本机 Python 环境。空间字端到端测试使用小视频和合成的相机数据，无需 PVP 录屏。

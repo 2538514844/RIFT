@@ -175,6 +175,43 @@
   window.testResult={pass:!errors.length,errors,frame:f,keys:p.source.mix.effects[1].keys.amount,
    samples:source.mask.track.samples.length,bytes:blob.size,elapsed:(Date.now()-started)/1000}
  }
+ async function rhythmProject(started){
+  const project=await ProjectFile.load(new Blob(parts.splice(0)));
+  newDoc(project.doc,project.pool,0);
+  const {clips,parts:layers,marks}=doc;
+  check(PrecisionBridge.local&&span(doc)>=90&&!doc.rhythm,'需要至少 3 秒且没有音乐卡点的本机工程');
+  const press=key=>document.body.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+  const timings=[];
+  document.querySelector('[data-mode="rhythm"]').click();
+  $('play').click();
+  for(const [rate,key] of [[1,' '],[.5,'j'],[.1,' ']]){
+   const from=f;
+   document.querySelector('[data-rate="'+rate+'"]').click();
+   await wait(()=>playing&&f>=from+3);
+   const at=f,start=performance.now();
+   press(key);
+   timings.push({rate,at,hit:doc.rhythm?.hits.at(-1)?.at,ms:performance.now()-start});
+   check(playing&&clockRate===rate&&doc.rhythm?.hits.length===timings.length,'打点打断了播放或未写入');
+   check(timings.at(-1).hit>=at&&timings.at(-1).hit<=at+1,'卡点与播放头错位');
+   if(rate===.1)check(timings.at(-1).hit===at,'十分之一速打点偏差');
+   await wait(()=>f>at)
+  }
+  press('Enter');check(!playing,'回车未停播');
+  $('undo').click();check(doc.rhythm.hits.length===2,'卡点撤销失败');
+  $('redo').click();check(doc.rhythm.hits.length===3,'卡点重做失败');
+  check(doc.clips===clips&&doc.parts===layers&&doc.marks===marks,'原图层、运镜或标记发生变化');
+  const black=doc.rhythm.hits.find(h=>h.kind==='black');
+  go(black.at+5);await previewFrames.ready();
+  const pixels=g.getImageData(0,0,canvas.width,canvas.height).data;
+  for(let i=0;i<pixels.length;i+=4)if(pixels[i]||pixels[i+1]||pixels[i+2])throw Error('全黑帧仍有可见像素');
+  go(doc.rhythm.hits[0].at);await previewFrames.ready();
+  const image=canvas.toDataURL(),{blob}=ProjectFile.save(doc,pool,f);
+  const reopened=await ProjectFile.load(blob);
+  newDoc(reopened.doc,reopened.pool,reopened.frame);await previewFrames.ready();
+  check(canvas.toDataURL()===image,'本机重开振动画面发生变化');
+  window.testProject=blob;
+  window.testResult={pass:!errors.length,errors,timings,frames:span(doc),bytes:blob.size,elapsed:(Date.now()-started)/1000}
+ }
  async function cameraProject(cfg,started){
   const project=await ProjectFile.load(new Blob(parts.splice(0)));
   newDoc(project.doc,project.pool,project.frame);await previewFrames.ready();
@@ -441,6 +478,7 @@
   try{
    const cfg=JSON.parse(raw);
    if(cfg.camera)return await cameraProject(cfg,started);
+   if(cfg.rhythm)return await rhythmProject(started);
    if(cfg.anchor)return await anchorProject(cfg,started);
    if(cfg.curves)return await curvesProject(started);
    if(cfg.project)return await recoverProject(cfg,started,operations);

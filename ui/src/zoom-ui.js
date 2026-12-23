@@ -43,7 +43,7 @@ function createZoomUI(){
   const max=Math.max(277,innerHeight-(innerWidth<=880?320:365));
   if(height===undefined)main.style.removeProperty('--b');
   else main.style.setProperty('--b',clamp(height,195,max)+'px');
-  fit();graph();Connections.refresh()
+  fit();graph();RhythmUI.sync();Connections.refresh()
  }
  function cancel(){
   if(!resize)return;

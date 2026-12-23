@@ -27,6 +27,8 @@ function timeline(){
    layer.v+='<div class="clip vid" draggable="true"'+piece+stripHTML(c,w,total)+waveHTML(c,w*c.d/total)+'<span class="vlabel">'+esc(pool[c.asset].name)+'</span><div class="handles"></div></div>';s+=c.d
  }
  const rows=LaneUI.rows();
+ if(mode==='rhythm'||doc.rhythm||doc.lock.rhythm||doc.hide.rhythm)
+  rows.unshift(['rhythm',Tracks.labels.rhythm,'Music2','#68efcb']);
  const sizing={v:'minmax(40px,1.82fr)',fx:'minmax(29px,1.17fr)',t:'minmax(26px,1fr)'};
  $('arrange').style.setProperty('--rows','var(--ruler) '+rows.map(([lane])=>sizing[lane]||'minmax(32px,1.4fr)').join(' '));
  const minimum=40+rows.length*32;
@@ -55,10 +57,17 @@ function timeline(){
  shape+='<div class="playhead" id="ph"><b></b></div>';
  html('lanes',lanes);html('tracks',shape);$('tracks').style.width=zoom*100+'%';
  thumbnails.mount();
- all('[data-hide]').forEach(b=>b.onclick=()=>{let n=b.dataset.hide;mutate(()=>{if(n==='a')doc.mute=!doc.mute;else doc.hide[n]=!doc.hide[n]},n)});
- all('[data-lock]').forEach(b=>b.onclick=()=>{let n=b.dataset.lock;mutate(()=>doc.lock[n]=!doc.lock[n])});
+ function toggleLane(key,n){
+  mutate(()=>{
+   if(n==='rhythm')doc.schema=Layers.version;
+   if(key==='hide'&&n==='a')doc.mute=!doc.mute;
+   else doc[key][n]=!doc[key][n]
+  },...(key==='hide'?[n]:[]))
+ }
+ all('[data-hide]').forEach(b=>b.onclick=()=>toggleLane('hide',b.dataset.hide));
+ all('[data-lock]').forEach(b=>b.onclick=()=>toggleLane('lock',b.dataset.lock));
  all('.tr').forEach(e=>e.onclick=ev=>{
-  if(ev.target.closest('[data-part],.mask-pin'))return;
+  if(ev.target.closest('[data-part],.mask-pin,[data-tap]'))return;
   if(MaskUI.active())MaskUI.close();
   trackUI.select(null);stop();go(seekAt(ev,false));
  });
@@ -91,7 +100,7 @@ function timeline(){
   if(!p||!AnchorRender.binding(p)||n<p.start||n>=p.start+p.d)trackUI.select(null);
   stop();go(n)
  },ev=>go(seekAt(ev,true)));
- trackUI.mount();Connections.mount();LaneUI.mount();
+ trackUI.mount();Connections.mount();LaneUI.mount();RhythmUI.lane();
  highlight();updateTime();zoomUI.ticks()
 }
 function filesFor(i){return pool[i].src}

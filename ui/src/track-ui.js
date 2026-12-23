@@ -48,6 +48,7 @@ function createTrackUI(){
   $('cutDelete').title=p?(p.lane==='a'?'练习音乐可静音（M）':'删除所选'+Tracks.labels[p.lane]):'删除选中片段并合拢（Delete）';
   if(MaskUI.active())$('cutDelete').title='移除选中的蒙版';
   $('cutDelete').setAttribute('aria-label',$('cutDelete').title);
+  RhythmUI.trackControls();
   all('[data-part]').forEach(el=>{
    el.classList.toggle('picked',!!matches(el,p));
    el.querySelector('.part-handles')?.remove();

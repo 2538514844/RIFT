@@ -15,7 +15,7 @@ function createCanvasUI(){
   monitor.title=one?'原尺寸 · 拖动查看细节，选择「适应」返回':''
  }
  function available(){
-  return !native()&&!raw&&mode!=='compare'&&!playing&&!proposal&&panel==='controls'&&!toolPanel.pending&&$('shade').hidden
+  return !native()&&!raw&&mode!=='compare'&&mode!=='rhythm'&&!playing&&!proposal&&panel==='controls'&&!toolPanel.pending&&$('shade').hidden
  }
  function active(){
   const mask=MaskUI.active();if(mask)return mask;

@@ -1179,3 +1179,78 @@ kbd { background:#2f333e; color:#cfd4e1; font-size:12px; padding:4px 7px; border
 #fixDesk #afApply:disabled{color:var(--mid);background:var(--surface);opacity:.65}
 @media(max-width:925px){#fixDesk{grid-template-columns:1fr}#fixDesk aside{display:grid;grid-template-columns:1fr 1fr;gap:8px 15px}.fixRadius{margin:0}#fixDesk .fixLine{margin-top:6px}}
 @media(max-width:670px){#fixDesk aside{display:block}.fixRadius{margin-top:10px}}
+
+/* Music editing keeps the two pads inside the monitor, including focus view. */
+#rhythmBar { justify-content:center; margin:0 12px 10px; gap:9px; font-size:12px }
+#rhythmBar button { height:32px }
+.rhythm-rates { border-radius:7px; background:#1b1e25; padding:3px; gap:1px }
+#rhythmBar [data-rate] { height:26px; padding:0 9px; font:12px var(--mono) }
+#rhythmBar [data-rate].on { background:#344740; color:#8dffde }
+[data-hit] { flex:1; max-width:160px; background:#1b3833; color:var(--a); border:1px solid #285048 }
+[data-hit="black"] { background:#302b41; color:#d5c1ff; border-color:#463f60 }
+[data-hit]:hover:enabled,.rhythm-example:hover:enabled { background:#303740 }
+#rhythmBar kbd,.rhythm-example kbd { font-size:11px; line-height:1.35; padding:2px 6px; background:#0b0c125e; color:inherit; border:1px solid #ffffff25; min-width:21px }
+#rhythmBindings { background:#23262e }
+.rhythm-card,.rhythm-panel h3 .ic,.rhythm-example svg { color:var(--a) }
+.rhythm-card.black,[data-example="black"] svg { color:#ceb6fb }
+.rhythm-panel { font-size:12px; padding:11px 15px }
+.rhythm-panel .row { gap:6px }
+.rhythm-panel .bt { margin-bottom:8px }
+.rhythm-panel button,.rhythm-panel select { min-width:22px; height:26px; padding:0 6px; gap:5px }
+.rhythm-panel button .ic { width:14px; height:14px }
+#rhythmIntro p { color:var(--mid); line-height:1.75; margin-block:12px }
+#rhythmIntro p.dim { font-size:11px; color:var(--dim) }
+#rhythmIntro .rhythm-example { display:flex; width:100%; height:58px; background:#232630; justify-content:space-between; margin-block:8px; padding:0 12px }
+.rhythm-example svg { width:38%; height:33px }
+#rhythmIntro .rhythm-example:hover:enabled { color:white; background:#2e3340 }
+.rhythm-fields { justify-content:space-between; color:var(--mid); margin-bottom:7px }
+.rhythm-fields label { white-space:nowrap; font-size:11px }
+.rhythm-fields input { font:12px var(--mono); width:51px; height:25px; padding:0 5px; text-align:right; color:var(--font) }
+#rhythmValue { color:var(--a) }
+#rhythmPlot { cursor:crosshair; height:clamp(112px,17vh,215px) }
+#rhythmMode { flex:1; min-width:0 }
+#rhythmLink.on { color:var(--a); background:#24403e }
+#rhythmKey.on .ic { fill:var(--a) }
+#rhythmEditor .sc-scale { margin-block:4px 6px }
+.rhythm-actions { margin-top:10px }
+.rhythm-actions button { background:var(--surface) }
+.rhythm-actions button:hover:enabled { background:#353947 }
+#rhythmPlay { color:var(--a) }
+#rhythmDelete { margin-left:auto }
+#rhythmDelete:hover:enabled { color:var(--hot) }
+.tr[data-lane="rhythm"] { overflow:hidden }
+.tr[data-lane="rhythm"]:empty:after { content:"振动  /  变黑"; color:var(--dim); font-size:11px; position:absolute; left:12px; top:50%; transform:translateY(-50%) }
+.rhythm-hit { position:absolute; top:6%; height:42%; min-width:4px; justify-content:flex-start; padding:0 2px; gap:4px; background:#23504a; color:#8ef3d8; border-left:2px solid currentColor; border-radius:3px; overflow:hidden; font-size:10px; touch-action:none; cursor:grab }
+.rhythm-hit svg { height:90%; width:100%; max-width:32px; pointer-events:none }
+.rhythm-hit path { stroke-width:1.2; vector-effect:non-scaling-stroke }
+.rhythm-hit.black { top:52%; background:#4a3b62; color:#dec7ff }
+.rhythm-hit.chosen,.rhythm-hit:hover { outline:1px solid currentColor; outline-offset:-1px; background:#365d57 }
+.rhythm-hit.black.chosen,.rhythm-hit.black:hover { background:#584976 }
+.rhythm-hit.invalid { color:var(--hot); outline:1px solid var(--hot) }
+@media(min-width:1050px){
+ #app.rhythm #play { width:auto }
+ #app.rhythm #play:after { content:"回车"; font-size:10px; color:var(--mid); padding:2px 5px; border:1px solid #40434d; border-radius:4px }
+}
+@media(max-height:800px){
+ .rhythm-panel { padding-block:6px }
+ #rhythmPlot { height:108px }
+ .rhythm-actions { margin-top:7px }
+}
+@media(max-width:1180px){
+ #rhythmBar { margin-inline:7px; gap:4px }
+ #rhythmBar [data-rate] { padding-inline:6px }
+ #rhythmBar [data-hit] { padding:0 5px; gap:4px }
+ .rhythm-panel { padding-inline:11px }
+ .switch button { padding-inline:8px }
+}
+@media(max-width:970px){
+ #rhythmBar [data-hit] i { display:none }
+ .switch button { padding-inline:6px; gap:5px }
+ .brandline { min-width:0 }
+ .project { min-width:0; flex:0 1 auto }
+}
+@media(max-width:420px){
+ #rhythmBar [data-rate] { padding-inline:4px; font-size:11px }
+ #rhythmBar kbd { padding-inline:3px }
+ .mobile button { padding-inline:4px }
+}

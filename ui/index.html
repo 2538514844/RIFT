@@ -18,6 +18,7 @@
   <div class="row switch" id="modes">
     <button data-mode="edit" class="active"><i data-i="PanelsTopLeft"></i>剪辑</button>
     <button data-mode="motion"><i data-i="Spline"></i>曲线</button>
+    <button data-mode="rhythm" title="音乐剪辑 · 跟着播放打点"><i data-i="Music2"></i>音乐剪辑</button>
     <button data-mode="compare"><i data-i="Columns2"></i>对比</button>
   </div>
   <div class="row endline"><button title="撤销 Ctrl Z" id="undo" data-i="Undo2"></button><button id="redo" data-i="Redo2" title="重做 Ctrl Shift Z"></button><i class="sep"></i><button title="快捷键与说明" id="help" data-i="Keyboard"></button><button id="export" class="accent"><i data-i="Download"></i><span>导出</span></button></div>
@@ -57,6 +58,14 @@
     <div class="row volume"><button data-i="Volume2" id="mute" title="静音（M）"></button><input id="gain" type="range" min="0" max="100" value="54" aria-label="音量"></div>
   </div>
   <form id="prompt"><i data-i="Sparkles"></i><span class="target" id="target"></span><input id="ask" placeholder="告诉 AI 如何调整这个片段…" aria-label="AI 修改指令"><button title="预览本地规则提案" class="send" type="submit" data-i="ArrowUp"></button></form>
+  <div id="rhythmBar" class="row" hidden>
+    <div class="row rhythm-rates" role="group" aria-label="预览速度">
+      <button data-rate="1" title="原速预览">1×</button><button data-rate="0.5" title="半速预览">0.5×</button><button data-rate="0.1" title="十分之一速预览">0.1×</button>
+    </div>
+    <button data-hit="shake" title="添加画面振动"><i data-i="Activity"></i>振动<kbd id="shakeKey"></kbd></button>
+    <button data-hit="black" title="添加画面变黑，再逐渐恢复"><i data-i="Moon"></i>变黑<kbd id="blackKey"></kbd></button>
+    <button id="rhythmBindings" title="设置音乐剪辑快捷键和预设" data-i="Keyboard"></button>
+  </div>
 </section>
 <aside class="right panel">
   <nav class="tabs" id="insTabs">
@@ -100,7 +109,7 @@
   <div id="arrange"><div id="lanes"></div><div id="viewport"><div id="tracks"></div></div></div>
 </section>
 <footer class="row"><span class="row"><i class="led"></i>本地工程<i class="sep"></i><span>1920 × 1080</span><span>30 fps</span></span><span id="hint">双击素材添加到末尾 · 拖动片段调整顺序</span><span class="row"><span id="saveState">演示工程</span><i class="sep"></i><span>RIFT 0.6.4</span></span></footer>
-<nav class="mobile" id="mob"><button data-dock="left"><i data-i="Film"></i>素材</button><button data-dock="main" class="active"><i data-i="Layers3"></i>剪辑</button><button data-dock="right"><i data-i="SlidersHorizontal"></i>属性</button><button data-dock="agent"><i data-i="Sparkles"></i>AI</button></nav>
+<nav class="mobile" id="mob"><button data-dock="left"><i data-i="Film"></i>素材</button><button data-dock="main" class="active"><i data-i="Layers3"></i>剪辑</button><button data-dock="rhythm"><i data-i="Music2"></i>音乐剪辑</button><button data-dock="right"><i data-i="SlidersHorizontal"></i>属性</button><button data-dock="agent"><i data-i="Sparkles"></i>AI</button></nav>
 </main>
 <div id="partTip" hidden></div>
 <div id="shade" hidden><div id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle"></div></div><div id="toast" role="status" hidden></div>
@@ -118,6 +127,7 @@
 <script src="src/scene-fx.js"></script>
 <script src="src/subject-curves.js"></script>
 <script src="src/layers.js"></script>
+<script src="src/rhythm.js"></script>
 <script src="src/time-map.js"></script>
 <script src="src/anchor-correction.js"></script>
 <script src="src/space-card.js"></script>
@@ -190,6 +200,8 @@
 <script src="src/type-ui.js"></script>
 <script src="src/fx-ui.js"></script>
 <script src="src/subject-curves-ui.js"></script>
+<script src="src/rhythm-curve-ui.js"></script>
+<script src="src/rhythm-ui.js"></script>
 <script src="src/anchor-review.js"></script>
 <script src="src/card-editor.js"></script>
 <script src="src/spatial-ui.js"></script>

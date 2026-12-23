@@ -19,6 +19,7 @@ function deltaInfo(target,p){
 }
 function inspect(){
  toolPanel.reset();
+ if(mode==='rhythm'&&panel==='controls')return RhythmUI.mount($('inspector'));
  const c=sel(),target=proposal?motionSource(proposal.id):c,asset=assetFor(target);
  const who='<div class="row who"><img class="mini-img" src="'+filesFor(asset)+'"><b>'+esc(target.lane==='fx'?'运镜 · '+target.fx:pool[asset].name)+'</b><span class="dim">'+tc(target.d)+'</span></div>';
  let body=$('inspector');

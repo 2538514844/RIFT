@@ -35,16 +35,17 @@ const Music=(()=>{
  }
  function schedule(){
   const s=session;
-  while(s&&s.next<s.end&&s.epoch+(s.next-s.base)/FPS<ctx.currentTime+.65){
+  while(s&&s.next<s.end&&s.epoch+(s.next-s.base)/(FPS*s.speed)<ctx.currentTime+.65){
    const count=Math.min(15,s.end-s.next);
    const channels=Mixer.samples(s.mix,s.next,count,1,false);
    const audio=ctx.createBuffer(channels.length,count*Mixer.perFrame,Mixer.rate);
    channels.forEach((pcm,c)=>audio.copyToChannel(pcm,c));
    const source=ctx.createBufferSource();
-   source.buffer=audio;source.connect(gain);active.add(source);
+   source.buffer=audio;source.playbackRate.value=s.speed;source.connect(gain);active.add(source);
    source.onended=()=>{source.disconnect();active.delete(source)};
-   const when=s.epoch+(s.next-s.base)/FPS;
-   const late=Math.max(0,ctx.currentTime-when);
+   // Start times use the device clock. Buffer offsets use project seconds.
+   const when=s.epoch+(s.next-s.base)/(FPS*s.speed);
+   const late=Math.max(0,ctx.currentTime-when)*s.speed;
    if(late<audio.duration)source.start(when,late);
    else{source.disconnect();active.delete(source)}
    s.next+=count
@@ -61,12 +62,12 @@ const Music=(()=>{
    return true
   }catch(error){console.warn(error);return false}
  }
- function play(frame,vol,project,assets,end){
+ function play(frame,vol,project,assets,end,speed=1){
   stop();
   if(!prepare())return false;
   try{
    ctx.resume();level(vol);
-   session={base:frame,next:frame,end,mix:Mixer.plan(project,assets),epoch:ctx.currentTime+.025};
+   session={base:frame,next:frame,end,speed,mix:Mixer.plan(project,assets),epoch:ctx.currentTime+.025};
    schedule();
    return true
   }catch(error){stop();console.warn(error);return false}

@@ -159,10 +159,26 @@ function drawFrame(ctx,project,frame,assets,override,plain=false,decoded={},gest
  if(!plain&&StackRender.needed(project,main,overlays,titles))
   StackRender.compose(scene,project,frame,assets,override,decoded,overlays,titles);
  else drawScene(scene,project,frame,assets,override,plain,decoded,overlays,titles);
+ if(!plain&&project.rhythm)drawRhythm(scene,Rhythm.sample(project,frame));
  if(scene.isContextLost()){
   cache.delete(ctx);throw Error('图层合成中断，请释放内存后重试')
  }
  presentScene(ctx,surface,gesture)
+}
+// Finish the whole frame, including titles and overlays. A zero envelope
+// bypasses resampling entirely, even when there are hits elsewhere.
+function drawRhythm(scene,v){
+ if(!v)return;
+ if(v.shake&&v.black<100){
+  const gain=v.shake/100;
+  const pose=Trajectory.motion('shake',{x:54*gain,y:34*gain,rot:2.2*gain,frequency:v.frequency,
+   seed:82,decay:0,duration:Rhythm.maxFrames+1},v.time);
+  MotionRender.accumulate(scene,[pose],true,StackRender.pool(scene))
+ }
+ if(v.black){
+  scene.save();scene.globalAlpha=v.black/100;scene.fillStyle='#000';
+  scene.fillRect(0,0,scene.canvas.width,scene.canvas.height);scene.restore()
+ }
 }
 function presentScene(ctx,surface,gesture){
  ctx.save();

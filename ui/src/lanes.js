@@ -6,7 +6,7 @@ const LaneModel=(()=>{
   audio:Array.from({length:16},(_,i)=>'a'+(i+1)),
   text:Array.from({length:8},(_,i)=>i?'t'+(i+1):'t')
  };
- const labels={v:'画面',t:'文字',fx:'运镜',ov:'叠画',a:'练习音乐',m:'标记'};
+ const labels={v:'画面',t:'文字',fx:'运镜',ov:'叠画',a:'练习音乐',m:'标记',rhythm:'音乐卡点'};
  const titles={video:'画面',audio:'音乐',text:'文字'};
  const kinds=new Map();
  for(const [kind,list] of Object.entries(ids))for(const [i,lane] of list.entries()){
