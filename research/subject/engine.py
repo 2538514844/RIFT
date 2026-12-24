@@ -350,6 +350,7 @@ def track(src, req, models, root, job):
         report.update(shapeProbes=review.probes, shapeChanges=review.changes)
     if memory is not None:
         report['memoryFrame'] = req['first']+n
+    job.checks = checks
     job.configure(model, source, n, seed, attachment, parts, windows, side, bounds, layers, revised)
     return report
 

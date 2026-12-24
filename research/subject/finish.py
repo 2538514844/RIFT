@@ -78,6 +78,7 @@ class Finish:
         self.first = request['first']
         self.pin = request['origin']-self.first
         self.records, self.proposals = {}, []
+        self.checks = {}
         self.exclusions = {}
         self.resegmented = {}
         self.reader = None
@@ -248,11 +249,13 @@ class Finish:
         import torch
         with torch.inference_mode():
             if 'edgeMode' in self.req:
-                from edge_modes import finish_edges
-                # The second observation is the native float Cutie map, before
-                # SAM fusion, silhouette reconstruction or scene refinement.
+                from edge_modes import TrackedContours, finish_edges
+                from held_review import review
+                contours = TrackedContours(self)
+                contours.held = review(self, contours, report)
+                report['heldFrames'] = len(contours.held)
                 self.model = self.reader = self.cutie = None
-                return finish_edges(self, self.tracks[1], report)
+                return finish_edges(self, contours, report)
             return self._apply(report)
 
     def _apply(self, report):

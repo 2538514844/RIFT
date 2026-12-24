@@ -1,13 +1,48 @@
-"""Optional native-pixel edge passes on the same unthresholded Cutie crop."""
+"""Native-pixel edge passes on the same resolved tracking contour."""
 import time
 
 import cv2
 import numpy as np
 
-from alpha_codec import pack_alpha
+from alpha_codec import pack_alpha, unpack_alpha
 from color_matte import purify
 from matte_motion import bgr8, region
 from matting import trimap
+
+
+class TrackedContours:
+    """Lazy crops of the actual tracking output, including confirmed props.
+
+    The tracker saves both body-only and inclusive alpha when it separates a
+    held object for layered editing. A/B each render a single inclusive layer.
+    Never rebuild it by unioning the raw trackers: that would undo occlusion
+    checks and could resurrect a lost frame.
+    """
+    def __init__(self, job):
+        self.shape = job.shape
+        self.held = {}
+        self.info = {i: full or body for i, (state, _, body, full) in job.records.items()
+                     if state not in ('lost', 'hidden') and (body or full)}
+
+    def crop(self, i):
+        alpha = unpack_alpha(self.info[i], self.shape)
+        if i in self.held:
+            np.maximum(alpha, unpack_alpha(self.held[i], self.shape), out=alpha)
+        x, y, w, h = cv2.boundingRect(alpha)
+        return x, y, alpha[y:y+h, x:x+w].astype(np.float32)/255
+
+
+def refine_coverage(prob, result):
+    """Keep membership and solid interiors fixed; refine subpixel coverage only."""
+    # Reject a conflicting estimate instead of pinning it to half opacity:
+    # the latter still makes solid, narrow parts blink against a new backdrop.
+    inside = prob >= .5
+    same_side = inside == (result >= .5)
+    # Permit sharpening a soft plateau to opaque/transparent. Only bound
+    # changes towards the opposite class by the neighbouring coverage.
+    local = np.where(inside, np.maximum(result, cv2.erode(prob, None)),
+                     np.minimum(result, cv2.dilate(prob, None))).clip(0, 1)
+    return np.where(same_side, local, prob)
 
 
 def guided(image, prob):
@@ -90,13 +125,13 @@ def process_edges(image, prob, mode, estimator=None):
     if mode not in ('A', 'B') or mode == 'B' and estimator is None:
         raise ValueError('边缘 B 需要本机 ViTMatte 增强包，可改用 A')
     if prob.shape != image.shape[:2] or prob.dtype != np.float32:
-        raise ValueError('需要与原片等大的 Cutie 浮点概率图')
+        raise ValueError('需要与原片区域等大的浮点透明度图')
     frame = bgr8(image)
     if mode == 'A':
         result = deburr(align(frame, prob, .85))
     else:
         result = align(frame, narrow_matte(frame, prob, estimator), .28)
-    alpha = np.rint(result.clip(0, 1)*255).astype(np.uint8)
+    alpha = np.rint(refine_coverage(prob, result)*255).astype(np.uint8)
     _, signed = trimap(alpha)
     correction = purify(frame, alpha, signed, np.zeros_like(alpha, bool), None, None, alpha)
     tint = None
@@ -121,14 +156,14 @@ def source_crop(maps, i):
 def finish_edges(job, maps, report):
     """Emit independent drafts. Only the variant chosen in the editor is saved."""
     modes = job.req['edgeMode']
-    if len(maps.info) < 2 or job.pin not in maps.info:
-        raise ValueError('此处没有连续的 Cutie 结果，请在镜头内选取一段视频')
+    if len(job.records) < 2 or job.pin not in maps.info:
+        raise ValueError('此处没有连续的跟踪结果，请在镜头内选取一段视频')
     length, total = len(job.records), 0
     for i in range(length):
         state, score, _, _ = job.records[i]
-        if state == 'lost' or i not in maps.info or not maps.info[i][4]:
+        if state == 'lost' or i not in maps.info:
             if i == job.pin:
-                raise ValueError('起始帧没有可见的 Cutie 轮廓，请另选一帧')
+                raise ValueError('起始帧没有可见的主体轮廓，请另选一帧')
             state, score = 'lost', 0
             variants = [{'layers': [{'base': ''}]} for _ in modes]
         else:
@@ -156,7 +191,7 @@ def finish_edges(job, maps, report):
         sample = [job.first+i, state, score, layer.get('auto', layer['base'])]
         job.emit(sample=sample, detail=variants[0], **({'edgeB': variants[1]} if len(variants) == 2 else {}))
         if i%5 == 0 or i+1 == length:
-            job.status(f'按原图处理边缘 · {i+1} / {length}', .72+.279*(i+1)/length)
+            job.status(f'按原图处理边缘 · {i+1} / {length}', .85+.149*(i+1)/length)
     report.update(edgeMode=modes, matteTiles=job.estimator.tiles if job.estimator else 0,
                   trackSeconds=report['seconds'], seconds=round(time.perf_counter()-job.start, 3))
     job.emit(report=report, message='边缘处理完成', progress=1)

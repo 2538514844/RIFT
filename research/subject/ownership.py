@@ -55,6 +55,10 @@ class Evidence:
     visible: bool
 
 
+def contact_radius(scale):
+    return max(2.5, .033*scale)
+
+
 def describe(body, item, origin=(0, 0), agreement=1., match=1., inside=0.):
     """Measure contact with visible foreground, not the person's rectangle."""
     count, size = area(body), area(item)
@@ -76,7 +80,7 @@ def describe(body, item, origin=(0, 0), agreement=1., match=1., inside=0.):
     near = min(1., area(dist <= reach)/max(3., .44*thickness*reach))
     extent = max(iw, ih)/scale
     visible = (.0007*count <= size <= .48*count and extent < 1.16 and
-               gap <= max(2.5, .033*scale) and near > .19)
+               gap <= contact_radius(scale) and near > .19)
     return Evidence(center, low, np.array([x+w*.5, y+h*.5])+origin,
                     scale, size, near, gap, float(agreement), float(match),
                     float(inside), extent, visible)
@@ -290,7 +294,7 @@ def _prompts(seed, views, maximum):
     return out
 
 
-def _candidates(predictor, image, body, points):
+def _candidates(predictor, image, body, points, *, sides=None):
     """Aggregate proposal agreement across independent prompts and views."""
     from reframe import point_masks
     x, y, dx, dy = cv2.boundingRect(body.view(np.uint8))
@@ -298,7 +302,7 @@ def _candidates(predictor, image, body, points):
     total = area(body)
     groups = []
     visited = set()
-    for side in (round(2.4*span), round(1.46*span)):
+    for side in sides or (round(2.4*span), round(1.46*span)):
         view, (l, t) = native_crop(image, (x+dx//2, y+dy//2), max(64, side))
         vh, vw = view.shape[:2]
         key = (l, t, vw, vh)
@@ -343,6 +347,18 @@ def _candidates(predictor, image, body, points):
                     groups.append(dict(mask=mask.copy(), origin=(left, top), area=size, views={key}, score=quality,
                                        points={tuple(local[prompt]+[l,t])}))
     return groups
+
+
+def tool_views(predictor, image, body, references):
+    """Query the perimeter and interior gaps on one native detail view."""
+    from dominant import interior_points
+    points = _prompts(body, references, 30)
+    # The grip may be fully inside the silhouette. Use gaps for prompts
+    # only, never as pixels to be filled.
+    hull = np.zeros_like(body, dtype=np.uint8)
+    cv2.fillConvexPoly(hull, cv2.convexHull(cv2.findNonZero(body.view(np.uint8))), 1)
+    points.extend(interior_points(hull.view(bool) & ~body, 6))
+    return _candidates(predictor, image, body, points, sides=[max(body.shape)])
 
 
 def semantic_hints(reader, image, groups):
